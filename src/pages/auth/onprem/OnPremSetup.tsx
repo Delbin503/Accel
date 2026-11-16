@@ -24,39 +24,41 @@ import {
   CircleUser,
   MapPin,
   Phone,
-  Search,
   ChevronDown,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@accel/ui/components/ui/button";
+import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
+import { ToolbarSearch } from "@accel/ui/components/shared/Toolbar";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { Input } from "@accel/ui/components/ui/input";
+import { Textarea } from "@accel/ui/components/ui/textarea";
 import {
   Modal,
   ModalContent,
   ModalHeader,
   ModalBody,
   ModalFooter,
-} from "@/components/shared/Modal";
+} from "@accel/ui/components/shared/Modal";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@accel/ui/components/ui/select";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/components/ui/popover";
-import { TimeSelect } from "@/components/shared/TimeSelect";
-import { cn } from "@/lib/utils";
+} from "@accel/ui/components/ui/popover";
+import { TimeSelect } from "@accel/ui/components/shared/TimeSelect";
+import { cn } from "@accel/ui/lib/utils";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useSitesStore } from "@/stores/useSitesStore";
 import { makeBlankSite } from "@/mocks/sites";
-import { AuthBackground } from "@/components/shared/AuthBackground";
-import { OnPremStepBar, type OnPremStepKey } from "@/components/shared/OnPremStepBar";
-import { SetupCompleteModal } from "@/components/shared/SetupCompleteModal";
+import { AuthBackground } from "@/components/app/AuthBackground";
+import { OnPremStepBar, type OnPremStepKey } from "@/components/app/OnPremStepBar";
+import { SetupCompleteModal } from "@/components/app/SetupCompleteModal";
 import { SeatStrip, type SeatUsage } from "@/pages/user-management";
 import { MOCK_SEATS } from "@/mocks/licenses";
 import type { UserRole } from "@/types/users";
@@ -100,6 +102,9 @@ interface Member {
   role: MemberRole;
   departments: string[];
 }
+
+/** Members table row: the bootstrap owner first, then pending invites. */
+type MemberTableRow = { kind: "owner"; id: string } | (Member & { kind: "member" });
 
 const MEMBER_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -199,33 +204,33 @@ function WizardShell({
   wide?: boolean;
 }) {
   return (
-    <div className="relative flex min-h-screen flex-col text-foreground">
+    <div data-slot="on-prem-setup-page" className="relative flex min-h-screen flex-col text-foreground">
       <AuthBackground />
 
-      <header className="relative z-10 px-6 pt-4 pb-2 sm:px-10">
+      <header data-slot="on-prem-setup-page-header" className="relative z-10 px-6 pt-4 pb-2 sm:px-10">
         <div className="flex items-center justify-between gap-4">
           <Link to="/on-premise/signin" className="flex items-center gap-2">
             <div className="flex size-7 items-center justify-center rounded-md bg-secondary">
-              <Play className="size-3 fill-white text-white" />
+              <Play className="size-3 fill-media-foreground text-media-foreground" />
             </div>
             <p className="text-md font-bold tracking-tight">Accel</p>
             <span className="ml-1 hidden rounded-full border border-secondary/40 bg-secondary/10 px-2 py-0.5 text-3xs font-bold uppercase tracking-wider text-secondary sm:inline">
               On-Premise
             </span>
           </Link>
-          <button
+          <Button variant="ghost"
             onClick={onCancel}
-            className="rounded-md border border-border bg-card/40 px-3 py-1.5 text-sm font-semibold text-muted-foreground backdrop-blur-sm transition-colors hover:text-foreground"
+            className="h-auto gap-0 whitespace-normal hover:bg-card/40 dark:hover:bg-card/40 rounded-md border border-border bg-card/40 px-3 py-1.5 text-sm font-semibold text-muted-foreground backdrop-blur-sm transition-colors hover:text-foreground"
           >
             Save & exit
-          </button>
+          </Button>
         </div>
         <div className="mt-4">
           <OnPremStepBar current={currentStep} />
         </div>
       </header>
 
-      <main className="relative z-10 flex flex-1 justify-center px-4 pt-6 pb-8 sm:px-6 sm:pt-10">
+      <main data-slot="on-prem-setup-page-content" className="relative z-10 flex flex-1 justify-center px-4 pt-6 pb-8 sm:px-6 sm:pt-10">
         <div className={cn("w-full", wide ? "max-w-[1024px]" : "max-w-[560px]")}>{children}</div>
       </main>
     </div>
@@ -284,12 +289,13 @@ export default function OnPremSetupPage({
   function pickLicenseFile() {
     // Demo dropzone: simulate a chosen file, then auto-validate.
     const name = `entitlement-account.lic`;
+    // Picking a new file starts validation (the effect below runs the timer).
+    if (name !== licenseFile) setLicenseStatus("validating");
     setLicenseFile(name);
   }
 
   React.useEffect(() => {
     if (!licenseFile) return;
-    setLicenseStatus("validating");
     const invalid = /bad|invalid/i.test(licenseFile);
     const t = setTimeout(() => {
       if (invalid) {
@@ -440,13 +446,13 @@ export default function OnPremSetupPage({
           title="Activate your license"
           subtitle="Upload the license file from your installation pack to continue."
         />
-        <form onSubmit={submitLicense} className="mt-10 space-y-5">
+        <form data-slot="on-prem-setup-page-license-form" onSubmit={submitLicense} className="mt-10 space-y-5">
           <div>
             <Label>Upload license file</Label>
-            <button
+            <Button variant="ghost"
               type="button"
               onClick={pickLicenseFile}
-              className="flex w-full items-center justify-center gap-2 rounded-md border border-dashed border-border bg-card/40 px-4 py-6 text-sm text-muted-foreground transition-colors hover:border-secondary/50 hover:text-foreground"
+              className="h-auto font-normal whitespace-normal hover:bg-card/40 dark:hover:bg-card/40 flex w-full items-center justify-center gap-2 rounded-md border border-dashed border-border bg-card/40 px-4 py-6 text-sm text-muted-foreground transition-colors hover:border-secondary/50 hover:text-foreground"
             >
               <Upload className="size-4" />
               {licenseFile ? (
@@ -456,12 +462,12 @@ export default function OnPremSetupPage({
                   Drop <strong className="text-foreground">.lic</strong> file here or click to browse
                 </>
               )}
-            </button>
+            </Button>
           </div>
 
           {licenseStatus === "validating" && (
             <div className="flex items-center gap-2 rounded-md border border-border/60 bg-card/40 px-3 py-2.5 text-sm text-muted-foreground">
-              <LoaderCircle className="size-4 animate-spin text-primary" />
+              <LoaderCircle className="size-4 animate-spin text-primary-ink" />
               Validating license…
             </div>
           )}
@@ -472,7 +478,7 @@ export default function OnPremSetupPage({
             </div>
           )}
           {licenseStatus === "invalid" && (
-            <div className="flex items-center gap-2 rounded-md border border-sev-critical/30 bg-sev-critical/[0.08] px-3 py-2.5 text-sm text-sev-critical">
+            <div className="flex items-center gap-2 rounded-md border border-severity-critical/30 bg-severity-critical/[0.08] px-3 py-2.5 text-sm text-severity-critical">
               <AlertCircle className="size-4 flex-shrink-0" />
               License invalid — this file does not match this account. Upload a valid .lic file.
             </div>
@@ -510,7 +516,7 @@ export default function OnPremSetupPage({
           title="Owner details"
           subtitle="The owner is the first admin account and the contact for license renewals."
         />
-        <form onSubmit={submitOwner} className="mt-7 space-y-4">
+        <form data-slot="on-prem-setup-page-owner-form" onSubmit={submitOwner} className="mt-7 space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="First name" icon={CircleUser}>
               <Input
@@ -603,7 +609,7 @@ export default function OnPremSetupPage({
           title="Configure this site"
           subtitle="Set the site details and operating defaults."
         />
-        <form onSubmit={submitSite} className="mt-8 space-y-4">
+        <form data-slot="on-prem-setup-page-site-form" onSubmit={submitSite} className="mt-8 space-y-4">
           <Field label="Site name" icon={Building2}>
             <Input
               value={siteName}
@@ -684,11 +690,11 @@ export default function OnPremSetupPage({
                 const Icon = m.icon;
                 const selected = networkMode === m.key;
                 return (
-                  <button
+                  <ItemButton variant="plain" selected={selected}
                     key={m.key}
                     type="button"
                     onClick={() => setNetworkMode(m.key)}
-                    className={cn(
+                    className={cn("w-auto text-[length:inherit] text-inherit", 
                       "flex flex-col items-start gap-1.5 rounded-md border bg-card/40 px-3 py-2.5 text-left backdrop-blur-sm transition-colors",
                       selected
                         ? "border-primary bg-primary/[0.06]"
@@ -698,7 +704,7 @@ export default function OnPremSetupPage({
                     <div
                       className={cn(
                         "flex items-center gap-1.5 text-sm font-bold",
-                        selected ? "text-primary" : "text-foreground"
+                        selected ? "text-primary-ink" : "text-foreground"
                       )}
                     >
                       <Icon className="size-3.5" />
@@ -707,7 +713,7 @@ export default function OnPremSetupPage({
                     <span className="text-2xs text-muted-foreground">
                       {m.description}
                     </span>
-                  </button>
+                  </ItemButton>
                 );
               })}
             </div>
@@ -737,6 +743,80 @@ export default function OnPremSetupPage({
 
   const seatUsage = computeMemberSeatUsage(members);
 
+  // The bootstrap account owner is already provisioned and heads the list.
+  const memberRows: MemberTableRow[] = [
+    { kind: "owner", id: "__owner" },
+    ...members.map((m): MemberTableRow => ({ ...m, kind: "member" })),
+  ];
+  const memberColumns: DataTableColumn<MemberTableRow>[] = [
+    {
+      key: "member",
+      header: "MEMBER",
+      cell: (row) =>
+        row.kind === "owner" ? (
+          <div className="flex items-center gap-2.5">
+            <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-full bg-success/15 font-mono text-sm font-semibold text-success">
+              <Crown className="size-3.5" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-semibold text-foreground">
+                Account Owner
+                <span className="ml-1.5 text-xs font-medium text-muted-foreground">(You)</span>
+              </p>
+              <p className="font-mono text-xs text-muted-foreground">{bootstrapUsername}</p>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2.5">
+            <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-full bg-muted">
+              <Mail className="size-3.5 text-muted-foreground" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-semibold text-foreground">
+                {row.email.split("@")[0]}
+              </p>
+              <p className="truncate text-xs text-muted-foreground">{row.email}</p>
+            </div>
+          </div>
+        ),
+    },
+    {
+      key: "role",
+      header: "ROLE",
+      cell: (row) => <RoleBadge role={row.kind === "owner" ? "owner" : row.role} />,
+    },
+    {
+      key: "status",
+      header: "STATUS",
+      cell: (row) =>
+        row.kind === "owner" ? (
+          <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success/15 px-2 py-0.5 text-2xs font-bold uppercase tracking-wider text-success">
+            Active
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-full border border-warning/30 bg-warning/15 px-2 py-0.5 text-2xs font-bold uppercase tracking-wider text-warning">
+            Pending
+          </span>
+        ),
+    },
+    {
+      key: "action",
+      header: "ACTION",
+      cell: (row) =>
+        row.kind === "owner" ? null : (
+          <div className="flex justify-end gap-1">
+            <Button variant="ghost" size="icon-sm"
+              onClick={() => removeMember(row.id)}
+              className="px-0 font-normal gap-0 text-[length:inherit] whitespace-normal dark:hover:bg-severity-critical/10 flex size-7 items-center justify-center rounded-md border border-severity-critical/30 text-severity-critical hover:bg-severity-critical/10 hover:text-severity-critical"
+              aria-label="Remove invite"
+            >
+              <Trash2 className="size-3" />
+            </Button>
+          </div>
+        ),
+    },
+  ];
+
   return (
     <WizardShell wide currentStep="operators" onCancel={() => navigate("/on-premise/signin")}>
       <BackLink onClick={goBack} />
@@ -745,11 +825,11 @@ export default function OnPremSetupPage({
         subtitle="Choose the type of access each team member will need. You can adjust later."
       />
 
-      <div className="mt-6">
+      <div data-slot="on-prem-setup-page-seats" className="mt-6">
         <SeatStrip usage={seatUsage} billingCycle="Perpetual" />
       </div>
 
-      <div className="mt-5 flex items-center justify-between">
+      <div data-slot="on-prem-setup-page-members-toolbar" className="mt-5 flex items-center justify-between">
         <p className="text-base font-bold text-foreground">Members</p>
         <Button onClick={openAddMember} className="h-9 gap-1.5">
           <Plus className="size-3.5" />
@@ -757,87 +837,16 @@ export default function OnPremSetupPage({
         </Button>
       </div>
 
-      <div className="mt-3 flex max-h-[calc(100vh-26rem)] flex-col overflow-hidden rounded-lg border border-border/60 bg-card/40 backdrop-blur-sm">
-        <div className="flex-1 overflow-y-auto">
-          <table className="w-full">
-            <thead className="sticky top-0 z-10 bg-muted/30 backdrop-blur-sm">
-              <tr className="border-b border-border text-left">
-                {["MEMBER", "ROLE", "STATUS", "ACTION"].map((h) => (
-                  <th
-                    key={h}
-                    className="px-4 py-2.5 font-mono text-2xs uppercase tracking-[0.15em] text-muted-foreground/60"
-                  >
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60">
-              {/* Bootstrap account owner — already provisioned. */}
-              <tr className="text-base transition-colors hover:bg-muted/20">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-full bg-success/15 font-mono text-sm font-semibold text-success">
-                      <Crown className="size-3.5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-semibold text-foreground">
-                        Account Owner
-                        <span className="ml-1.5 text-xs font-medium text-muted-foreground">(You)</span>
-                      </p>
-                      <p className="font-mono text-xs text-muted-foreground">{bootstrapUsername}</p>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-4 py-3">
-                  <RoleBadge role="owner" />
-                </td>
-                <td className="px-4 py-3">
-                  <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success/15 px-2 py-0.5 text-2xs font-bold uppercase tracking-wider text-success">
-                    Active
-                  </span>
-                </td>
-                <td className="px-4 py-3" />
-              </tr>
-
-              {members.map((m) => (
-                <tr key={m.id} className="text-base transition-colors hover:bg-muted/20">
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-full bg-muted">
-                        <Mail className="size-3.5 text-muted-foreground" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-semibold text-foreground">
-                          {m.email.split("@")[0]}
-                        </p>
-                        <p className="truncate text-xs text-muted-foreground">{m.email}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <RoleBadge role={m.role} />
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="inline-flex items-center gap-1 rounded-full border border-warning/30 bg-warning/15 px-2 py-0.5 text-2xs font-bold uppercase tracking-wider text-warning">
-                      Pending
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1">
-                      <button
-                        onClick={() => removeMember(m.id)}
-                        className="flex size-7 items-center justify-center rounded-md border border-sev-critical/30 text-sev-critical hover:bg-sev-critical/10"
-                        aria-label="Remove invite"
-                      >
-                        <Trash2 className="size-3" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div data-slot="on-prem-setup-page-members-list" className="mt-3 flex max-h-[calc(100vh-26rem)] flex-col overflow-hidden rounded-lg border border-border/60 bg-card/40 backdrop-blur-sm">
+        <div className="flex-1 overflow-y-auto [&>[data-slot=table-container]]:overflow-visible">
+          <DataTable
+            variant="list"
+            stickyHeader
+            columns={memberColumns}
+            data={memberRows}
+            getRowId={(row) => row.id}
+            getRowClassName={() => "transition-colors"}
+          />
         </div>
 
         <div className="flex-shrink-0 border-t border-border/60 bg-muted/10 px-4 py-2 text-right text-sm text-muted-foreground">
@@ -846,7 +855,7 @@ export default function OnPremSetupPage({
           {members.length === 0 ? "" : "s"}
         </div>
 
-        <div className="sticky bottom-0 z-10 flex flex-shrink-0 items-center justify-between gap-2 border-t border-border bg-card px-4 py-3.5">
+        <div data-slot="on-prem-setup-page-actions" className="sticky bottom-0 z-10 flex flex-shrink-0 items-center justify-between gap-2 border-t border-border bg-card px-4 py-3.5">
           <Button variant="ghost" onClick={finishSetup}>
             Skip — finish later
           </Button>
@@ -895,13 +904,17 @@ export function MemberModal({
   const [role, setRole] = React.useState<MemberRole>("user");
   const [departments, setDepartments] = React.useState<string[]>([]);
 
-  React.useEffect(() => {
+  // Clear the form each time the modal opens (adjusted during render rather
+  // than in an effect).
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) {
       setEmails("");
       setRole("user");
       setDepartments([]);
     }
-  }, [open]);
+  }
 
   const parsed = React.useMemo(() => parseEmails(emails), [emails]);
 
@@ -947,12 +960,12 @@ export function MemberModal({
                 // Owner is assigned only via ownership transfer — not invitable here.
                 const selectable = r !== "owner";
                 return (
-                  <button
+                  <ItemButton variant="plain" selected={isSelected}
                     key={r}
                     type="button"
                     disabled={!selectable}
                     onClick={() => selectable && setRole(r as MemberRole)}
-                    className={cn(
+                    className={cn("block w-auto text-[length:inherit] text-inherit", 
                       "rounded-md border px-2 py-1.5 text-left transition-colors",
                       isSelected ? "border-primary bg-primary/5" : "border-border bg-card",
                       selectable ? "hover:border-primary/40" : "cursor-not-allowed opacity-60"
@@ -963,7 +976,7 @@ export function MemberModal({
                       <span
                         className={cn(
                           "font-mono text-3xs font-bold",
-                          isLow ? "text-sev-critical" : "text-success"
+                          isLow ? "text-severity-critical" : "text-success"
                         )}
                       >
                         {s.available} left
@@ -972,11 +985,11 @@ export function MemberModal({
                     <p className="font-mono text-2xs text-muted-foreground">
                       {s.assigned} / {s.total} used
                     </p>
-                  </button>
+                  </ItemButton>
                 );
               })}
             </div>
-            <p className="mt-1 text-2xs text-muted-foreground/70">
+            <p className="mt-1 text-2xs text-muted-foreground">
               Owner role can only be assigned via ownership transfer.
             </p>
           </div>
@@ -992,11 +1005,11 @@ export function MemberModal({
             >
               <MapPin className="size-3.5 flex-shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate text-foreground">{siteName || "Your new site"}</span>
-              <span className="ml-auto inline-flex items-center gap-1 text-2xs font-semibold text-muted-foreground/70">
+              <span className="ml-auto inline-flex items-center gap-1 text-2xs font-semibold text-muted-foreground">
                 <Lock className="size-3" /> Locked to current site
               </span>
             </div>
-            <p className="mt-0.5 text-2xs text-muted-foreground/70">
+            <p className="mt-0.5 text-2xs text-muted-foreground">
               Additional sites can be added later from the Sites page.
             </p>
           </div>
@@ -1020,14 +1033,14 @@ export function MemberModal({
               </label>
               {parsed.valid.length > 0 && (
                 <span className="text-2xs text-muted-foreground">
-                  <strong className={cn(overSeat ? "text-sev-critical" : "text-success")}>
+                  <strong className={cn(overSeat ? "text-severity-critical" : "text-success")}>
                     {parsed.valid.length}
                   </strong>{" "}
                   valid
                   {parsed.invalid.length > 0 && (
                     <>
                       {" "}
-                      · <strong className="text-sev-critical">{parsed.invalid.length}</strong> invalid
+                      · <strong className="text-severity-critical">{parsed.invalid.length}</strong> invalid
                     </>
                   )}
                   {parsed.duplicates.length > 0 && (
@@ -1047,15 +1060,15 @@ export function MemberModal({
               className={cn(
                 "w-full text-base",
                 parsed.invalid.length > 0
-                  ? "border-sev-critical/40 focus:border-sev-critical"
+                  ? "border-severity-critical/40 focus:border-severity-critical"
                   : "focus:border-primary"
               )}
             />
-            <p className="mt-0.5 text-2xs text-muted-foreground/70">
+            <p className="mt-0.5 text-2xs text-muted-foreground">
               Separate multiple emails with commas, spaces, or new lines.
             </p>
             {parsed.invalid.length > 0 && (
-              <div className="mt-2 flex items-start gap-2 rounded-md border border-sev-critical/30 bg-sev-critical/[0.05] px-2.5 py-1.5 text-xs text-sev-critical">
+              <div className="mt-2 flex items-start gap-2 rounded-md border border-severity-critical/30 bg-severity-critical/[0.05] px-2.5 py-1.5 text-xs text-severity-critical">
                 <AlertCircle className="mt-0.5 size-3 flex-shrink-0" />
                 <div>
                   <p className="font-semibold">
@@ -1071,7 +1084,7 @@ export function MemberModal({
           </div>
 
           {(noSeats || overSeat) && (
-            <div className="flex items-start gap-2 rounded-md border border-sev-critical/30 bg-sev-critical/[0.06] px-2.5 py-1.5 text-xs text-sev-critical">
+            <div className="flex items-start gap-2 rounded-md border border-severity-critical/30 bg-severity-critical/[0.06] px-2.5 py-1.5 text-xs text-severity-critical">
               <AlertCircle className="mt-0.5 size-3 flex-shrink-0" />
               <div>
                 {noSeats ? (
@@ -1089,9 +1102,6 @@ export function MemberModal({
         </ModalBody>
 
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
           <Button
             size="sm"
             disabled={!canSubmit}
@@ -1138,14 +1148,14 @@ function BackLink({
   label?: string;
 }) {
   return (
-    <button
+    <Button variant="link"
       type="button"
       onClick={onClick}
-      className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"
+      className="h-auto px-0 border-0 rounded-none justify-start whitespace-normal hover:no-underline mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"
     >
       <ArrowLeft className="size-3.5" />
       {label}
-    </button>
+    </Button>
   );
 }
 
@@ -1216,25 +1226,24 @@ function PhoneField({
         }}
       >
         <PopoverTrigger asChild>
-          <button
+          <ItemButton variant="plain"
             type="button"
-            className="flex flex-shrink-0 items-center gap-1 border-r border-input px-3 font-mono text-base text-foreground transition-colors hover:bg-muted/40"
+            className="w-auto text-center flex flex-shrink-0 items-center gap-1 border-r border-input px-3 font-mono text-base text-foreground transition-colors hover:bg-muted/40"
           >
             <Phone className="size-3.5 text-muted-foreground" />
             {dialCode}
             <ChevronDown className="size-3.5 text-muted-foreground" />
-          </button>
+          </ItemButton>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-1.5">
-          <div className="relative mb-1">
-            <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search country or code"
-              className="h-8 w-full rounded-md border border-input bg-background pl-7 pr-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-            />
-          </div>
+          <ToolbarSearch
+            size="sm"
+            value={query}
+            onChange={setQuery}
+            placeholder="Search country or code"
+            className="mb-1"
+            inputClassName="py-0 shadow-none dark:bg-background focus-visible:ring-0 focus-visible:border-primary h-8 w-full rounded-md border border-input bg-background pl-7 pr-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+          />
           <div className="max-h-56 overflow-y-auto">
             {list.length === 0 ? (
               <p className="px-2 py-3 text-center text-xs text-muted-foreground">
@@ -1242,7 +1251,7 @@ function PhoneField({
               </p>
             ) : (
               list.map((c) => (
-                <button
+                <ItemButton variant="plain" selected={c.code === dialCode}
                   key={c.code}
                   type="button"
                   onClick={() => {
@@ -1250,7 +1259,7 @@ function PhoneField({
                     setOpen(false);
                     setQuery("");
                   }}
-                  className={cn(
+                  className={cn("text-inherit", 
                     "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted/60",
                     c.code === dialCode && "bg-primary/10"
                   )}
@@ -1259,19 +1268,19 @@ function PhoneField({
                   <span className="flex-shrink-0 font-mono text-xs text-muted-foreground">
                     {c.code}
                   </span>
-                </button>
+                </ItemButton>
               ))
             )}
           </div>
         </PopoverContent>
       </Popover>
-      <input
+      <Input
         value={number}
         onChange={(e) => onNumber(e.target.value)}
         placeholder="9123 4567"
         inputMode="tel"
         autoComplete="tel-national"
-        className="h-full min-w-0 flex-1 bg-transparent px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
+        className="w-auto rounded-none border-0 py-0 shadow-none md:text-base dark:bg-transparent focus-visible:ring-0 h-full min-w-0 flex-1 bg-transparent px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
       />
     </div>
   );
@@ -1307,7 +1316,7 @@ function ErrorBox({
   return (
     <div
       className={cn(
-        "flex items-center gap-2 rounded-md border border-sev-critical/30 bg-sev-critical/[0.08] px-3 py-2 text-sm text-sev-critical",
+        "flex items-center gap-2 rounded-md border border-severity-critical/30 bg-severity-critical/[0.08] px-3 py-2 text-sm text-severity-critical",
         className
       )}
     >

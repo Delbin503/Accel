@@ -1,4 +1,6 @@
 import * as React from "react";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -8,7 +10,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Download,
   Film,
   HardDrive,
   MapPin,
@@ -22,25 +23,35 @@ import {
   Video,
   X,
 } from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { DateRangeBar } from "@/components/shared/DateRangeBar";
-import { TruncatedText } from "@/components/shared/TruncatedText";
-import { KpiCard, KpiGrid } from "@/components/shared/KpiCard";
-import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter } from "@/components/shared/Modal";
-import { cn } from "@/lib/utils";
-import { formatDate, formatTimeOfDay } from "@/lib/formatters";
+import { Button } from "@accel/ui/components/ui/button";
+import { Checkbox } from "@accel/ui/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@accel/ui/components/ui/tooltip";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { DateRangeBar } from "@accel/ui/components/shared/DateRangeBar";
+import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
+import {
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerDescription,
+  DetailDrawerFooter,
+  DetailDrawerFooterStart,
+  DetailDrawerHeader,
+  DetailDrawerSection,
+  DetailDrawerTitle,
+} from "@accel/ui/components/shared/DetailDrawer";
+import { DescriptionItem, DescriptionList } from "@accel/ui/components/shared/DescriptionList";
+import { KpiCard, KpiGrid } from "@accel/ui/components/shared/KpiCard";
+import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter } from "@accel/ui/components/shared/Modal";
+import { cn } from "@accel/ui/lib/utils";
+import { formatDate, formatTimeOfDay } from "@accel/ui/lib/formatters";
 import { findSiteById } from "@/mocks/sites";
 import { TONE_CLASSES, typeById, type RecordingTypeId } from "@/lib/recordingTypes";
 import { ALL_RECORDINGS, DAYS, cameraDayFiles, fmtSize, motionClipsFor, videoPartsFor, type DayRecording } from "@/mocks/dayRecordings";
 import { EMPTY_FILTERS, type RecordingFilters } from "./recordingFilters";
 import { FilterPanel } from "./RecordingsFilterPanel";
 import { RecordingPlayerModal } from "./RecordingPlayerModal";
-import { FloatingBar } from "@/components/shared/FloatingBar";
+import { FloatingBar } from "@accel/ui/components/shared/FloatingBar";
 import { MOCK_NVRS } from "@/mocks/nvr";
 import { MOCK_RECORDINGS } from "@/mocks/recordings";
 import { useDownloadsStore } from "@/stores/useDownloadsStore";
@@ -74,20 +85,20 @@ function BookmarkButton({ bookmarked, onToggle, label, className }: {
   bookmarked: boolean; onToggle: () => void; label: string; className?: string;
 }) {
   return (
-    <button
+    <Button variant="ghost" size="icon-xs"
       type="button"
       aria-pressed={bookmarked}
       aria-label={bookmarked ? `Remove bookmark from ${label}` : `Bookmark ${label}`}
       title={bookmarked ? "Bookmarked — cannot be deleted" : "Bookmark to keep this out of any delete"}
       onClick={(e) => { e.stopPropagation(); onToggle(); }}
       className={cn(
-        "inline-flex size-6 items-center justify-center rounded transition-colors",
-        bookmarked ? "text-warning" : "text-muted-foreground hover:text-foreground",
+        "size-6 rounded transition-colors hover:bg-transparent dark:hover:bg-transparent",
+        bookmarked ? "text-warning hover:text-warning" : "text-muted-foreground hover:text-foreground",
         className
       )}
     >
       <Star className={cn("size-4", bookmarked && "fill-warning")} />
-    </button>
+    </Button>
   );
 }
 
@@ -106,28 +117,31 @@ function StorageCard({ siteIds, shownMb }: { siteIds: string[]; shownMb: number 
   const pct = total ? Math.round((used / total) * 100) : 0;
   const full = pct >= 90;
   const parts = [
-    { key: "used", label: "Used", gb: used, share: pct, fill: full ? "bg-sev-critical" : "bg-info", round: "rounded-l-full" },
+    { key: "used", label: "Used", gb: used, share: pct, fill: full ? "bg-severity-critical" : "bg-info", round: "rounded-l-full" },
     { key: "left", label: "Left", gb: left, share: 100 - pct, fill: "bg-success", round: "rounded-r-full" },
   ];
 
   return (
-    <div className="relative flex h-[120px] flex-col overflow-hidden rounded-xl border border-border bg-card p-4">
-      <div className="absolute inset-x-0 top-0 h-0.5 bg-purple" />
-      <span className="mb-1.5 truncate text-xs font-semibold uppercase tracking-wider text-muted-foreground">Storage Total</span>
-      <div className="truncate text-2xl font-bold text-purple">{fmtGb(total)}</div>
+    // Mirrors the shared KpiCard look (accent dot + neutral value); custom only for the usage bar.
+    <div data-slot="storage-card" className="relative flex h-[120px] min-w-0 flex-col rounded-xl border border-border bg-card p-4">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="size-1.5 shrink-0 rounded-full bg-violet" />
+        <span className="truncate text-base font-medium text-muted-foreground">Storage Total</span>
+      </div>
+      <div className="mt-2 truncate text-2xl font-semibold leading-tight tracking-tight tabular-nums text-foreground">{fmtGb(total)}</div>
       {/* Each part is a taller hover target than the 4px bar it draws. */}
-      <div className="mt-auto flex gap-px">
+      <div data-slot="storage-card-bar" className="mt-auto flex gap-px">
         {parts.map((part) => (
           <Tooltip key={part.key}>
             <TooltipTrigger asChild>
-              <button
+              <ItemButton variant="plain"
                 type="button"
                 aria-label={`${part.label}: ${fmtGb(part.gb)}, ${part.share}%`}
-                className="group/part flex h-3 min-w-0 items-center"
+                className="group/part h-3 gap-0"
                 style={{ width: `${part.share}%` }}
               >
                 <span className={cn("h-1 w-full transition-all group-hover/part:h-1.5", part.round, part.fill)} />
-              </button>
+              </ItemButton>
             </TooltipTrigger>
             <TooltipContent side="bottom">
               <span className="flex items-center gap-1.5">
@@ -160,8 +174,7 @@ function recDate(rec: DayRecording): { date: string; time: string } {
 
 /* Built like the User Management table — same header, dividers, ID column,
    pills and "⋯" action menu — so the two lists read alike. */
-const HEAD = "whitespace-nowrap px-4 py-2.5 font-mono text-2xs font-normal uppercase tracking-[0.15em] text-muted-foreground/60";
-const CELL = "px-4 py-3";
+const HEAD = "whitespace-nowrap px-4 py-2.5 font-mono text-2xs font-normal uppercase tracking-[0.15em] text-muted-foreground";
 const MENU_ITEM = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted";
 
 function RecordingTable({ items, selectedIds, bookmarkedIds, onToggle, onToggleAll, onToggleBookmark, onOpen, onDelete }: {
@@ -174,122 +187,143 @@ function RecordingTable({ items, selectedIds, bookmarkedIds, onToggle, onToggleA
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
 }) {
-  const selectedHere = items.filter((r) => selectedIds.has(r.id)).length;
-  const all = selectedHere === items.length;
+  const columns: DataTableColumn<DayRecording>[] = [
+    {
+      key: "id",
+      header: "REC ID",
+      headClassName: HEAD,
+      cell: (rec) => (
+        <span className="whitespace-nowrap font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary-ink">
+          {rec.id}
+        </span>
+      ),
+    },
+    /* About a third of the row: wide enough to read, never the whole gap,
+       and it truncates rather than push the table past the page. */
+    {
+      key: "recording",
+      header: "Recording",
+      className: "w-[34%] max-w-0",
+      headClassName: HEAD,
+      cell: (rec) => (
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
+            <Video className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <TruncatedText text={rec.cameraName} className="font-semibold text-foreground transition-colors group-hover:text-primary-ink" />
+              {/* A bookmark keeps a recording out of any delete. */}
+              {bookmarkedIds.has(rec.id) && <Star className="size-3 shrink-0 fill-warning text-warning" aria-label="Bookmarked" />}
+            </div>
+            <TruncatedText text={`${rec.cameraId} · ${rec.areaName} · ${rec.siteName}`} className="text-xs text-muted-foreground" />
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "type",
+      header: "Type",
+      headClassName: HEAD,
+      cell: (rec) => (
+        <div className="flex flex-col items-start gap-1">
+          <TypeChip type={rec.type} />
+          {/* Plain text, so the type pill stays the one thing that reads as a type. */}
+          {rec.standby && (
+            <span className="whitespace-nowrap pl-1 text-xs text-muted-foreground">
+              + standby
+              {rec.standby.clipCount > 0 && `, ${rec.standby.clipCount} motion clip${rec.standby.clipCount === 1 ? "" : "s"}`}
+            </span>
+          )}
+        </div>
+      ),
+    },
+    /* Date over time, each with its icon as the other modules' tables show them. */
+    {
+      key: "date",
+      header: "Date",
+      className: "whitespace-nowrap",
+      headClassName: HEAD,
+      cell: (rec) => {
+        const { date, time } = recDate(rec);
+        return (
+          <>
+            <p className="flex items-center gap-1.5 text-sm text-foreground">
+              <Calendar className="size-3 shrink-0 text-muted-foreground" />
+              {date}
+            </p>
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Clock className="size-3 shrink-0" />
+              {time}
+            </p>
+          </>
+        );
+      },
+    },
+    {
+      key: "duration",
+      header: "Duration / Size",
+      className: "whitespace-nowrap",
+      headClassName: HEAD,
+      cell: (rec) => (
+        <>
+          <p className="text-foreground">{rec.durationDisplay}</p>
+          <p className="text-xs text-muted-foreground">{rec.fileSizeDisplay}</p>
+        </>
+      ),
+    },
+    {
+      key: "action",
+      header: "Action",
+      headClassName: HEAD,
+      stopRowClick: true,
+      cell: (rec) => {
+        const bookmarked = bookmarkedIds.has(rec.id);
+        return (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${rec.id} · ${rec.cameraName}`} className="size-7 rounded border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground dark:hover:bg-muted">
+                <MoreHorizontal className="size-4" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-44 p-1" align="end">
+              <ItemButton variant="plain" onClick={() => onOpen(rec.id)} className={cn(MENU_ITEM, "text-foreground")}>
+                <Play className="size-3.5 text-muted-foreground" />
+                View recording
+              </ItemButton>
+              <ItemButton variant="plain" onClick={() => onToggleBookmark(rec.id)} className={cn(MENU_ITEM, "text-foreground")}>
+                <Star className={cn("size-3.5", bookmarked ? "fill-warning text-warning" : "text-muted-foreground")} />
+                {bookmarked ? "Remove bookmark" : "Bookmark"}
+              </ItemButton>
+              <div className="my-1 border-t border-border" />
+              <ItemButton variant="plain" onClick={() => onDelete(rec.id)} className={cn(MENU_ITEM, "text-severity-critical hover:bg-severity-critical/10")}>
+                <Trash2 className="size-3.5" />
+                Delete
+              </ItemButton>
+            </PopoverContent>
+          </Popover>
+        );
+      },
+    },
+  ];
+
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
-      <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead className="bg-muted/30">
-            <tr className="border-b border-border text-left">
-              <th className={cn(HEAD, "w-10")}>
-                <Checkbox
-                  checked={all ? true : selectedHere > 0 ? "indeterminate" : false}
-                  onCheckedChange={() => onToggleAll(!all)}
-                  aria-label="Select every recording on this page"
-                />
-              </th>
-              {["REC ID", "Recording", "Type", "Date", "Duration / Size", "Action"].map((h) => (
-                <th key={h} className={HEAD}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border/60">
-            {items.map((rec) => {
-              const selected = selectedIds.has(rec.id);
-              const bookmarked = bookmarkedIds.has(rec.id);
-              const label = `${rec.id} · ${rec.cameraName}`;
-              const { date, time } = recDate(rec);
-              return (
-                <tr
-                  key={rec.id}
-                  tabIndex={0}
-                  onClick={() => onOpen(rec.id)}
-                  onKeyDown={(e) => e.key === "Enter" && onOpen(rec.id)}
-                  className={cn("group cursor-pointer text-base transition-colors hover:bg-muted/20", selected && "bg-primary/5")}
-                >
-                  <td className={CELL} onClick={(e) => e.stopPropagation()}>
-                    <Checkbox checked={selected} onCheckedChange={() => onToggle(rec.id)} aria-label={`Select ${label}`} />
-                  </td>
-                  <td className={CELL}>
-                    <span className="whitespace-nowrap font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary">
-                      {rec.id}
-                    </span>
-                  </td>
-                  {/* About a third of the row: wide enough to read, never the whole gap,
-                      and it truncates rather than push the table past the page. */}
-                  <td className={cn(CELL, "w-[34%] max-w-0")}>
-                    <div className="flex items-center gap-2.5">
-                      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
-                        <Video className="size-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <TruncatedText text={rec.cameraName} className="font-semibold text-foreground transition-colors group-hover:text-primary" />
-                          {/* A bookmark keeps a recording out of any delete. */}
-                          {bookmarked && <Star className="size-3 shrink-0 fill-warning text-warning" aria-label="Bookmarked" />}
-                        </div>
-                        <TruncatedText text={`${rec.cameraId} · ${rec.areaName} · ${rec.siteName}`} className="text-xs text-muted-foreground" />
-                      </div>
-                    </div>
-                  </td>
-                  <td className={CELL}>
-                    <div className="flex flex-col items-start gap-1">
-                      <TypeChip type={rec.type} />
-                      {/* Plain text, so the type pill stays the one thing that reads as a type. */}
-                      {rec.standby && (
-                        <span className="whitespace-nowrap pl-1 text-xs text-muted-foreground">
-                          + standby
-                          {rec.standby.clipCount > 0 && `, ${rec.standby.clipCount} motion clip${rec.standby.clipCount === 1 ? "" : "s"}`}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  {/* Date over time, each with its icon as the other modules' tables show them. */}
-                  <td className={cn(CELL, "whitespace-nowrap")}>
-                    <p className="flex items-center gap-1.5 text-sm text-foreground">
-                      <Calendar className="size-3 shrink-0 text-muted-foreground" />
-                      {date}
-                    </p>
-                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Clock className="size-3 shrink-0" />
-                      {time}
-                    </p>
-                  </td>
-                  <td className={cn(CELL, "whitespace-nowrap")}>
-                    <p className="text-foreground">{rec.durationDisplay}</p>
-                    <p className="text-xs text-muted-foreground">{rec.fileSizeDisplay}</p>
-                  </td>
-                  <td className={CELL} onClick={(e) => e.stopPropagation()}>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <button aria-label={`Actions for ${label}`} className="flex size-7 items-center justify-center rounded border border-transparent text-muted-foreground/50 transition-colors hover:border-border hover:bg-muted hover:text-foreground">
-                          <MoreHorizontal className="size-4" />
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-44 p-1" align="end">
-                        <button onClick={() => onOpen(rec.id)} className={cn(MENU_ITEM, "text-foreground")}>
-                          <Play className="size-3.5 text-muted-foreground" />
-                          View recording
-                        </button>
-                        <button onClick={() => onToggleBookmark(rec.id)} className={cn(MENU_ITEM, "text-foreground")}>
-                          <Star className={cn("size-3.5", bookmarked ? "fill-warning text-warning" : "text-muted-foreground")} />
-                          {bookmarked ? "Remove bookmark" : "Bookmark"}
-                        </button>
-                        <div className="my-1 border-t border-border" />
-                        <button onClick={() => onDelete(rec.id)} className={cn(MENU_ITEM, "text-sev-critical hover:bg-sev-critical/10")}>
-                          <Trash2 className="size-3.5" />
-                          Delete
-                        </button>
-                      </PopoverContent>
-                    </Popover>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+    <div data-slot="recording-table" className="overflow-hidden rounded-xl border border-border bg-card">
+      <DataTable
+        variant="list"
+        columns={columns}
+        data={items}
+        getRowId={(rec) => rec.id}
+        onRowClick={(rec) => onOpen(rec.id)}
+        getRowClassName={(rec) => cn("transition-colors", selectedIds.has(rec.id) && "bg-primary/5 data-[state=selected]:bg-primary/5")}
+        selection={{
+          selectedIds,
+          onToggle: (id) => onToggle(id),
+          onToggleAll: (checked) => onToggleAll(checked),
+          selectAllLabel: "Select every recording on this page",
+          getRowLabel: (rec) => `Select ${rec.id} · ${rec.cameraName}`,
+        }}
+      />
     </div>
   );
 }
@@ -306,37 +340,34 @@ function hoursSource(rec: DayRecording): string | null {
 function InfoGrid({ rec }: { rec: DayRecording }) {
   const { date } = recDate(rec);
   const source = hoursSource(rec);
-  const rows: [string, React.ReactNode][] = [
-    ["Recording ID", <span className="font-mono text-xs">{rec.id}</span>],
-    ["Type", <TypeChip type={rec.type} />],
-    ["Camera", <span className="font-mono text-xs">{rec.cameraId}</span>],
-    ["Camera Name", rec.cameraName],
-    ["Site", rec.siteName],
-    ["Area", rec.areaName],
-    ["NVR", <span className="inline-flex items-center gap-1.5"><HardDrive className="size-3 text-info" /><span className="font-mono">{rec.nvrId ?? "—"}</span></span>],
-    ["Resolution", <span className="font-mono text-xs">{rec.resolution} · {rec.fps} fps</span>],
-    ["Date", date],
-    ["Window", <span className="font-mono text-xs">{rec.startsAtDisplay} – {rec.endsAtDisplay}</span>],
-    ["Duration", <span className="font-mono text-xs">{rec.durationDisplay}</span>],
-    ["Size", <span className="font-mono text-xs">{rec.fileSizeDisplay}</span>],
-    ...(rec.standby
-      ? ([
-          ["Standby Window", <span className="font-mono text-xs">{rec.standby.startsAtDisplay} – {rec.standby.endsAtDisplay} · {rec.standby.durationDisplay}</span>],
-          ["Motion-Based Clips", <span className="font-mono text-xs">{rec.standby.clipCount} · {rec.standby.motion?.durationDisplay} in total</span>],
-        ] as [string, React.ReactNode][])
-      : []),
-    ...(source ? [["Hours From", source] as [string, React.ReactNode]] : []),
-  ];
-
   return (
-    <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border border-border bg-card p-4">
-      {rows.map(([label, value]) => (
-        <div key={label} className="flex flex-col gap-0.5">
-          <span className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">{label}</span>
-          <span className="text-base font-medium text-foreground">{value}</span>
-        </div>
-      ))}
-    </div>
+    <DescriptionList data-slot="recording-info-grid" columns={2} variant="card">
+      <DescriptionItem label="Recording ID" mono>{rec.id}</DescriptionItem>
+      <DescriptionItem label="Type"><TypeChip type={rec.type} /></DescriptionItem>
+      <DescriptionItem label="Camera" mono>{rec.cameraId}</DescriptionItem>
+      <DescriptionItem label="Camera Name">{rec.cameraName}</DescriptionItem>
+      <DescriptionItem label="Site">{rec.siteName}</DescriptionItem>
+      <DescriptionItem label="Area">{rec.areaName}</DescriptionItem>
+      <DescriptionItem label="NVR">
+        <span className="inline-flex items-center gap-1.5"><HardDrive className="size-3 text-info" /><span className="font-mono">{rec.nvrId ?? "—"}</span></span>
+      </DescriptionItem>
+      <DescriptionItem label="Resolution" mono>{rec.resolution} · {rec.fps} fps</DescriptionItem>
+      <DescriptionItem label="Date">{date}</DescriptionItem>
+      <DescriptionItem label="Window" mono>{rec.startsAtDisplay} – {rec.endsAtDisplay}</DescriptionItem>
+      <DescriptionItem label="Duration" mono>{rec.durationDisplay}</DescriptionItem>
+      <DescriptionItem label="Size" mono>{rec.fileSizeDisplay}</DescriptionItem>
+      {rec.standby && (
+        <>
+          <DescriptionItem label="Standby Window" mono>
+            {rec.standby.startsAtDisplay} – {rec.standby.endsAtDisplay} · {rec.standby.durationDisplay}
+          </DescriptionItem>
+          <DescriptionItem label="Motion-Based Clips" mono>
+            {rec.standby.clipCount} · {rec.standby.motion?.durationDisplay} in total
+          </DescriptionItem>
+        </>
+      )}
+      {source && <DescriptionItem label="Hours From">{source}</DescriptionItem>}
+    </DescriptionList>
   );
 }
 
@@ -360,12 +391,12 @@ function PlayRow({ rec, title, onPlay, selected, onSelect }: {
   onSelect?: () => void;
 }) {
   return (
-    <div className="group/row flex w-full items-center gap-3 px-3.5 py-3 transition-colors hover:bg-muted/40">
+    <div data-slot="play-row" className="group/row flex w-full items-center gap-3 px-3.5 py-3 transition-colors hover:bg-muted/40">
       {onSelect && (
         <Checkbox checked={selected} onCheckedChange={onSelect} aria-label={`Include ${rec.id} in the export`} />
       )}
-      <button onClick={onPlay} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-        <span className="grid size-8 shrink-0 place-items-center rounded-full border border-border bg-muted text-foreground transition-colors group-hover/row:border-primary group-hover/row:bg-primary group-hover/row:text-primary-foreground">
+      <ItemButton variant="plain" onClick={onPlay} className="w-auto flex-1 gap-3">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full border border-border bg-muted text-foreground transition-colors group-hover/row:border-primary group-hover/row:bg-primary-fill group-hover/row:text-primary-foreground">
           <Play className="size-3.5" />
         </span>
         <span className="min-w-0 flex-1">
@@ -373,12 +404,12 @@ function PlayRow({ rec, title, onPlay, selected, onSelect }: {
           <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <Clock className="size-2.5" />
             <span className="font-mono">{rec.startsAtDisplay} – {rec.endsAtDisplay}</span>
-            <span className="text-muted-foreground/40">·</span>
+            <span className="text-muted-foreground">·</span>
             <span className="font-mono">{rec.durationDisplay}</span>
           </span>
         </span>
         <span className="shrink-0 font-mono text-xs text-foreground">{rec.fileSizeDisplay}</span>
-      </button>
+      </ItemButton>
     </div>
   );
 }
@@ -425,149 +456,146 @@ export function RecordingDrawer({ rec, open, bookmarked, onClose, onDelete, onEx
   const { date } = recDate(rec);
 
   return (
-    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-      <SheetContent side="right" showCloseButton={false} className="flex w-[min(860px,58vw)] max-w-[95vw] flex-col gap-0 p-0">
-        <SheetHeader className="border-b border-border bg-card px-5 py-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-                <TypeChip type={rec.type} />
-                <span className="rounded border border-border bg-muted px-1.5 py-px font-mono text-2xs text-muted-foreground">{rec.id}</span>
-              </div>
-              <SheetTitle className="mb-1 min-w-0 text-lg font-bold">
-                <TruncatedText text={`${rec.cameraName} · ${date}`} />
-              </SheetTitle>
-              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                <Video className="size-3" />
-                {rec.cameraId}
-                <span className="text-muted-foreground/40">·</span>
-                <MapPin className="size-3" />
-                {rec.areaName} · {rec.siteName}
-                <span className="text-muted-foreground/40">·</span>
-                <Clock className="size-3" />
-                <span className="font-mono">{rec.durationDisplay}</span>
-                <span className="text-muted-foreground/40">·</span>
-                <span className="font-mono">{rec.fileSizeDisplay}</span>
-              </div>
-            </div>
-            <div className="mt-0.5 flex flex-shrink-0 items-center gap-1">
-              <BookmarkButton
-                bookmarked={bookmarked}
-                onToggle={onToggleBookmark}
-                label={`${rec.id} · ${rec.cameraName}`}
-                className={cn("size-7", !bookmarked && "text-muted-foreground hover:text-foreground")}
-              />
-              <button onClick={onClose} aria-label="Close"
-                className="flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">
-                <X className="size-4" />
-              </button>
-            </div>
-          </div>
-        </SheetHeader>
+    <DetailDrawer open={open} onOpenChange={(v) => !v && onClose()} size="lg">
+      <DetailDrawerHeader
+        data-slot="recording-drawer-header"
+        actions={
+          <BookmarkButton
+            bookmarked={bookmarked}
+            onToggle={onToggleBookmark}
+            label={`${rec.id} · ${rec.cameraName}`}
+            className={cn("size-7", !bookmarked && "text-muted-foreground hover:text-foreground")}
+          />
+        }
+      >
+        <div className="flex flex-wrap items-center gap-1.5">
+          <TypeChip type={rec.type} />
+          <span className="rounded border border-border bg-muted px-1.5 py-px font-mono text-2xs text-muted-foreground">{rec.id}</span>
+        </div>
+        <DetailDrawerTitle>
+          <TruncatedText text={`${rec.cameraName} · ${date}`} />
+        </DetailDrawerTitle>
+        <DetailDrawerDescription>
+          <Video />
+          {rec.cameraId}
+          <span className="text-muted-foreground">·</span>
+          <MapPin />
+          {rec.areaName} · {rec.siteName}
+          <span className="text-muted-foreground">·</span>
+          <Clock />
+          <span className="font-mono">{rec.durationDisplay}</span>
+          <span className="text-muted-foreground">·</span>
+          <span className="font-mono">{rec.fileSizeDisplay}</span>
+        </DetailDrawerDescription>
+      </DetailDrawerHeader>
 
-        <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Recording Info</p>
-            <InfoGrid rec={rec} />
-          </div>
+      <DetailDrawerBody data-slot="recording-drawer-body">
+        <DetailDrawerSection data-slot="recording-drawer-info" title="Recording Info">
+          <InfoGrid rec={rec} />
+        </DetailDrawerSection>
 
-          {/* The hours the camera was open for — the recording this row is. */}
-          <div>
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Recording</p>
-              {/* Nothing to choose between when a day is one recording. */}
-              {multi && (
-                <label className="flex cursor-pointer items-center gap-2 text-2xs text-muted-foreground">
-                  <Checkbox
-                    checked={selected.size === items.length}
-                    onCheckedChange={() => setSelected(selected.size === items.length ? new Set() : new Set(allIds))}
-                    aria-label="Select every recording for export"
-                  />
-                  {selected.size} of {items.length} selected for export
-                </label>
-              )}
-            </div>
+        {/* The hours the camera was open for — the recording this row is. */}
+        <DetailDrawerSection
+          data-slot="recording-drawer-hours"
+          title="Recording"
+          action={
+            /* Nothing to choose between when a day is one recording. */
+            multi && (
+              <label className="flex cursor-pointer items-center gap-2 text-2xs text-muted-foreground">
+                <Checkbox
+                  checked={selected.size === items.length}
+                  onCheckedChange={() => setSelected(selected.size === items.length ? new Set() : new Set(allIds))}
+                  aria-label="Select every recording for export"
+                />
+                {selected.size} of {items.length} selected for export
+              </label>
+            )
+          }
+        >
+          <div data-slot="recording-drawer-parts" className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+            {parts.map((p) => (
+              <PlayRow key={p.id} rec={p} onPlay={() => onPlay(p)}
+                selected={multi ? selected.has(p.id) : undefined}
+                onSelect={multi ? () => toggle(p.id) : undefined}
+                title={<PartTitle type={rec.type} rec={p} />} />
+            ))}
+          </div>
+          {parts.length > 1 && maxMinutes && (
+            <p className="text-2xs text-muted-foreground">
+              Stored as {parts.length} videos of up to {formatVideoLength(maxMinutes)} each — Max. length per video
+              in System Configuration → NVR Defaults.
+            </p>
+          )}
+        </DetailDrawerSection>
+
+        {/* Operation only — the rest of the day. Standby covers the closed
+            hours, and the motion it caught splits into a clip each. */}
+        {standby && (
+          <DetailDrawerSection
+            data-slot="recording-drawer-standby"
+            title="Outside Operation Hours"
+            action={
+              <p className="text-2xs text-muted-foreground">
+                Standby · {standby.durationDisplay}
+                {standbyParts.length > 1 && ` in ${standbyParts.length} videos`}
+                {clips.length > 0 && ` · ${clips.length} motion clip${clips.length === 1 ? "" : "s"}`}
+              </p>
+            }
+          >
             <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
-              {parts.map((p) => (
+              {standbyParts.map((p) => (
                 <PlayRow key={p.id} rec={p} onPlay={() => onPlay(p)}
-                  selected={multi ? selected.has(p.id) : undefined}
-                  onSelect={multi ? () => toggle(p.id) : undefined}
-                  title={<PartTitle type={rec.type} rec={p} />} />
+                  selected={selected.has(p.id)}
+                  onSelect={() => toggle(p.id)}
+                  title={<PartTitle type="standby" rec={p} />} />
+              ))}
+              {clips.map((clip, i) => (
+                <PlayRow key={clip.id} rec={clip} onPlay={() => onPlay(clip)}
+                  selected={selected.has(clip.id)}
+                  onSelect={() => toggle(clip.id)}
+                  title={<><TypeChip type="motion" /><span className="text-xs text-foreground">Clip {i + 1} of {clips.length}</span></>} />
               ))}
             </div>
-            {parts.length > 1 && maxMinutes && (
-              <p className="mt-2 text-2xs text-muted-foreground">
-                Stored as {parts.length} videos of up to {formatVideoLength(maxMinutes)} each — Max. length per video
-                in System Configuration → NVR Defaults.
-              </p>
-            )}
-          </div>
+            <p className="text-2xs text-muted-foreground">
+              Standby runs from closing to opening. Motion-based recording runs inside it: each clip starts
+              when motion is detected and ends once it stops.
+            </p>
+          </DetailDrawerSection>
+        )}
+      </DetailDrawerBody>
 
-          {/* Operation only — the rest of the day. Standby covers the closed
-              hours, and the motion it caught splits into a clip each. */}
-          {standby && (
-            <div>
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Outside Operation Hours</p>
-                <p className="text-2xs text-muted-foreground">
-                  Standby · {standby.durationDisplay}
-                  {standbyParts.length > 1 && ` in ${standbyParts.length} videos`}
-                  {clips.length > 0 && ` · ${clips.length} motion clip${clips.length === 1 ? "" : "s"}`}
-                </p>
-              </div>
-              <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
-                {standbyParts.map((p) => (
-                  <PlayRow key={p.id} rec={p} onPlay={() => onPlay(p)}
-                    selected={selected.has(p.id)}
-                    onSelect={() => toggle(p.id)}
-                    title={<PartTitle type="standby" rec={p} />} />
-                ))}
-                {clips.map((clip, i) => (
-                  <PlayRow key={clip.id} rec={clip} onPlay={() => onPlay(clip)}
-                    selected={selected.has(clip.id)}
-                    onSelect={() => toggle(clip.id)}
-                    title={<><TypeChip type="motion" /><span className="text-xs text-foreground">Clip {i + 1} of {clips.length}</span></>} />
-                ))}
-              </div>
-              <p className="mt-2 text-2xs text-muted-foreground">
-                Standby runs from closing to opening. Motion-based recording runs inside it: each clip starts
-                when motion is detected and ends once it stops.
-              </p>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center justify-end gap-3 border-t border-border bg-card px-5 py-3.5">
-          {bookmarked && (
-            <p className="mr-auto inline-flex items-center gap-1.5 text-xs text-warning">
+      <DetailDrawerFooter data-slot="recording-drawer-footer">
+        {bookmarked && (
+          <DetailDrawerFooterStart>
+            <p className="inline-flex items-center gap-1.5 text-xs text-warning">
               <Lock className="size-3" />
               Bookmarked — remove the bookmark before it can be deleted.
             </p>
-          )}
-          {/* Export is never blocked by a bookmark — it takes a copy, it does not remove anything. */}
-          <Button
-            variant="outline"
-            className="gap-1.5"
-            disabled={chosen.length === 0}
-            onClick={() => onExport(chosen)}
-            aria-label={chosen.length === 0 ? "Select a recording to export" : `Export ${chosen.length} recording${chosen.length === 1 ? "" : "s"} from ${rec.id} as a zip`}
-          >
-            <Package className="size-3.5" />
-            Export{multi && ` (${chosen.length})`}
-          </Button>
-          <Button
-            variant="outline"
-            disabled={bookmarked}
-            aria-label={bookmarked ? `${rec.id} is bookmarked and cannot be deleted` : "Delete recording"}
-            className="gap-1.5 border-sev-critical/40 text-sev-critical hover:bg-sev-critical/10"
-            onClick={onDelete}
-          >
-            <Trash2 className="size-3.5" />
-            Delete Recording
-          </Button>
-        </div>
-      </SheetContent>
-    </Sheet>
+          </DetailDrawerFooterStart>
+        )}
+        {/* Export is never blocked by a bookmark — it takes a copy, it does not remove anything. */}
+        <Button
+          variant="outline"
+          className="gap-1.5"
+          disabled={chosen.length === 0}
+          onClick={() => onExport(chosen)}
+          aria-label={chosen.length === 0 ? "Select a recording to export" : `Export ${chosen.length} recording${chosen.length === 1 ? "" : "s"} from ${rec.id} as a zip`}
+        >
+          <Package className="size-3.5" />
+          Export{multi && ` (${chosen.length})`}
+        </Button>
+        <Button
+          variant="outline"
+          disabled={bookmarked}
+          aria-label={bookmarked ? `${rec.id} is bookmarked and cannot be deleted` : "Delete recording"}
+          className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
+          onClick={onDelete}
+        >
+          <Trash2 className="size-3.5" />
+          Delete Recording
+        </Button>
+      </DetailDrawerFooter>
+    </DetailDrawer>
   );
 }
 
@@ -607,48 +635,73 @@ export function ExportRecordingModal({ open, target, onClose, onConfirm }: {
     ? `${rec.id} · ${rec.cameraName} · ${recDate(rec).date}`
     : `${"recs" in target ? target.recs.length : 0} recordings, each with its standby and motion clips`;
 
+  // Group the zip's files by recording type, in the order they first appear —
+  // one row per type says more than a long list of near-identical file names.
+  const groups: { kind: RecordingTypeId; first: string; count: number; mb: number }[] = [];
+  for (const f of files) {
+    const g = groups.find((x) => x.kind === f.kind);
+    if (g) {
+      g.count += 1;
+      g.mb += f.mb;
+    } else {
+      groups.push({ kind: f.kind, first: f.name, count: 1, mb: f.mb });
+    }
+  }
+
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
-      <ModalContent size="lg">
-        <ModalHeader
-          title={rec ? "Export Recording" : "Export Recordings"}
-          description={description}
-        />
-        <ModalBody>
-          <div className="rounded-lg border border-border bg-background p-4">
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-mono text-base font-semibold text-foreground">
-                <Package className="size-3.5 text-primary" />
+      <ModalContent size="sm">
+        <ModalHeader title={rec ? "Export Recording" : "Export Recordings"} description={description} />
+        <ModalBody className="space-y-4">
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            {rec ? (
+              <>
+                Export{" "}
+                <strong className="text-foreground">
+                  {rec.id} · {rec.cameraName}
+                </strong>{" "}
+                as one zip
+                {!rec.standby
+                  ? "."
+                  : partial
+                    ? ", with only the clips picked in the drawer."
+                    : ", with its standby and motion clips."}
+              </>
+            ) : (
+              <>
+                Export <strong className="text-foreground">{"recs" in target ? target.recs.length : 0} recordings</strong> as
+                one zip, each with its standby and motion clips.
+              </>
+            )}
+          </p>
+          <ul data-slot="export-recording-modal-list" className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border">
+            {groups.map((g) => {
+              const t = typeById(g.kind);
+              return (
+                <li key={g.kind} className="flex items-center gap-2.5 px-3 py-2.5">
+                  <span className={cn("size-1.5 shrink-0 rounded-full", TONE_CLASSES[t.tone].dot)} />
+                  <span className="w-28 shrink-0 text-sm text-foreground">{t.label}</span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+                    {g.count === 1 ? g.first : `${g.count} files`}
+                  </span>
+                  <span className="shrink-0 font-mono text-xs text-muted-foreground">{fmtSize(g.mb)}</span>
+                </li>
+              );
+            })}
+            <li className="flex items-center gap-2.5 bg-muted/30 px-3 py-2.5">
+              <span className="size-1.5 shrink-0" />
+              <span className="min-w-0 max-w-56 shrink-0 truncate font-mono text-sm font-semibold text-foreground">
                 {name}.zip
               </span>
-              <span className="font-mono text-xs text-muted-foreground">
-                {files.length} file{files.length === 1 ? "" : "s"} · {fmtSize(totalMb)}
+              <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+                {files.length} file{files.length === 1 ? "" : "s"}
               </span>
-            </div>
-            {/* Long on a busy night, so the list scrolls rather than the modal. */}
-            <ul className="max-h-56 divide-y divide-border/60 overflow-y-auto rounded-md border border-border">
-              {files.map((f) => (
-                <li key={f.name} className="flex items-center gap-2 px-3 py-1.5">
-                  <span className={cn("size-1.5 shrink-0 rounded-full", TONE_CLASSES[typeById(f.kind).tone].dot)} />
-                  <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{f.name}</span>
-                  <span className="shrink-0 text-2xs text-muted-foreground">{typeById(f.kind).label}</span>
-                  <span className="w-20 shrink-0 text-right font-mono text-2xs text-muted-foreground">{f.size}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          {rec?.standby && (
-            <p className="mt-3 text-xs text-muted-foreground">
-              {partial
-                ? "Only the recordings picked in the drawer are archived — tick the rest to include them."
-                : "The standby recording and its motion clips are part of this camera-day, so they are archived with it."}
-            </p>
-          )}
+              <span className="shrink-0 font-mono text-xs font-semibold text-foreground">{fmtSize(totalMb)}</span>
+            </li>
+          </ul>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" className="gap-1.5" onClick={onConfirm}>
-            <Download className="size-3.5" />
+          <Button size="sm" onClick={onConfirm}>
             Download zip · {fmtSize(totalMb)}
           </Button>
         </ModalFooter>
@@ -667,42 +720,20 @@ export function DeleteRecordingsModal({ open, recs, onClose, onConfirm }: {
 }) {
   if (recs.length === 0) return null;
   const isBulk = recs.length > 1;
-  const clips = recs.reduce((s, r) => s + (r.standby?.clipCount ?? 0), 0);
 
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
-      <ModalContent size="lg">
-        <ModalHeader
-          title={isBulk ? `Delete Recordings (${recs.length})` : "Delete Recording"}
-          description="This action cannot be undone."
-          tone="destructive"
-        />
+      <ModalContent size="sm">
+        <ModalHeader title={isBulk ? `Delete Recordings (${recs.length})` : "Delete Recording"} />
         <ModalBody>
-          <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-4">
-            <div className="flex items-start gap-3">
-              <Trash2 className="mt-0.5 size-4 flex-shrink-0 text-destructive" />
-              <div className="min-w-0">
-                <p className="text-base font-semibold text-foreground">You are about to remove:</p>
-                {isBulk ? (
-                  <p className="mt-1 text-sm text-muted-foreground">{recs.length} recordings will be deleted immediately.</p>
-                ) : (
-                  <p className="mt-1 text-base text-muted-foreground">
-                    <span className="font-mono text-sm">{recs[0].id}</span> — {recs[0].cameraName} · {typeById(recs[0].type).label}
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-          {clips > 0 && (
-            <p className="mt-3 text-sm text-muted-foreground">
-              An operation recording takes its standby, and the motion clips inside it — {clips} clip{clips === 1 ? "" : "s"} in all.
-            </p>
-          )}
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Are you sure you want to delete{" "}
+            <strong className="text-foreground">{isBulk ? `${recs.length} recordings` : recs[0].cameraName}</strong>? This can&apos;t be
+            undone.
+          </p>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" variant="destructive" className="gap-1.5" onClick={onConfirm}>
-            <Trash2 className="size-3.5" />
+          <Button size="sm" variant="destructive" onClick={onConfirm}>
             Delete {recs.length} Recording{recs.length === 1 ? "" : "s"}
           </Button>
         </ModalFooter>
@@ -910,7 +941,7 @@ export default function RecordingsPage({
   }
 
   return (
-    <div className={cn("flex flex-col gap-4", selectedIds.size > 0 && "pb-24")}>
+    <div data-slot="recordings-page" className={cn("flex flex-col gap-4", selectedIds.size > 0 && "pb-24")}>
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>Recordings</PageHeader.Title>
@@ -918,12 +949,12 @@ export default function RecordingsPage({
       </PageHeader>
 
       <KpiGrid cols={3}>
-        <KpiCard label="Total Recordings" value={String(filtered.length)} sub="Matching the current filters" accent="primary" icon={Film} />
+        <KpiCard label="Total Recordings" value={String(filtered.length)} sub="Matching the current filters" tone="primary" icon={Film} />
         <KpiCard
           label="Today"
           value={String(todayCount)}
           sub="Recorded today"
-          accent="success"
+          tone="success"
           icon={Video}
           active={datePreset === "today"}
           onClick={() => { setDatePreset((c) => (c === "today" ? "all" : "today")); setDateFrom(""); setDateTo(""); setPage(1); }}
@@ -950,16 +981,16 @@ export default function RecordingsPage({
         additionalActiveCount={datePreset !== "all" ? 1 : 0}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div data-slot="recordings-page-toolbar" className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-base text-muted-foreground">
           <strong className="text-foreground">{filtered.length}</strong> recording{filtered.length === 1 ? "" : "s"} match current filters
           {hasFilters && (
-            <button
+            <Button variant="link"
               onClick={() => { setSearch(""); setFilters(EMPTY_FILTERS); setDatePreset("all"); setDateFrom(""); setDateTo(""); setPage(1); }}
-              className="ml-2 text-muted-foreground underline hover:text-primary"
+              className="ml-2 h-auto border-0 p-0 text-base font-normal text-muted-foreground underline hover:text-primary-ink"
             >
               Clear all
-            </button>
+            </Button>
           )}
         </p>
         <div className="flex items-center gap-2">
@@ -972,12 +1003,12 @@ export default function RecordingsPage({
             </PopoverTrigger>
             <PopoverContent align="end" className="w-48 p-1">
               {SORT_OPTIONS.map((o) => (
-                <button key={o.key} onClick={() => { setSort(o.key); setSortOpen(false); }}
-                  className={cn("flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted",
-                    sort === o.key ? "text-primary" : "text-foreground")}>
+                <ItemButton variant="plain" key={o.key} onClick={() => { setSort(o.key); setSortOpen(false); }}
+                  className={cn("justify-between gap-2 rounded px-2 py-1.5 text-sm hover:bg-muted",
+                    sort === o.key ? "text-primary-ink" : "text-foreground")}>
                   {o.label}
                   {sort === o.key && <Check className="size-3.5" />}
-                </button>
+                </ItemButton>
               ))}
             </PopoverContent>
           </Popover>
@@ -985,7 +1016,7 @@ export default function RecordingsPage({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
+        <div data-slot="recordings-page-empty" className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
           <Film className="size-10 opacity-20" />
           {source.length === 0 ? (
             <>
@@ -1016,22 +1047,22 @@ export default function RecordingsPage({
       )}
 
       {filtered.length > 0 && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+        <div data-slot="recordings-page-pagination" className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
           <p className="text-sm text-muted-foreground">
             {`${(safePage - 1) * pageSize + 1} – ${Math.min(safePage * pageSize, filtered.length)} of ${filtered.length}`}
           </p>
           <div className="flex items-center gap-1">
-            <button onClick={() => setPage(Math.max(1, safePage - 1))} disabled={safePage === 1} aria-label="Previous page"
-              className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40">
+            <Button variant="outline" size="icon-sm" onClick={() => setPage(Math.max(1, safePage - 1))} disabled={safePage === 1} aria-label="Previous page"
+              className="size-7 rounded border border-border bg-transparent text-muted-foreground hover:border-primary/30 hover:bg-transparent hover:text-foreground disabled:opacity-40 dark:border-border dark:bg-transparent dark:hover:bg-transparent">
               <ChevronLeft className="size-3.5" />
-            </button>
+            </Button>
             <span className="px-2 text-sm text-foreground">
-              {safePage} <span className="text-muted-foreground/60">of {pageCount}</span>
+              {safePage} <span className="text-muted-foreground">of {pageCount}</span>
             </span>
-            <button onClick={() => setPage(Math.min(pageCount, safePage + 1))} disabled={safePage === pageCount} aria-label="Next page"
-              className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40">
+            <Button variant="outline" size="icon-sm" onClick={() => setPage(Math.min(pageCount, safePage + 1))} disabled={safePage === pageCount} aria-label="Next page"
+              className="size-7 rounded border border-border bg-transparent text-muted-foreground hover:border-primary/30 hover:bg-transparent hover:text-foreground disabled:opacity-40 dark:border-border dark:bg-transparent dark:hover:bg-transparent">
               <ChevronRight className="size-3.5" />
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -1071,15 +1102,15 @@ export default function RecordingsPage({
 
       {selectedIds.size > 0 && (
         <FloatingBar className="flex flex-wrap items-center gap-3 rounded-xl border border-primary bg-card px-4 py-3 shadow-[0_16px_48px_hsl(var(--primary)/0.25)]">
-          <div className="flex items-center gap-2">
-            <div className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <div data-slot="recordings-page-bulk-selection" className="flex items-center gap-2">
+            <div className="flex size-7 items-center justify-center rounded-lg bg-primary-fill text-primary-foreground">
               <Check className="size-3.5" strokeWidth={3} />
             </div>
             <span className="text-base font-semibold text-foreground">
               {selectedIds.size} recording{selectedIds.size > 1 ? "s" : ""} selected
             </span>
           </div>
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <div data-slot="recordings-page-bulk-actions" className="ml-auto flex flex-wrap items-center gap-1.5">
             <Button variant="ghost" className="gap-1.5 text-sm text-muted-foreground" onClick={() => setSelectedIds(new Set())}>
               <X className="size-3.5" />
               Clear selection
@@ -1103,7 +1134,7 @@ export default function RecordingsPage({
               recording={selectedIds.size === 1 ? source.find((r) => selectedIds.has(r.id)) ?? null : null}
               onEnhance={(r) => navigate(enhancePath, { state: { recordingId: r.id } })}
             />
-            <Button variant="outline" className="gap-1.5 border-sev-critical/40 text-sev-critical hover:bg-sev-critical/10"
+            <Button variant="outline" className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
               onClick={() => requestDelete([...selectedIds])}>
               <Trash2 className="size-3.5" />
               Delete {selectedIds.size}

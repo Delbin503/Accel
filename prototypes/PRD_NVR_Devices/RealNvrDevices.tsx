@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Button } from "@/components/ui/button";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { Button } from "@accel/ui/components/ui/button";
 import NvrDevicesPage from "@/pages/site/nvr";
 import { NvrTableSkeleton, ErrorState, type ForcedState } from "./shared";
 
@@ -39,7 +39,7 @@ export default function RealNvrDevices({
     return <NvrDevicesPage key={forced} forcedState={forced === "empty" ? "empty" : "normal"} />;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div data-slot="nvr-devices-page" className="flex flex-col gap-5">
       <StateHeader loading={forced === "loading"} />
       {forced === "loading" && <NvrTableSkeleton />}
       {forced === "error" && <ErrorState onRetry={onResolveForced} />}

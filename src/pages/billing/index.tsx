@@ -7,28 +7,35 @@ import {
   Mail, Globe, SlidersHorizontal, ChevronUp,
   XCircle, RotateCcw, Ban, ArrowRight, LayoutGrid, CalendarClock,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
+import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
 import {
   Modal,
   ModalContent,
   ModalHeader,
   ModalBody,
   ModalFooter,
-} from "@/components/shared/Modal";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { KpiCard, KpiGrid } from "@/components/shared/KpiCard";
-import { StatusBadge } from "@/components/shared/StatusBadge";
-import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { FilterDropdown } from "@/components/shared/FilterDropdown";
-import { cn } from "@/lib/utils";
+} from "@accel/ui/components/shared/Modal";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { KpiCard, KpiGrid } from "@accel/ui/components/shared/KpiCard";
+import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
+import { ConfirmDialog } from "@accel/ui/components/shared/ConfirmDialog";
+import { FilterDropdown } from "@accel/ui/components/shared/FilterDropdown";
+import { cn } from "@accel/ui/lib/utils";
 import { MOCK_USERS } from "@/mocks/users";
 import {
   PLANS, MOCK_INVOICES, SEAT_PRICING, ACCOUNT_SUBSCRIPTION,
   type Invoice, type PlanTier,
 } from "@/mocks/licenses";
 import { useSubscriptionsStore } from "@/stores/useSubscriptionsStore";
+import { ReduceUsageModal } from "./ReduceUsageModal";
+import { overLimits, type UsageMember, type UsageSite } from "./usageLimits";
+
+const PLAN_RANK: Record<PlanTier, number> = { starter: 0, professional: 1, enterprise: 2 };
 
 /* ── Mock camera usage per subscription (hardcoded for demo) ─────────────── */
 
@@ -68,14 +75,14 @@ const PLAN_ICONS: Record<PlanTier, React.ElementType> = {
 
 const PLAN_COLORS: Record<PlanTier, { bg: string; border: string; text: string; chip: string }> = {
   starter:      { bg: "bg-info/10",       border: "border-info/40",       text: "text-info",       chip: "bg-info/15 text-info"           },
-  professional: { bg: "bg-purple/10",     border: "border-purple/40",     text: "text-purple",     chip: "bg-purple/15 text-purple"        },
+  professional: { bg: "bg-violet/10",     border: "border-violet/40",     text: "text-violet",     chip: "bg-violet/15 text-violet"        },
   enterprise:   { bg: "bg-success/10",    border: "border-success/40",    text: "text-success",    chip: "bg-success/15 text-success"      },
 };
 
 const INVOICE_STATUS = {
   paid:    { bg: "bg-success/15 border-success/30",           text: "text-success",      icon: CheckCircle2, label: "Paid"    },
   pending: { bg: "bg-warning/15 border-warning/30",           text: "text-warning",      icon: Clock,        label: "Pending" },
-  failed:  { bg: "bg-sev-critical/15 border-sev-critical/30", text: "text-sev-critical", icon: AlertCircle,  label: "Failed"  },
+  failed:  { bg: "bg-severity-critical/15 border-severity-critical/30", text: "text-severity-critical", icon: AlertCircle,  label: "Failed"  },
 };
 
 /* ── Charges for a cycle ───────────────────────────────────────────────────── */
@@ -105,15 +112,15 @@ function SectionCard({ title, description, action, children, className, bodyClas
   className?: string; bodyClassName?: string;
 }) {
   return (
-    <div className={cn("flex flex-col overflow-hidden rounded-xl border border-border bg-card", className)}>
-      <div className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">
+    <div data-slot="billing-section-card" className={cn("flex flex-col overflow-hidden rounded-xl border border-border bg-card", className)}>
+      <div data-slot="billing-section-card-header" className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">
         <div className="min-w-0">
           <h2 className="text-md font-bold text-foreground">{title}</h2>
           {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
         </div>
         {action}
       </div>
-      <div className={cn("flex-1 px-5 py-4", bodyClassName)}>{children}</div>
+      <div data-slot="billing-section-card-content" className={cn("flex-1 px-5 py-4", bodyClassName)}>{children}</div>
     </div>
   );
 }
@@ -128,11 +135,11 @@ function PaymentCardRow({ card, onSetDefault, onRemove, canRemove }: {
 }) {
   const brandColors: Record<string, string> = {
     Visa: "text-info",
-    Mastercard: "text-sev-critical",
+    Mastercard: "text-severity-critical",
     Amex: "text-success",
   };
   return (
-    <div className={cn(
+    <div data-slot="payment-card-row" className={cn(
       "flex items-center gap-3 rounded-lg border bg-background p-3 transition-colors",
       card.isDefault ? "border-primary/40 bg-primary/[0.02]" : "border-border"
     )}>
@@ -143,7 +150,7 @@ function PaymentCardRow({ card, onSetDefault, onRemove, canRemove }: {
         <div className="flex items-center gap-2">
           <p className="text-base font-bold text-foreground">{card.brand} ···· {card.last4}</p>
           {card.isDefault && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-1.5 py-px text-3xs font-bold uppercase tracking-wider text-primary">
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-1.5 py-px text-3xs font-bold uppercase tracking-wider text-primary-ink">
               <Star className="size-2.5" /> Default
             </span>
           )}
@@ -157,10 +164,10 @@ function PaymentCardRow({ card, onSetDefault, onRemove, canRemove }: {
           </Button>
         )}
         {canRemove && (
-          <button onClick={onRemove}
-            className="flex size-7 items-center justify-center rounded-md border border-sev-critical/30 text-sev-critical hover:bg-sev-critical/10">
+          <Button variant="ghost" size="icon-sm" onClick={onRemove}
+            className="dark:hover:bg-severity-critical/10 hover:text-severity-critical flex size-7 items-center justify-center rounded-md border border-severity-critical/30 text-severity-critical hover:bg-severity-critical/10">
             <Trash2 className="size-3" />
-          </button>
+          </Button>
         )}
       </div>
     </div>
@@ -179,9 +186,13 @@ export function AddCardModal({ open, onClose, onSave }: {
   const [cvc, setCvc] = React.useState("");
   const [errors, setErrors] = React.useState<{ cardName?: string; cardNumber?: string; expiry?: string; cvc?: string }>({});
 
-  React.useEffect(() => {
+  // Clear the form each time the modal opens (adjusted during render rather
+  // than in an effect).
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) { setCardName(""); setCardNumber(""); setExpiry(""); setCvc(""); setErrors({}); }
-  }, [open]);
+  }
 
   const cleaned = cardNumber.replace(/\s/g, "");
   const last4 = cleaned.slice(-4);
@@ -221,28 +232,27 @@ export function AddCardModal({ open, onClose, onSave }: {
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Name on Card</label>
             <Input value={cardName} onChange={(e) => { setCardName(e.target.value); setErrors((p) => ({ ...p, cardName: undefined })); }} placeholder="Delbin Arkar" className="h-9 text-base" aria-invalid={!!errors.cardName} />
-            {errors.cardName && <p className="mt-1 text-xs text-sev-critical">{errors.cardName}</p>}
+            {errors.cardName && <p className="mt-1 text-xs text-severity-critical">{errors.cardName}</p>}
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Card Number</label>
             <Input value={cardNumber} onChange={(e) => { setCardNumber(formatCard(e.target.value)); setErrors((p) => ({ ...p, cardNumber: undefined })); }} placeholder="1234 5678 9012 3456" className="h-9 font-mono text-base" inputMode="numeric" aria-invalid={!!errors.cardNumber} />
-            {errors.cardNumber && <p className="mt-1 text-xs text-sev-critical">{errors.cardNumber}</p>}
+            {errors.cardNumber && <p className="mt-1 text-xs text-severity-critical">{errors.cardNumber}</p>}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Expiry</label>
               <Input value={expiry} onChange={(e) => { setExpiry(formatExpiry(e.target.value)); setErrors((p) => ({ ...p, expiry: undefined })); }} placeholder="MM/YY" className="h-9 font-mono text-base" inputMode="numeric" aria-invalid={!!errors.expiry} />
-              {errors.expiry && <p className="mt-1 text-xs text-sev-critical">{errors.expiry}</p>}
+              {errors.expiry && <p className="mt-1 text-xs text-severity-critical">{errors.expiry}</p>}
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">CVC</label>
               <Input value={cvc} onChange={(e) => { setCvc(e.target.value.replace(/\D/g, "").slice(0, 4)); setErrors((p) => ({ ...p, cvc: undefined })); }} placeholder="123" className="h-9 font-mono text-base" inputMode="numeric" aria-invalid={!!errors.cvc} />
-              {errors.cvc && <p className="mt-1 text-xs text-sev-critical">{errors.cvc}</p>}
+              {errors.cvc && <p className="mt-1 text-xs text-severity-critical">{errors.cvc}</p>}
             </div>
           </div>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button onClick={handleAdd} className="gap-1.5">
             <CreditCard className="size-3.5" /> Add Card
           </Button>
@@ -262,15 +272,20 @@ export function RetryPaymentModal({ open, invoice, cards, onClose, onAddCard, on
   onAddCard: () => void;
   onConfirm: (cardId: string) => void;
 }) {
-  const [selected, setSelected] = React.useState<string>("");
+  const defaultCardId = () => cards.find((c) => c.isDefault)?.id ?? cards[0]?.id ?? "";
+  const [selected, setSelected] = React.useState<string>(() => (open ? defaultCardId() : ""));
 
-  React.useEffect(() => {
-    if (open) setSelected(cards.find((c) => c.isDefault)?.id ?? cards[0]?.id ?? "");
-  }, [open, cards]);
+  // Preselect the default card when the modal opens or the card list changes
+  // (adjusted during render rather than in an effect).
+  const [prevSync, setPrevSync] = React.useState({ open, cards });
+  if (prevSync.open !== open || prevSync.cards !== cards) {
+    setPrevSync({ open, cards });
+    if (open) setSelected(defaultCardId());
+  }
 
   if (!invoice) return null;
   const total = invoice.amount + Math.round(invoice.amount * 0.07);
-  const brandColors: Record<string, string> = { Visa: "text-info", Mastercard: "text-sev-critical", Amex: "text-success" };
+  const brandColors: Record<string, string> = { Visa: "text-info", Mastercard: "text-severity-critical", Amex: "text-success" };
 
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
@@ -280,19 +295,19 @@ export function RetryPaymentModal({ open, invoice, cards, onClose, onAddCard, on
           description={<>Choose a card to re-attempt the charge for <strong className="text-foreground">{invoice.id}</strong>.</>}
         />
         <ModalBody className="space-y-3">
-          <div className="flex items-start gap-3 rounded-lg border border-sev-critical/40 bg-sev-critical/[0.06] p-3 text-sm">
-            <AlertTriangle className="mt-0.5 size-4 flex-shrink-0 text-sev-critical" />
+          <div data-slot="retry-payment-modal-alert" className="flex items-start gap-3 rounded-lg border border-severity-critical/40 bg-severity-critical/[0.06] p-3 text-sm">
+            <AlertTriangle className="mt-0.5 size-4 flex-shrink-0 text-severity-critical" />
             <p className="text-muted-foreground">
               The previous charge of <strong className="text-foreground">${total.toLocaleString()}</strong> failed.
               Select a card below — or update your card details — and we'll try again.
             </p>
           </div>
 
-          <div className="space-y-1.5">
+          <div data-slot="retry-payment-modal-cards" className="space-y-1.5">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Payment card</p>
             {cards.map((card) => (
-              <button key={card.id} onClick={() => setSelected(card.id)}
-                className={cn(
+              <ItemButton variant="plain" selected={selected === card.id} key={card.id} onClick={() => setSelected(card.id)}
+                className={cn("text-inherit",
                   "flex w-full items-center gap-3 rounded-lg border bg-background px-3 py-2.5 text-left transition-colors",
                   selected === card.id ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"
                 )}>
@@ -306,19 +321,18 @@ export function RetryPaymentModal({ open, invoice, cards, onClose, onAddCard, on
                   <p className="text-2xs text-muted-foreground">Expires {card.expiryMonth}/{card.expiryYear}</p>
                 </div>
                 {card.isDefault && (
-                  <span className="rounded-full bg-primary/15 px-1.5 py-px text-3xs font-bold uppercase tracking-wider text-primary">Default</span>
+                  <span className="rounded-full bg-primary/15 px-1.5 py-px text-3xs font-bold uppercase tracking-wider text-primary-ink">Default</span>
                 )}
-              </button>
+              </ItemButton>
             ))}
           </div>
 
-          <button onClick={onAddCard}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
+          <Button variant="ghost" size="default" onClick={onAddCard}
+            className="h-auto shrink whitespace-normal hover:bg-transparent dark:hover:bg-transparent flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
             <Plus className="size-3.5" /> Use a different card / update details
-          </button>
+          </Button>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={!selected} onClick={() => onConfirm(selected)} className="gap-1.5">
             <RefreshCw className="size-3.5" /> Retry ${total.toLocaleString()}
           </Button>
@@ -338,18 +352,23 @@ export function PurchasePlanModal({ tier, cycle, cards, onClose, onAddCard, onCo
   onAddCard: () => void;
   onConfirm: (cardId: string) => void;
 }) {
-  const [selected, setSelected] = React.useState<string>("");
+  const defaultCardId = () => cards.find((c) => c.isDefault)?.id ?? cards[0]?.id ?? "";
+  const [selected, setSelected] = React.useState<string>(() => (tier ? defaultCardId() : ""));
 
-  React.useEffect(() => {
-    if (tier) setSelected(cards.find((c) => c.isDefault)?.id ?? cards[0]?.id ?? "");
-  }, [tier, cards]);
+  // Preselect the default card when a plan is chosen or the card list changes
+  // (adjusted during render rather than in an effect).
+  const [prevSync, setPrevSync] = React.useState({ tier, cards });
+  if (prevSync.tier !== tier || prevSync.cards !== cards) {
+    setPrevSync({ tier, cards });
+    if (tier) setSelected(defaultCardId());
+  }
 
   if (!tier) return null;
   const plan = PLANS[tier];
   const color = PLAN_COLORS[tier];
   const Icon = PLAN_ICONS[tier];
   const price = cycle === "annual" ? plan.pricePerYear : plan.pricePerMonth;
-  const brandColors: Record<string, string> = { Visa: "text-info", Mastercard: "text-sev-critical", Amex: "text-success" };
+  const brandColors: Record<string, string> = { Visa: "text-info", Mastercard: "text-severity-critical", Amex: "text-success" };
 
   return (
     <Modal open onOpenChange={(v) => !v && onClose()}>
@@ -360,7 +379,7 @@ export function PurchasePlanModal({ tier, cycle, cards, onClose, onAddCard, onCo
         />
         <ModalBody className="space-y-4">
           {/* Plan summary */}
-          <div className={cn("flex items-center gap-3 rounded-lg border p-3", color.border, color.bg)}>
+          <div data-slot="purchase-plan-modal-summary" className={cn("flex items-center gap-3 rounded-lg border p-3", color.border, color.bg)}>
             <div className={cn("flex size-10 flex-shrink-0 items-center justify-center rounded-lg border bg-background/40", color.border)}>
               <Icon className={cn("size-5", color.text)} />
             </div>
@@ -375,7 +394,7 @@ export function PurchasePlanModal({ tier, cycle, cards, onClose, onAddCard, onCo
           </div>
 
           {/* Payment method */}
-          <div className="space-y-1.5">
+          <div data-slot="purchase-plan-modal-payment" className="space-y-1.5">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Payment method</p>
             {cards.length === 0 && (
               <p className="rounded-lg border border-dashed border-border px-3 py-3 text-center text-sm text-muted-foreground">
@@ -383,8 +402,8 @@ export function PurchasePlanModal({ tier, cycle, cards, onClose, onAddCard, onCo
               </p>
             )}
             {cards.map((card) => (
-              <button key={card.id} onClick={() => setSelected(card.id)}
-                className={cn(
+              <ItemButton variant="plain" selected={selected === card.id} key={card.id} onClick={() => setSelected(card.id)}
+                className={cn("text-inherit",
                   "flex w-full items-center gap-3 rounded-lg border bg-background px-3 py-2.5 text-left transition-colors",
                   selected === card.id ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"
                 )}>
@@ -398,18 +417,17 @@ export function PurchasePlanModal({ tier, cycle, cards, onClose, onAddCard, onCo
                   <p className="text-2xs text-muted-foreground">Expires {card.expiryMonth}/{card.expiryYear}</p>
                 </div>
                 {card.isDefault && (
-                  <span className="rounded-full bg-primary/15 px-1.5 py-px text-3xs font-bold uppercase tracking-wider text-primary">Default</span>
+                  <span className="rounded-full bg-primary/15 px-1.5 py-px text-3xs font-bold uppercase tracking-wider text-primary-ink">Default</span>
                 )}
-              </button>
+              </ItemButton>
             ))}
-            <button onClick={onAddCard}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
+            <Button variant="ghost" size="default" onClick={onAddCard}
+              className="h-auto shrink whitespace-normal hover:bg-transparent dark:hover:bg-transparent flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
               <Plus className="size-3.5" /> Add a new card
-            </button>
+            </Button>
           </div>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={!selected} onClick={() => onConfirm(selected)} className="gap-1.5">
             <Check className="size-3.5" /> Confirm & subscribe
           </Button>
@@ -447,7 +465,7 @@ export function SwitchToAnnualModal({ tier, seats, credit, daysLeft, renewsOn, c
   const annual = cycleCharges(tier, seats, "annual");
   const saving = monthly * 12 - annual.total;
   const dueToday = annual.total - credit;
-  const brandColors: Record<string, string> = { Visa: "text-info", Mastercard: "text-sev-critical", Amex: "text-success" };
+  const brandColors: Record<string, string> = { Visa: "text-info", Mastercard: "text-severity-critical", Amex: "text-success" };
 
   return (
     <Modal open onOpenChange={(v) => !v && onClose()}>
@@ -458,7 +476,7 @@ export function SwitchToAnnualModal({ tier, seats, credit, daysLeft, renewsOn, c
         />
         <ModalBody className="space-y-4">
           {/* Monthly vs annual */}
-          <div className="grid grid-cols-2 gap-2">
+          <div data-slot="switch-to-annual-modal-comparison" className="grid grid-cols-2 gap-2">
             <div className="rounded-lg border border-border bg-background p-3">
               <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Now · Monthly</p>
               <p className="mt-1 font-mono text-lg font-bold text-foreground">
@@ -481,7 +499,7 @@ export function SwitchToAnnualModal({ tier, seats, credit, daysLeft, renewsOn, c
           </div>
 
           {/* What's charged today */}
-          <div className="overflow-hidden rounded-lg border border-border bg-background">
+          <div data-slot="switch-to-annual-modal-charge-summary" className="overflow-hidden rounded-lg border border-border bg-background">
             <div className="flex items-center gap-2.5 border-b border-border px-3.5 py-2.5">
               <Icon className={cn("size-4", color.text)} />
               <p className="text-sm font-semibold text-foreground">Charged today</p>
@@ -524,11 +542,11 @@ export function SwitchToAnnualModal({ tier, seats, credit, daysLeft, renewsOn, c
           </p>
 
           {/* Payment method */}
-          <div className="space-y-1.5">
+          <div data-slot="switch-to-annual-modal-payment" className="space-y-1.5">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Payment method</p>
             {cards.map((card) => (
-              <button key={card.id} type="button" onClick={() => setSelected(card.id)}
-                className={cn(
+              <ItemButton variant="plain" selected={selected === card.id} key={card.id} type="button" onClick={() => setSelected(card.id)}
+                className={cn("text-inherit",
                   "flex w-full items-center gap-3 rounded-lg border bg-background px-3 py-2.5 text-left transition-colors",
                   selected === card.id ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"
                 )}>
@@ -542,18 +560,17 @@ export function SwitchToAnnualModal({ tier, seats, credit, daysLeft, renewsOn, c
                   <p className="text-2xs text-muted-foreground">Expires {card.expiryMonth}/{card.expiryYear}</p>
                 </div>
                 {card.isDefault && (
-                  <span className="rounded-full bg-primary/15 px-1.5 py-px text-3xs font-bold uppercase tracking-wider text-primary">Default</span>
+                  <span className="rounded-full bg-primary/15 px-1.5 py-px text-3xs font-bold uppercase tracking-wider text-primary-ink">Default</span>
                 )}
-              </button>
+              </ItemButton>
             ))}
-            <button type="button" onClick={onAddCard}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
+            <Button variant="ghost" size="default" type="button" onClick={onAddCard}
+              className="h-auto shrink whitespace-normal hover:bg-transparent dark:hover:bg-transparent flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
               <Plus className="size-3.5" /> Add a new card
-            </button>
+            </Button>
           </div>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" onClick={onClose}>Keep monthly</Button>
           <Button disabled={!selected} onClick={() => onConfirm(selected)} className="gap-1.5">
             <Check className="size-3.5" /> Switch & pay ${dueToday.toLocaleString()}
           </Button>
@@ -584,10 +601,10 @@ export function InvoiceDetailDrawer({ invoice, onRetryPayment, onClose }: {
   const dateValue = invoice.status === "pending" ? invoice.dueDisplay : invoice.issuedDisplay;
 
   return (
-    <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="absolute right-0 top-0 flex h-full w-[min(560px,90vw)] flex-col overflow-hidden bg-card shadow-2xl">
-        <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+    <div data-slot="invoice-detail-drawer" className="fixed inset-0 z-50">
+      <div data-slot="invoice-detail-drawer-backdrop" className="absolute inset-0 bg-scrim/40 backdrop-blur-sm" onClick={onClose} />
+      <div data-slot="invoice-detail-drawer-panel" className="absolute right-0 top-0 flex h-full w-[min(560px,90vw)] flex-col overflow-hidden bg-card shadow-modal">
+        <div data-slot="invoice-detail-drawer-header" className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="flex items-start gap-2.5">
             <div className={cn("flex size-9 items-center justify-center rounded-lg border", planColor.border, planColor.bg)}>
               <PlanIcon className={cn("size-4", planColor.text)} />
@@ -602,20 +619,20 @@ export function InvoiceDetailDrawer({ invoice, onRetryPayment, onClose }: {
               <p className="mt-0.5 text-xs text-muted-foreground">{invoice.planName}</p>
             </div>
           </div>
-          <button onClick={onClose} className="flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">
+          <Button variant="ghost" size="icon-sm" onClick={onClose} className="dark:hover:bg-muted flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">
             <X className="size-4" />
-          </button>
+          </Button>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto p-5">
+        <div data-slot="invoice-detail-drawer-body" className="flex-1 space-y-5 overflow-y-auto p-5">
           {invoice.status === "failed" && (
-            <div className="flex items-start gap-3 rounded-lg border border-sev-critical/40 bg-sev-critical/[0.06] p-3">
-              <AlertTriangle className="mt-0.5 size-4 flex-shrink-0 text-sev-critical" />
+            <div className="flex items-start gap-3 rounded-lg border border-severity-critical/40 bg-severity-critical/[0.06] p-3">
+              <AlertTriangle className="mt-0.5 size-4 flex-shrink-0 text-severity-critical" />
               <div className="min-w-0 flex-1 text-sm">
-                <p className="font-semibold text-sev-critical">Payment failed</p>
+                <p className="font-semibold text-severity-critical">Payment failed</p>
                 <p className="mt-0.5 text-muted-foreground">The charge for this invoice could not be processed. Please update your payment method and retry.</p>
               </div>
-              <Button size="sm" variant="outline" onClick={onRetryPayment} className="flex-shrink-0 gap-1.5 border-sev-critical/40 text-sev-critical hover:bg-sev-critical/10">
+              <Button size="sm" variant="outline" onClick={onRetryPayment} className="flex-shrink-0 gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10">
                 <RefreshCw className="size-3.5" /> Retry
               </Button>
             </div>
@@ -624,7 +641,7 @@ export function InvoiceDetailDrawer({ invoice, onRetryPayment, onClose }: {
           <div className="grid grid-cols-2 gap-x-4 gap-y-3">
             <div>
               <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Invoice number</p>
-              <p className="mt-0.5 font-mono text-sm text-primary">{invoice.id}</p>
+              <p className="mt-0.5 font-mono text-sm text-primary-ink">{invoice.id}</p>
             </div>
             <div>
               <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">{dateLabel}</p>
@@ -674,7 +691,7 @@ export function InvoiceDetailDrawer({ invoice, onRetryPayment, onClose }: {
           </div>
         </div>
 
-        <div className="border-t border-border px-5 py-3.5">
+        <div data-slot="invoice-detail-drawer-footer" className="border-t border-border px-5 py-3.5">
           {invoice.status === "failed" ? (
             <Button onClick={onRetryPayment} className="w-full gap-1.5">
               <RefreshCw className="size-3.5" /> Retry Payment
@@ -771,7 +788,7 @@ function BillingDetailsSection({ className }: { className?: string }) {
           ))}
         </dl>
       ) : (
-        <div className="space-y-3">
+        <div data-slot="billing-details-form" className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2">
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -781,7 +798,7 @@ function BillingDetailsSection({ className }: { className?: string }) {
                 <Mail className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input value={draft.email} onChange={(e) => patch("email", e.target.value)} className="h-9 pl-9 text-base" placeholder="billing@company.com" aria-invalid={!!errors.email} />
               </div>
-              {errors.email && <p className="mt-1 text-xs text-sev-critical">{errors.email}</p>}
+              {errors.email && <p className="mt-1 text-xs text-severity-critical">{errors.email}</p>}
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Company / Organisation</label>
@@ -789,7 +806,7 @@ function BillingDetailsSection({ className }: { className?: string }) {
                 <Building2 className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input value={draft.company} onChange={(e) => patch("company", e.target.value)} className="h-9 pl-9 text-base" placeholder="Acme Corp Pte Ltd" aria-invalid={!!errors.company} />
               </div>
-              {errors.company && <p className="mt-1 text-xs text-sev-critical">{errors.company}</p>}
+              {errors.company && <p className="mt-1 text-xs text-severity-critical">{errors.company}</p>}
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Tax ID / VAT Number (Optional)</label>
@@ -798,12 +815,12 @@ function BillingDetailsSection({ className }: { className?: string }) {
             <div className="col-span-2">
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Street Address</label>
               <Input value={draft.address} onChange={(e) => patch("address", e.target.value)} className="h-9 text-base" placeholder="8 Marina Boulevard" aria-invalid={!!errors.address} />
-              {errors.address && <p className="mt-1 text-xs text-sev-critical">{errors.address}</p>}
+              {errors.address && <p className="mt-1 text-xs text-severity-critical">{errors.address}</p>}
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">City</label>
               <Input value={draft.city} onChange={(e) => patch("city", e.target.value)} className="h-9 text-base" placeholder="Singapore" aria-invalid={!!errors.city} />
-              {errors.city && <p className="mt-1 text-xs text-sev-critical">{errors.city}</p>}
+              {errors.city && <p className="mt-1 text-xs text-severity-critical">{errors.city}</p>}
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">State / Province (Optional)</label>
@@ -812,7 +829,7 @@ function BillingDetailsSection({ className }: { className?: string }) {
             <div>
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Postcode</label>
               <Input value={draft.postcode} onChange={(e) => patch("postcode", e.target.value)} className="h-9 text-base" placeholder="018984" aria-invalid={!!errors.postcode} />
-              {errors.postcode && <p className="mt-1 text-xs text-sev-critical">{errors.postcode}</p>}
+              {errors.postcode && <p className="mt-1 text-xs text-severity-critical">{errors.postcode}</p>}
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Country</label>
@@ -856,77 +873,95 @@ function InvoicesTable({ invoices, onOpen, onRetry }: {
   onOpen: (inv: Invoice) => void;
   onRetry: (inv: Invoice) => void;
 }) {
+  const columns: DataTableColumn<Invoice>[] = [
+    {
+      key: "issued",
+      header: "ISSUED",
+      className: "whitespace-nowrap text-sm text-foreground",
+      headClassName: "whitespace-nowrap",
+      cell: (inv) => inv.issuedDisplay,
+    },
+    {
+      key: "invoice",
+      header: "INVOICE",
+      className: "whitespace-nowrap",
+      cell: (inv) => (
+        <span className="font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary-ink">{inv.id}</span>
+      ),
+    },
+    {
+      key: "period",
+      header: "PERIOD",
+      className: "whitespace-nowrap text-sm font-medium text-foreground transition-colors group-hover:text-primary-ink",
+      headClassName: "whitespace-nowrap",
+      cell: (inv) => inv.periodDisplay,
+    },
+    {
+      key: "plan",
+      header: "SUBSCRIPTION PLAN",
+      headClassName: "whitespace-nowrap",
+      cell: (inv) => {
+        const color = PLAN_COLORS[inv.planTier];
+        const PlanIcon = PLAN_ICONS[inv.planTier];
+        return (
+          <div className="flex items-center gap-2">
+            <div className={cn("flex size-6 flex-shrink-0 items-center justify-center rounded border", color.border, color.bg)}>
+              <PlanIcon className={cn("size-3", color.text)} />
+            </div>
+            <span className="text-sm font-medium text-foreground">{inv.planName}</span>
+          </div>
+        );
+      },
+    },
+    {
+      key: "status",
+      header: "STATUS",
+      headClassName: "whitespace-nowrap",
+      cell: (inv) => (
+        <div className="flex items-center gap-2">
+          <StatusBadge tone={INVOICE_TONE[inv.status]}>{INVOICE_STATUS[inv.status].label}</StatusBadge>
+          {inv.status === "failed" && (
+            <Button variant="ghost" size="xs"
+              onClick={(e) => { e.stopPropagation(); onRetry(inv); }}
+              className="h-auto border-0 shrink whitespace-normal justify-start dark:hover:bg-severity-critical/10 hover:text-severity-critical inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-semibold text-severity-critical hover:bg-severity-critical/10"
+            >
+              <RefreshCw className="size-2.5" /> Retry
+            </Button>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "amount",
+      header: "AMOUNT",
+      align: "right",
+      className: "whitespace-nowrap font-mono text-sm font-bold text-foreground",
+      headClassName: "whitespace-nowrap",
+      cell: (inv) => `$${inv.amount.toLocaleString()}`,
+    },
+    {
+      key: "open",
+      header: "",
+      align: "right",
+      className: "px-3",
+      headClassName: "whitespace-nowrap",
+      cell: () => (
+        <ChevronRight className="ml-auto size-4 text-muted-foreground/40 transition-colors group-hover:text-primary-ink" />
+      ),
+    },
+  ];
+
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
-      <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead className="bg-muted/30">
-            <tr className="border-b border-border text-left">
-              {["ISSUED", "INVOICE", "PERIOD", "SUBSCRIPTION PLAN", "STATUS", "AMOUNT", ""].map((h, i) => (
-                <th
-                  key={h || `col-${i}`}
-                  className={cn(
-                    "whitespace-nowrap px-4 py-2.5 font-mono text-2xs uppercase tracking-[0.15em] text-muted-foreground/60",
-                    h === "AMOUNT" && "text-right"
-                  )}
-                >
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border/60">
-            {invoices.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-sm italic text-muted-foreground">
-                  No invoices match the current filters.
-                </td>
-              </tr>
-            ) : invoices.map((inv) => {
-              const color = PLAN_COLORS[inv.planTier];
-              const PlanIcon = PLAN_ICONS[inv.planTier];
-              return (
-              <tr
-                key={inv.id}
-                onClick={() => onOpen(inv)}
-                className="group cursor-pointer text-base transition-colors hover:bg-muted/20"
-              >
-                <td className="whitespace-nowrap px-4 py-3 text-sm text-foreground">{inv.issuedDisplay}</td>
-                <td className="whitespace-nowrap px-4 py-3">
-                  <span className="font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary">{inv.id}</span>
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 text-sm font-medium text-foreground transition-colors group-hover:text-primary">{inv.periodDisplay}</td>
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <div className={cn("flex size-6 flex-shrink-0 items-center justify-center rounded border", color.border, color.bg)}>
-                      <PlanIcon className={cn("size-3", color.text)} />
-                    </div>
-                    <span className="text-sm font-medium text-foreground">{inv.planName}</span>
-                  </div>
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <StatusBadge tone={INVOICE_TONE[inv.status]}>{INVOICE_STATUS[inv.status].label}</StatusBadge>
-                    {inv.status === "failed" && (
-                      <button
-                        onClick={(e) => { e.stopPropagation(); onRetry(inv); }}
-                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-semibold text-sev-critical hover:bg-sev-critical/10"
-                      >
-                        <RefreshCw className="size-2.5" /> Retry
-                      </button>
-                    )}
-                  </div>
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-sm font-bold text-foreground">${inv.amount.toLocaleString()}</td>
-                <td className="px-3 py-3 text-right">
-                  <ChevronRight className="ml-auto size-4 text-muted-foreground/40 transition-colors group-hover:text-primary" />
-                </td>
-              </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+    <div data-slot="invoices-table" className="overflow-hidden rounded-xl border border-border bg-card">
+      <DataTable
+        variant="list"
+        columns={columns}
+        data={invoices}
+        getRowId={(inv) => inv.id}
+        onRowClick={onOpen}
+        getRowClassName={() => "transition-colors"}
+        empty={{ variant: "inline", title: "No invoices match the current filters." }}
+      />
     </div>
   );
 }
@@ -956,13 +991,13 @@ function InvoiceFilterPanel({ statusFilter, siteFilter, onStatusChange, onSiteCh
   const [open, setOpen] = React.useState(false);
   const activeCount = statusFilter.length + siteFilter.length;
   return (
-    <div className="rounded-xl border border-border bg-card">
-      <div className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-muted/30">
-        <button type="button" onClick={() => setOpen((v) => !v)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+    <div data-slot="invoice-filter-panel" className="rounded-xl border border-border bg-card">
+      <div data-slot="invoice-filter-panel-header" className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-muted/30">
+        <ItemButton variant="plain" type="button" onClick={() => setOpen((v) => !v)} className="text-inherit flex min-w-0 flex-1 items-center gap-2.5 text-left">
           <SlidersHorizontal className="size-4 flex-shrink-0 text-muted-foreground" />
           <span className="text-base font-semibold text-foreground">Filters</span>
           {activeCount > 0 ? (
-            <span className="rounded-full bg-primary px-2 py-px text-xs font-semibold text-primary-foreground">{activeCount} active</span>
+            <span className="rounded-full bg-primary-fill px-2 py-px text-xs font-semibold text-primary-foreground">{activeCount} active</span>
           ) : (
             <div className="hidden flex-wrap gap-1.5 sm:flex">
               {["All statuses", "All sites"].map((l) => (
@@ -970,15 +1005,15 @@ function InvoiceFilterPanel({ statusFilter, siteFilter, onStatusChange, onSiteCh
               ))}
             </div>
           )}
-        </button>
+        </ItemButton>
         <div className="flex items-center gap-3">
-          <button type="button" aria-label={open ? "Collapse filters" : "Expand filters"} onClick={() => setOpen((v) => !v)}>
+          <Button variant="ghost" size="icon-xs" type="button" aria-label={open ? "Collapse filters" : "Expand filters"} onClick={() => setOpen((v) => !v)} className="size-auto border-0 hover:bg-transparent dark:hover:bg-transparent">
             {open ? <ChevronUp className="size-4 text-muted-foreground" /> : <ChevronDown className="size-4 text-muted-foreground" />}
-          </button>
+          </Button>
         </div>
       </div>
       {open && (
-        <div className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
+        <div data-slot="invoice-filter-panel-body" className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Status</div>
@@ -997,10 +1032,14 @@ function InvoiceFilterPanel({ statusFilter, siteFilter, onStatusChange, onSiteCh
 
 /* ── Plan card (available plans / resubscribe) ────────────────────────────── */
 
-function PlanCard({ tier, cycle, previous, onSelect }: {
+function PlanCard({ tier, cycle, previous, current = false, currentTier, onSelect }: {
   tier: PlanTier;
   cycle: "monthly" | "annual";
   previous: boolean;
+  /** The account's active plan — shown, but not selectable. */
+  current?: boolean;
+  /** The active plan, to word the button as an upgrade or a downgrade. */
+  currentTier?: PlanTier;
   onSelect: () => void;
 }) {
   const plan = PLANS[tier];
@@ -1008,12 +1047,12 @@ function PlanCard({ tier, cycle, previous, onSelect }: {
   const Icon = PLAN_ICONS[tier];
   const price = cycle === "annual" ? plan.pricePerYear : plan.pricePerMonth;
   return (
-    <div className={cn(
+    <div data-slot="plan-card" className={cn(
       "relative flex flex-col rounded-xl border bg-card p-5 transition-colors",
-      plan.highlight ? "border-primary/50" : "border-border"
+      current ? cn(color.border, color.bg) : plan.highlight ? "border-primary/50" : "border-border"
     )}>
       {plan.highlight && (
-        <span className="absolute -top-2.5 left-5 rounded-full bg-primary px-2 py-0.5 text-3xs font-bold uppercase tracking-wider text-primary-foreground">
+        <span className="absolute -top-2.5 left-5 rounded-full bg-primary-fill px-2 py-0.5 text-3xs font-bold uppercase tracking-wider text-primary-foreground">
           Most popular
         </span>
       )}
@@ -1027,17 +1066,20 @@ function PlanCard({ tier, cycle, previous, onSelect }: {
             <p className="text-2xs text-muted-foreground">{plan.tagline}</p>
           </div>
         </div>
-        {previous && (
-          <span className="flex-shrink-0 rounded-full border border-border bg-muted px-2 py-0.5 text-3xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Previous
+        {(previous || current) && (
+          <span className={cn(
+            "flex-shrink-0 rounded-full border px-2 py-0.5 text-3xs font-semibold uppercase tracking-wider",
+            current ? cn(color.border, color.text) : "border-border bg-muted text-muted-foreground"
+          )}>
+            {current ? "Current" : "Previous"}
           </span>
         )}
       </div>
-      <div className="mt-4 flex items-baseline gap-1">
+      <div data-slot="plan-card-price" className="mt-4 flex items-baseline gap-1">
         <span className="font-mono text-3xl font-bold text-foreground">${price.toLocaleString()}</span>
         <span className="text-sm text-muted-foreground">/{cycle === "annual" ? "yr" : "mo"} base</span>
       </div>
-      <ul className="mt-4 flex-1 space-y-1.5">
+      <ul data-slot="plan-card-features" className="mt-4 flex-1 space-y-1.5">
         {plan.features.slice(0, 5).map((f) => (
           <li key={f} className="flex items-start gap-2 text-sm text-muted-foreground">
             <Check className={cn("mt-0.5 size-3.5 flex-shrink-0", color.text)} />
@@ -1045,14 +1087,18 @@ function PlanCard({ tier, cycle, previous, onSelect }: {
           </li>
         ))}
       </ul>
-      <Button
-        onClick={onSelect}
-        variant={plan.highlight ? "default" : "outline"}
-        className="mt-5 w-full gap-1.5"
-      >
-        {previous ? "Resubscribe" : "Switch"} to {plan.name}
-        <ArrowRight className="size-3.5" />
-      </Button>
+      {current ? (
+        <Button disabled variant="outline" className="mt-5 w-full">Current plan</Button>
+      ) : (
+        <Button
+          onClick={onSelect}
+          variant={plan.highlight ? "default" : "outline"}
+          className="mt-5 w-full gap-1.5"
+        >
+          {previous ? "Resubscribe to" : currentTier && PLAN_RANK[tier] < PLAN_RANK[currentTier] ? "Downgrade to" : currentTier ? "Upgrade to" : "Switch to"} {plan.name}
+          <ArrowRight className="size-3.5" />
+        </Button>
+      )}
     </div>
   );
 }
@@ -1074,19 +1120,16 @@ function BillingCycleToggle({ value, onChange }: {
     { key: "annual", label: "Annually" },
   ];
   return (
-    <div role="radiogroup" aria-label="Billing cycle" className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1">
+    <SegmentedControl data-slot="billing-cycle-toggle" type="single" value={value} onValueChange={(next) => next && onChange(next as BillingCycle)} aria-label="Billing cycle" className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1">
       {options.map((o) => {
         const active = value === o.key;
         return (
-          <button
+          <SegmentedControlItem
             key={o.key}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => onChange(o.key)}
+            value={o.key}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors",
-              active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              "h-auto data-[state=on]:bg-primary-fill data-[state=on]:text-primary-foreground data-[state=on]:shadow-none gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors",
+              active ? "bg-primary-fill text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
             )}
           >
             {o.label}
@@ -1098,10 +1141,10 @@ function BillingCycleToggle({ value, onChange }: {
                 Save {ANNUAL_SAVINGS_PCT}%
               </span>
             )}
-          </button>
+          </SegmentedControlItem>
         );
       })}
-    </div>
+    </SegmentedControl>
   );
 }
 
@@ -1118,20 +1161,20 @@ function TabSwitcher({ value, onChange }: {
     { key: "invoices", label: "Invoices" },
   ];
   return (
-    <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1">
+    <SegmentedControl data-slot="billing-tab-switcher" type="single" value={value} onValueChange={(next) => next && onChange(next as TabKey)} className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1">
       {tabs.map((t) => {
         const active = value === t.key;
         return (
-          <button key={t.key} onClick={() => onChange(t.key)}
+          <SegmentedControlItem key={t.key} value={t.key}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors",
-              active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              "h-auto data-[state=on]:bg-primary-fill data-[state=on]:text-primary-foreground data-[state=on]:shadow-none gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors",
+              active ? "bg-primary-fill text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
             )}>
             {t.label}
-          </button>
+          </SegmentedControlItem>
         );
       })}
-    </div>
+    </SegmentedControl>
   );
 }
 
@@ -1147,16 +1190,19 @@ export default function BillingPage() {
   const [planTier, setPlanTier] = React.useState<PlanTier>(ACCOUNT_SUBSCRIPTION.planTier);
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [resumeOpen, setResumeOpen] = React.useState(false);
-  const [endNowOpen, setEndNowOpen] = React.useState(false);
   const [showPlans, setShowPlans] = React.useState(false);
   const [planCycle, setPlanCycle] = React.useState<BillingCycle>(ACCOUNT_SUBSCRIPTION.billingCycle);
   const [purchaseTier, setPurchaseTier] = React.useState<PlanTier | null>(null);
 
+  /* ── Plan changes while active: downgrades must fit the smaller plan first ── */
+  const [seats, setSeats] = React.useState(ACCOUNT_SUBSCRIPTION.seats);
+  const [reduceTier, setReduceTier] = React.useState<PlanTier | null>(null);
+  const [downgradeTier, setDowngradeTier] = React.useState<PlanTier | null>(null);
+
   /* ── Billing cycle — monthly can switch to annual in place ────────────── */
-  const [billingCycle, setBillingCycle] = React.useState<BillingCycle>(ACCOUNT_SUBSCRIPTION.billingCycle);
-  const [renewsDisplay, setRenewsDisplay] = React.useState(ACCOUNT_SUBSCRIPTION.renewsDisplay);
-  const [switchAnnualOpen, setSwitchAnnualOpen] = React.useState(false);
-  const [issuedInvoices, setIssuedInvoices] = React.useState<Invoice[]>([]);
+  const [billingCycle] = React.useState<BillingCycle>(ACCOUNT_SUBSCRIPTION.billingCycle);
+  const [renewsDisplay] = React.useState(ACCOUNT_SUBSCRIPTION.renewsDisplay);
+  const [issuedInvoices] = React.useState<Invoice[]>([]);
 
   /* ── Multi-card wallet state ──────────────────────────────────────────── */
   const [cards, setCards] = React.useState<SavedCard[]>(INITIAL_CARDS);
@@ -1173,29 +1219,26 @@ export default function BillingPage() {
 
   /* ── Aggregates (account-wide, across all sites) ──────────────────────── */
   const activeSubs = subs.filter((s) => s.status !== "cancelled");
-  const totalSeats = activeSubs.reduce((s, x) => s + x.seats.owner + x.seats.admin + x.seats.user, 0);
-  const totalUsers = MOCK_USERS.length;
+  /* What the account uses now — checked against a smaller plan's limits on downgrade. */
+  const usageSites: UsageSite[] = activeSubs
+    .map((x) => ({ id: x.id, name: x.siteName, cameras: USAGE_DATA[x.id]?.usedCameras ?? 0 }));
+  const siteNames = usageSites.map((x) => x.name);
+  const members: UsageMember[] = MOCK_USERS
+    .map((u) => ({ id: u.id, name: u.fullName, email: u.email, role: u.role }));
+  const seatCount = seats.owner + seats.admin + seats.user;
+  const seatsChanged = seats !== ACCOUNT_SUBSCRIPTION.seats;
+  const totalSeats = seatsChanged ? seatCount : activeSubs.reduce((s, x) => s + x.seats.owner + x.seats.admin + x.seats.user, 0);
+  const totalUsers = members.length;
   const totalCameras = Object.values(USAGE_DATA).reduce((s, d) => s + d.usedCameras, 0);
-  const totalNvrs = activeSubs.reduce((s, x) => s + (USAGE_DATA[x.id]?.usedNvrs ?? 0), 0);
+  const totalNvrs = usageSites.reduce((s, x) => s + (USAGE_DATA[x.id]?.usedNvrs ?? 0), 0);
 
   /* ── Account subscription + upcoming invoice ──────────────────────────── */
   const acct = ACCOUNT_SUBSCRIPTION;
   const activePlan = PLANS[planTier];
   const isAnnual = billingCycle === "annual";
   const cycleLabel = isAnnual ? "Annual" : "Monthly";
-  const { lines: acctLines, total: acctTotal } = cycleCharges(planTier, acct.seats, billingCycle);
+  const { lines: acctLines, total: acctTotal } = cycleCharges(planTier, seats, billingCycle);
   const perCycle = isAnnual ? "year" : "month";
-
-  // Switching today: the annual term starts now, the unused monthly days are credited.
-  const periodEnd = new Date(acct.nextInvoiceDate);
-  const switchDate = new Date(periodEnd);
-  switchDate.setDate(periodEnd.getDate() - acct.daysLeftInPeriod);
-  const annualRenewal = new Date(switchDate);
-  annualRenewal.setFullYear(switchDate.getFullYear() + 1);
-  const formatDay = (d: Date) => d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-  const monthlyTotal = cycleCharges(planTier, acct.seats, "monthly").total;
-  const switchCredit = Math.round((monthlyTotal * acct.daysLeftInPeriod) / acct.daysInPeriod);
-  const annualSaving = monthlyTotal * 12 - cycleCharges(planTier, acct.seats, "annual").total;
 
   const nextChargeDate = isAnnual ? renewsDisplay : acct.nextInvoiceDate;
   const nextInvoice: Invoice = {
@@ -1211,8 +1254,8 @@ export default function BillingPage() {
     planName: activePlan.name,
     planTier: planTier,
     billingCycle,
-    seats: acct.seats,
-    sites: acct.sites,
+    seats,
+    sites: siteNames,
     amount: acctTotal,
   };
   const AcctIcon = PLAN_ICONS[planTier];
@@ -1282,42 +1325,31 @@ export default function BillingPage() {
     toast.success("Subscription resumed", { description: `Your ${activePlan.name} plan will renew as normal.` });
   }
 
-  function endSubscriptionNow() {
-    setAccountStatus("cancelled");
-    setEndNowOpen(false);
-    setShowPlans(false);
-    toast.message("Subscription ended", { description: "View plans to reactivate your account." });
+  /* Picking another plan while active: upgrades are bought now; downgrades
+     must fit the smaller plan's limits first. When they don't, the reduce-usage
+     modal says what's over and links to the page that fixes each one. */
+  function selectPlan(tier: PlanTier) {
+    if (tier === planTier) return;
+    if (PLAN_RANK[tier] > PLAN_RANK[planTier]) return setPurchaseTier(tier);
+    const over = overLimits(tier, usageSites, members);
+    if (over.sites || over.cameras || over.seats) setReduceTier(tier);
+    else setDowngradeTier(tier);
   }
 
-  function confirmSwitchToAnnual(cardId: string) {
-    const card = cards.find((c) => c.id === cardId);
-    const annual = cycleCharges(planTier, acct.seats, "annual");
-    const dueToday = annual.total - switchCredit;
-    const renews = formatDay(annualRenewal);
-    setIssuedInvoices((list) => [
-      {
-        id: "INV-2026-007",
-        issuedDisplay: formatDay(switchDate),
-        periodDisplay: `${formatDay(switchDate).slice(3)} – ${renews.slice(3)}`,
-        dueDisplay: formatDay(switchDate),
-        status: "paid",
-        paymentMethod: card ? `${card.brand} ending ${card.last4}` : acct.paymentMethod,
-        planName: activePlan.name,
-        planTier,
-        billingCycle: "annual",
-        seats: acct.seats,
-        sites: acct.sites,
-        amount: dueToday,
-        credit: switchCredit > 0 ? { label: `Unused monthly time (${acct.daysLeftInPeriod} days)`, amount: switchCredit } : undefined,
-      },
-      ...list,
-    ]);
-    setBillingCycle("annual");
-    setRenewsDisplay(renews);
-    setSwitchAnnualOpen(false);
-    toast.success("Switched to annual billing", {
-      description: `$${dueToday.toLocaleString()} charged${card ? ` to ${card.brand} ···· ${card.last4}` : ""}. Renews ${renews}.`,
-    });
+  function applyDowngrade(tier: PlanTier) {
+    const limit = PLANS[tier].userLimit;
+    // Unassigned seats drop so the paid seats fit the plan; every member keeps a seat.
+    if (limit !== "unlimited" && seatCount > limit) {
+      setSeats({
+        owner: members.filter((m) => m.role === "owner").length,
+        admin: members.filter((m) => m.role === "admin").length,
+        user: members.filter((m) => m.role === "user").length,
+      });
+    }
+    setPlanTier(tier);
+    setDowngradeTier(null);
+    setShowPlans(false);
+    toast.success(`Switched to ${PLANS[tier].name}`, { description: `The new price applies from ${renewsDisplay}.` });
   }
 
   function confirmPurchase(cardId: string) {
@@ -1345,7 +1377,7 @@ export default function BillingPage() {
         </Button>
       }
     >
-      <div className="max-h-[280px] space-y-2 overflow-y-auto pr-1">
+      <div data-slot="billing-page-payment-methods-list" className="max-h-[280px] space-y-2 overflow-y-auto pr-1">
         {cards.map((card) => (
           <PaymentCardRow
             key={card.id}
@@ -1360,7 +1392,7 @@ export default function BillingPage() {
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="billing-page" className="flex flex-col gap-4">
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>Billing & License</PageHeader.Title>
@@ -1372,12 +1404,12 @@ export default function BillingPage() {
       </div>
 
       {tab === "overview" && accountStatus === "cancelled" && (
-        <div className="flex flex-col gap-4">
+        <div data-slot="billing-page-no-plan" className="flex flex-col gap-4">
           {/* No active plan — same banner layout as the current-plan banner */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-sev-critical/30 bg-sev-critical/[0.05] p-4">
+          <div data-slot="billing-page-no-plan-banner" className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-severity-critical/30 bg-severity-critical/[0.05] p-4">
             <div className="flex items-center gap-3">
-              <div className="flex size-11 flex-shrink-0 items-center justify-center rounded-lg border border-sev-critical/40 bg-background/40">
-                <Ban className="size-5 text-sev-critical" />
+              <div className="flex size-11 flex-shrink-0 items-center justify-center rounded-lg border border-severity-critical/40 bg-background/40">
+                <Ban className="size-5 text-severity-critical" />
               </div>
               <div className="min-w-0">
                 <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Subscription</p>
@@ -1399,7 +1431,7 @@ export default function BillingPage() {
 
           {/* Available plans — revealed on demand */}
           {showPlans && (
-            <div>
+            <div data-slot="billing-page-plans">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-md font-bold text-foreground">Available plans</h3>
                 <BillingCycleToggle value={planCycle} onChange={setPlanCycle} />
@@ -1419,7 +1451,7 @@ export default function BillingPage() {
           )}
 
           {/* Payment method stays available for when they resubscribe */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_400px] lg:items-stretch">
+          <div data-slot="billing-page-payment" className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_400px] lg:items-stretch">
             {paymentMethodsCard}
             <BillingDetailsSection className="lg:h-full" />
           </div>
@@ -1427,9 +1459,9 @@ export default function BillingPage() {
       )}
 
       {tab === "overview" && accountStatus !== "cancelled" && (
-        <div className="flex flex-col gap-4">
+        <div data-slot="billing-page-overview" className="flex flex-col gap-4">
           {/* Current plan banner */}
-          <div className={cn(
+          <div data-slot="billing-page-plan-banner" className={cn(
             "flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4",
             cancelling ? "border-warning/40 bg-warning/[0.06]" : cn(acctColor.border, acctColor.bg)
           )}>
@@ -1465,27 +1497,17 @@ export default function BillingPage() {
                   <Button size="sm" onClick={() => setResumeOpen(true)} className="gap-1.5">
                     <RotateCcw className="size-3.5" /> Resume subscription
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setEndNowOpen(true)} className="gap-1.5 text-muted-foreground hover:text-sev-critical">
-                    End now
-                  </Button>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
-                  {!isAnnual && (
-                    <Button size="sm" onClick={() => setSwitchAnnualOpen(true)} className="gap-1.5">
-                      <CalendarClock className="size-3.5" /> Switch to annual
-                      {annualSaving > 0 && (
-                        <span className="rounded-full bg-primary-foreground/20 px-1.5 py-px text-3xs font-bold uppercase tracking-wider">
-                          Save ${annualSaving.toLocaleString()}/yr
-                        </span>
-                      )}
-                    </Button>
-                  )}
+                  <Button size="sm" variant="outline" onClick={() => setShowPlans((v) => !v)} className="gap-1.5">
+                    <LayoutGrid className="size-3.5" /> {showPlans ? "Hide plans" : "Change plan"}
+                  </Button>
                   <Button
                     size="sm"
                     variant="outline"
                     onClick={() => setCancelOpen(true)}
-                    className="gap-1.5 border-sev-critical/30 text-sev-critical hover:bg-sev-critical/10 hover:text-sev-critical"
+                    className="gap-1.5 border-severity-critical/30 text-severity-critical hover:bg-severity-critical/10 hover:text-severity-critical"
                   >
                     <XCircle className="size-3.5" /> Cancel subscription
                   </Button>
@@ -1494,8 +1516,31 @@ export default function BillingPage() {
             </div>
           </div>
 
+          {/* Available plans — change plan while active */}
+          {showPlans && !cancelling && (
+            <div data-slot="billing-page-plans-active">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-md font-bold text-foreground">Available plans</h3>
+                <p className="text-xs text-muted-foreground">Billed {cycleLabel.toLowerCase()}</p>
+              </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                {(["starter", "professional", "enterprise"] as PlanTier[]).map((tier) => (
+                  <PlanCard
+                    key={tier}
+                    tier={tier}
+                    cycle={billingCycle}
+                    previous={false}
+                    current={tier === planTier}
+                    currentTier={planTier}
+                    onSelect={() => selectPlan(tier)}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
           {cancelling && (
-            <div className="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/[0.06] px-4 py-3 text-sm">
+            <div data-slot="billing-page-plan-warning" className="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/[0.06] px-4 py-3 text-sm">
               <AlertTriangle className="mt-0.5 size-4 flex-shrink-0 text-warning" />
               <p className="text-muted-foreground">
                 Your subscription is scheduled to cancel on <strong className="text-foreground">{renewsDisplay}</strong>. You'll keep full access until then — resume anytime to stay on the {activePlan.name} plan.
@@ -1505,15 +1550,15 @@ export default function BillingPage() {
 
           {/* KPI strip */}
           <KpiGrid cols={4}>
-            <KpiCard label="Active Sites" value={activeSubs.length} sub={`On ${activePlan.name} plan`} accent="primary" />
-            <KpiCard label="Total Seats" value={totalSeats} sub={`${totalUsers} users assigned`} accent="info" />
-            <KpiCard label="Total Cameras" value={totalCameras} sub={`Across ${activeSubs.length} sites`} accent="warning" />
-            <KpiCard label="Total NVRs" value={totalNvrs} sub={`Across ${activeSubs.length} sites`} accent="purple" />
+            <KpiCard label="Active Sites" value={usageSites.length} sub={`On ${activePlan.name} plan`} tone="primary" />
+            <KpiCard label="Total Seats" value={totalSeats} sub={`${totalUsers} users assigned`} tone="info" />
+            <KpiCard label="Total Cameras" value={totalCameras} sub={`Across ${usageSites.length} sites`} tone="warning" />
+            <KpiCard label="Total NVRs" value={totalNvrs} sub={`Across ${usageSites.length} sites`} tone="violet" />
           </KpiGrid>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_400px] lg:items-stretch">
+          <div data-slot="billing-page-payment-grid" className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_400px] lg:items-stretch">
             {/* Payment Information — methods + billing details */}
-            <div className="flex flex-col gap-4">
+            <div data-slot="billing-page-payment-info" className="flex flex-col gap-4">
               {paymentMethodsCard}
               <BillingDetailsSection className="flex-1" />
             </div>
@@ -1525,19 +1570,19 @@ export default function BillingPage() {
               className="lg:h-full"
               bodyClassName="flex flex-col"
             >
-              <button
+              <ItemButton variant="plain"
                 onClick={() => setActiveInvoice(nextInvoice)}
-                className="group flex w-full items-center gap-2.5 rounded-lg border border-border bg-background p-3 text-left transition-colors hover:border-primary/40 hover:bg-muted/20"
+                className="text-inherit group flex w-full items-center gap-2.5 rounded-lg border border-border bg-background p-3 text-left transition-colors hover:border-primary/40 hover:bg-muted/20"
               >
                 <div className={cn("flex size-8 flex-shrink-0 items-center justify-center rounded-lg border", acctColor.border, acctColor.bg)}>
                   <AcctIcon className={cn("size-4", acctColor.text)} />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-foreground transition-colors group-hover:text-primary">{activePlan.name} plan</p>
-                  <p className="text-2xs text-muted-foreground">{cycleLabel} · {acct.sites.length} sites</p>
+                  <p className="text-sm font-bold text-foreground transition-colors group-hover:text-primary-ink">{activePlan.name} plan</p>
+                  <p className="text-2xs text-muted-foreground">{cycleLabel} · {siteNames.length} sites</p>
                 </div>
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground/40 transition-colors group-hover:text-primary" />
-              </button>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground/40 transition-colors group-hover:text-primary-ink" />
+              </ItemButton>
 
               <div className="mt-3 space-y-1.5 rounded-lg border border-border bg-background px-3.5 py-3">
                 {acctLines.map((li) => (
@@ -1561,8 +1606,8 @@ export default function BillingPage() {
       )}
 
       {tab === "invoices" && (
-        <div className="flex flex-col gap-3">
-          <div className="min-w-0">
+        <div data-slot="billing-page-invoices" className="flex flex-col gap-3">
+          <div data-slot="billing-page-invoices-header" className="min-w-0">
             <h2 className="text-md font-bold text-foreground">Invoices</h2>
           </div>
           <InvoiceFilterPanel
@@ -1572,16 +1617,16 @@ export default function BillingPage() {
             onSiteChange={setInvoiceSiteFilter}
           />
 
-          <div className="flex items-center justify-between px-1">
+          <div data-slot="billing-page-invoices-toolbar" className="flex items-center justify-between px-1">
             <p className="text-base text-muted-foreground">
               <strong className="text-foreground">{filteredInvoices.length}</strong> invoice{filteredInvoices.length !== 1 ? "s" : ""} match current filters
               {(invoiceStatusFilter.length > 0 || invoiceSiteFilter.length > 0) && (
-                <button
+                <Button variant="link"
                   onClick={() => { setInvoiceStatusFilter([]); setInvoiceSiteFilter([]); }}
-                  className="ml-2 text-muted-foreground underline hover:text-primary"
+                  className="h-auto p-0 border-0 font-normal ml-2 text-base text-muted-foreground underline hover:text-primary-ink"
                 >
                   Clear all
-                </button>
+                </Button>
               )}
             </p>
             <Select value={invoiceSortBy} onValueChange={(v) => setInvoiceSortBy(v as InvoiceSort)}>
@@ -1606,84 +1651,53 @@ export default function BillingPage() {
         onOpenChange={setCancelOpen}
         destructive
         title="Cancel subscription?"
-        description={`Your ${activePlan.name} plan stays active until ${renewsDisplay}. After that, access to all ${acct.sites.length} sites will be suspended.`}
+        description={
+          <>
+            Are you sure you want to cancel <strong className="text-foreground">{activePlan.name}</strong>? It stays active until{" "}
+            <strong className="text-foreground">{renewsDisplay}</strong>, then all {siteNames.length} sites are suspended.
+          </>
+        }
         confirmLabel="Cancel subscription"
-        cancelLabel="Keep plan"
         onConfirm={cancelSubscription}
-        size="lg"
-      >
-        <div className="rounded-lg border border-sev-critical/30 bg-sev-critical/[0.05] p-3 text-sm">
-          <p className="mb-2 font-semibold text-foreground">What happens when it ends</p>
-          <ul className="space-y-1.5 text-muted-foreground">
-            {[
-              "Live detection and recording stop across all sites",
-              "Team members lose access to dashboards",
-              "Recordings are retained for 30 days, then deleted",
-            ].map((t) => (
-              <li key={t} className="flex items-start gap-2">
-                <X className="mt-0.5 size-3.5 flex-shrink-0 text-sev-critical" />
-                <span>{t}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </ConfirmDialog>
+      />
 
       <ConfirmDialog
         open={resumeOpen}
         onOpenChange={setResumeOpen}
-        icon={RotateCcw}
         title="Resume subscription?"
-        description={`Your ${activePlan.name} plan will stay active and renew on ${renewsDisplay} at $${acctTotal.toLocaleString()}/${perCycle}.`}
+        description={
+          <>
+            Are you sure you want to resume <strong className="text-foreground">{activePlan.name}</strong>? It renews on <strong className="text-foreground">{renewsDisplay}</strong> at{" "}
+            <strong className="text-foreground">${acctTotal.toLocaleString()}/{perCycle}</strong>.
+          </>
+        }
         confirmLabel="Resume subscription"
-        cancelLabel="Not now"
         onConfirm={resumeSubscription}
-        size="lg"
-      >
-        <div className="rounded-lg border border-success/30 bg-success/[0.05] p-3 text-sm">
-          <p className="mb-2 font-semibold text-foreground">What stays the same</p>
-          <ul className="space-y-1.5 text-muted-foreground">
-            {[
-              `Live detection and recording continue across all ${acct.sites.length} sites`,
-              "Team members keep access to dashboards",
-              "Seats, cameras and payment method stay unchanged",
-            ].map((t) => (
-              <li key={t} className="flex items-start gap-2">
-                <Check className="mt-0.5 size-3.5 flex-shrink-0 text-success" />
-                <span>{t}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </ConfirmDialog>
+      />
+
+      {reduceTier && (
+        <ReduceUsageModal
+          tier={reduceTier}
+          currentTier={planTier}
+          sites={usageSites}
+          members={members}
+          onClose={() => setReduceTier(null)}
+        />
+      )}
 
       <ConfirmDialog
-        open={endNowOpen}
-        onOpenChange={setEndNowOpen}
-        destructive
-        title="End subscription now?"
-        description={`This ends your ${activePlan.name} plan immediately instead of on ${renewsDisplay}. You won't be refunded for the remaining period.`}
-        confirmLabel="End now"
-        cancelLabel="Keep until renewal"
-        onConfirm={endSubscriptionNow}
-        size="lg"
-      >
-        <div className="rounded-lg border border-sev-critical/30 bg-sev-critical/[0.05] p-3 text-sm">
-          <p className="mb-2 font-semibold text-foreground">What happens immediately</p>
-          <ul className="space-y-1.5 text-muted-foreground">
-            {[
-              `Live detection and recording stop across all ${acct.sites.length} sites`,
-              "Team members lose access to dashboards",
-              "Recordings are retained for 30 days, then deleted",
-            ].map((t) => (
-              <li key={t} className="flex items-start gap-2">
-                <X className="mt-0.5 size-3.5 flex-shrink-0 text-sev-critical" />
-                <span>{t}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </ConfirmDialog>
+        open={downgradeTier !== null}
+        onOpenChange={(v) => !v && setDowngradeTier(null)}
+        title={`Downgrade to ${downgradeTier ? PLANS[downgradeTier].name : ""}?`}
+        description={
+          <>
+            Your sites, cameras and seats already fit the {downgradeTier ? PLANS[downgradeTier].name : ""} plan. The lower price applies from{" "}
+            <strong className="text-foreground">{renewsDisplay}</strong>.
+          </>
+        }
+        confirmLabel="Downgrade"
+        onConfirm={() => downgradeTier && applyDowngrade(downgradeTier)}
+      />
 
       <PurchasePlanModal
         tier={purchaseTier}
@@ -1693,20 +1707,6 @@ export default function BillingPage() {
         onAddCard={() => setAddCardOpen(true)}
         onConfirm={confirmPurchase}
       />
-
-      {switchAnnualOpen && (
-        <SwitchToAnnualModal
-          tier={planTier}
-          seats={acct.seats}
-          credit={switchCredit}
-          daysLeft={acct.daysLeftInPeriod}
-          renewsOn={formatDay(annualRenewal)}
-          cards={cards}
-          onClose={() => setSwitchAnnualOpen(false)}
-          onAddCard={() => setAddCardOpen(true)}
-          onConfirm={confirmSwitchToAnnual}
-        />
-      )}
 
       <AddCardModal open={addCardOpen} onClose={() => setAddCardOpen(false)} onSave={addCard} />
       <InvoiceDetailDrawer invoice={activeInvoice} onRetryPayment={handleRetryPayment} onClose={() => setActiveInvoice(null)} />

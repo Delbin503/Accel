@@ -36,20 +36,23 @@ import {
   Box,
   Radar,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@accel/ui/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@accel/ui/components/ui/tabs";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
+import { Input } from "@accel/ui/components/ui/input";
 import {
   Modal,
   ModalContent,
   ModalHeader,
   ModalBody,
   ModalFooter,
-} from "@/components/shared/Modal";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { TruncatedText } from "@/components/shared/TruncatedText";
-import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { cn } from "@/lib/utils";
+} from "@accel/ui/components/shared/Modal";
+import { ToolbarSearch } from "@accel/ui/components/shared/Toolbar";
+import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
+import { ConfirmDialog } from "@accel/ui/components/shared/ConfirmDialog";
+import { cn } from "@accel/ui/lib/utils";
 import { REID_CATEGORY, isDeployable, useReidModelsStore } from "./reidModels";
 import { ReidCalibrationDrawer } from "./ReidCalibration";
 import { ReidZoneMapCard } from "./ReidSiteMap";
@@ -64,14 +67,16 @@ import {
 } from "@/mocks/deployments";
 import type { ModelData } from "./reidModels";
 import type { CameraData, BoundaryZone } from "@/types/cameras";
-import { DrawZoneModal } from "@/components/shared/DrawZoneModal";
-import { KpiCard, KpiGrid, type KpiAccent } from "@/components/shared/KpiCard";
+import { DrawZoneModal } from "@/components/app/DrawZoneModal";
+import { KpiCard, KpiGrid } from "@accel/ui/components/shared/KpiCard";
 import type {
   DeploymentData,
   DeploymentStatus,
   SiteSummary,
   AreaSummary,
 } from "@/types/deployments";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
 
 /* ── Model icon map (subset, shared with Model Management) ───────────────── */
 
@@ -83,7 +88,6 @@ const MODEL_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>
   box: Box,
   radar: Radar,
 };
-function getModelIcon(key: string) { return MODEL_ICON_MAP[key] ?? Shield; }
 
 /* ── Status pill (deployment + site + area share Online/Offline tone) ────── */
 
@@ -92,18 +96,17 @@ const DEP_STATUS: Record<DeploymentStatus, { bg: string; text: string; dot: stri
   paused:           { bg: "bg-warning/15 border-warning/30", text: "text-warning",   dot: "bg-warning",   label: "Paused" },
   "pending-camera": { bg: "bg-info/15 border-info/30",               text: "text-info",          dot: "bg-info",          label: "Pending" },
   stopped:          { bg: "bg-muted border-border",                  text: "text-muted-foreground", dot: "bg-muted-foreground", label: "Stopped" },
-  failed:           { bg: "bg-sev-critical/15 border-sev-critical/30", text: "text-sev-critical", dot: "bg-sev-critical", label: "Failed" },
+  failed:           { bg: "bg-severity-critical/15 border-severity-critical/30", text: "text-severity-critical", dot: "bg-severity-critical", label: "Failed" },
 };
 
 /* ── Model health (derived from underlying deployments) ─────────────────── */
 
-export type ModelHealth = "healthy" | "degraded" | "offline" | "overloaded";
+/** A model is Online while at least one of its cameras is running, otherwise Offline. */
+export type ModelHealth = "online" | "offline";
 
 const MODEL_HEALTH_STYLES: Record<ModelHealth, { bg: string; text: string; dot: string; label: string; border: string }> = {
-  healthy:    { bg: "bg-success/15",      text: "text-success",      dot: "bg-success",      border: "border-success/40",      label: "Healthy" },
-  degraded:   { bg: "bg-warning/15",      text: "text-warning",      dot: "bg-warning",      border: "border-warning/40",      label: "Degraded" },
-  offline:    { bg: "bg-muted",           text: "text-muted-foreground", dot: "bg-muted-foreground", border: "border-border",   label: "Offline" },
-  overloaded: { bg: "bg-sev-critical/15", text: "text-sev-critical", dot: "bg-sev-critical", border: "border-sev-critical/40", label: "Overloaded" },
+  online:  { bg: "bg-success/15", text: "text-success",          dot: "bg-success",          border: "border-success/40", label: "Online" },
+  offline: { bg: "bg-muted",      text: "text-muted-foreground", dot: "bg-muted-foreground", border: "border-border",     label: "Offline" },
 };
 
 function ModelHealthPill({ health }: { health: ModelHealth }) {
@@ -122,18 +125,7 @@ function ModelHealthPill({ health }: { health: ModelHealth }) {
 }
 
 function computeModelHealth(deps: DeploymentData[]): ModelHealth {
-  if (deps.length === 0) return "offline";
-  const active = deps.filter((d) => d.status === "active").length;
-  const failed = deps.filter((d) => d.status === "failed").length;
-  const totalEvents = deps.reduce((s, d) => s + d.eventCount, 0);
-  // Overloaded — high per-active-camera event load
-  if (active > 0 && totalEvents / active > 80) return "overloaded";
-  // Offline — nothing running, or majority failed
-  if (active === 0 || failed >= Math.ceil(deps.length / 2)) return "offline";
-  // Healthy — everything active
-  if (active === deps.length) return "healthy";
-  // Mixed
-  return "degraded";
+  return deps.some((d) => d.status === "active") ? "online" : "offline";
 }
 
 function StatusPill({ status }: { status: DeploymentStatus }) {
@@ -188,8 +180,8 @@ function WizardColumn({
 }) {
   const isSelected = count > 0;
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
-      <div className="flex-shrink-0 space-y-2 border-b border-border px-4 py-4">
+    <div data-slot="wizard-column" className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
+      <div data-slot="wizard-column-header" className="flex-shrink-0 space-y-2 border-b border-border px-4 py-4">
         <div className="flex items-start justify-between gap-2">
           <h3 className="text-md font-bold text-foreground">{title}</h3>
           <span
@@ -205,17 +197,9 @@ function WizardColumn({
           </span>
         </div>
         <p className="text-sm text-muted-foreground">{description}</p>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder={searchPlaceholder}
-            className="h-9 pl-9 text-base"
-          />
-        </div>
+        <ToolbarSearch value={search} onChange={onSearchChange} placeholder={searchPlaceholder} className="sm:w-full" />
       </div>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+      <div data-slot="wizard-column-list" className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
         {children}
       </div>
     </div>
@@ -233,12 +217,12 @@ function ModelCard({
   selected: boolean;
   onClick: () => void;
 }) {
-  const Icon = getModelIcon(model.iconKey);
+  const Icon = MODEL_ICON_MAP[model.iconKey] ?? Shield;
   return (
-    <button
+    <ItemButton variant="plain" data-slot="model-card"
       onClick={onClick}
       className={cn(
-        "w-full rounded-xl border px-3.5 py-3 text-left transition-all",
+        "block items-stretch gap-0 text-inherit", "w-full rounded-xl border px-3.5 py-3 text-left transition-all",
         selected ? "border-primary/60 bg-primary/[0.06]" : "border-border bg-background hover:border-primary/30 hover:bg-muted/30"
       )}
     >
@@ -247,10 +231,10 @@ function ModelCard({
           "flex size-8 flex-shrink-0 items-center justify-center rounded-lg border",
           selected ? "border-primary/40 bg-primary/10" : "border-border bg-muted"
         )}>
-          <Icon className={cn("size-4", selected ? "text-primary" : "text-muted-foreground")} />
+          <Icon className={cn("size-4", selected ? "text-primary-ink" : "text-muted-foreground")} />
         </div>
         <div className="min-w-0 flex-1">
-          <TruncatedText text={model.name} className={cn("text-base font-bold", selected ? "text-primary" : "text-foreground")} />
+          <TruncatedText text={model.name} className={cn("text-base font-bold", selected ? "text-primary-ink" : "text-foreground")} />
           <TruncatedText text={model.description} className="line-clamp-2 text-xs text-muted-foreground" />
         </div>
       </div>
@@ -259,16 +243,16 @@ function ModelCard({
           {model.sequenceIds.length} Steps
         </span>
         {model.category === REID_CATEGORY ? (
-          <span className="rounded-full border border-purple/40 bg-purple/10 px-2 py-0.5 text-2xs font-semibold text-purple">
+          <span className="rounded-full border border-violet/40 bg-violet/10 px-2 py-0.5 text-2xs font-semibold text-violet">
             RE-ID · calibrates on deploy
           </span>
         ) : (
-          <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-2xs font-semibold text-primary">
+          <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-2xs font-semibold text-primary-ink">
             {model.attachedRuleIds.length} Rules
           </span>
         )}
       </div>
-    </button>
+    </ItemButton>
   );
 }
 
@@ -282,16 +266,16 @@ function SiteCard({
   onClick: () => void;
 }) {
   return (
-    <button
+    <ItemButton variant="plain" data-slot="site-card"
       onClick={onClick}
       className={cn(
-        "w-full rounded-xl border px-3.5 py-3 text-left transition-all",
+        "block items-stretch gap-0 text-inherit", "w-full rounded-xl border px-3.5 py-3 text-left transition-all",
         selected ? "border-primary/60 bg-primary/[0.06]" : "border-border bg-background hover:border-primary/30 hover:bg-muted/30"
       )}
     >
       <div className="mb-2.5 flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <TruncatedText text={site.siteName} className={cn("text-base font-bold", selected ? "text-primary" : "text-foreground")} />
+          <TruncatedText text={site.siteName} className={cn("text-base font-bold", selected ? "text-primary-ink" : "text-foreground")} />
           <p className="font-mono text-2xs text-muted-foreground">{site.siteId}</p>
         </div>
         <OnlineDot online={site.status === "online"} />
@@ -301,7 +285,7 @@ function SiteCard({
         <CountMini label="Cameras" value={site.cameraCount} tone="success" />
         <CountMini label="Deployed" value={site.deployedCount} tone="info" />
       </div>
-    </button>
+    </ItemButton>
   );
 }
 
@@ -315,17 +299,17 @@ function AreaCard({
   onToggle: () => void;
 }) {
   return (
-    <button
+    <ItemButton variant="plain" data-slot="area-card"
       onClick={onToggle}
       className={cn(
-        "w-full rounded-xl border px-3.5 py-3 text-left transition-all",
+        "block items-stretch gap-0 text-inherit", "w-full rounded-xl border px-3.5 py-3 text-left transition-all",
         selected ? "border-primary/60 bg-primary/[0.06]" : "border-border bg-background hover:border-primary/30 hover:bg-muted/30"
       )}
     >
       <div className="mb-2.5 flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <CheckboxBox checked={selected} />
-          <TruncatedText text={area.areaName} className={cn("text-base font-bold", selected ? "text-primary" : "text-foreground")} />
+          <TruncatedText text={area.areaName} className={cn("text-base font-bold", selected ? "text-primary-ink" : "text-foreground")} />
         </div>
         <OnlineDot online={area.status === "online"} />
       </div>
@@ -333,7 +317,7 @@ function AreaCard({
         <CountMini label="Cameras" value={area.cameraCount} tone="success" />
         <CountMini label="Deployed" value={area.deployedCount} tone="info" />
       </div>
-    </button>
+    </ItemButton>
   );
 }
 
@@ -348,10 +332,10 @@ function CameraCard({
 }) {
   const online = camera.status === "online";
   return (
-    <button
+    <ItemButton variant="plain" data-slot="camera-card"
       onClick={onToggle}
       className={cn(
-        "w-full rounded-xl border px-3.5 py-3 text-left transition-all",
+        "block items-stretch gap-0 text-inherit", "w-full rounded-xl border px-3.5 py-3 text-left transition-all",
         selected ? "border-primary/60 bg-primary/[0.06]" : "border-border bg-background hover:border-primary/30 hover:bg-muted/30"
       )}
     >
@@ -359,7 +343,7 @@ function CameraCard({
         <div className="flex min-w-0 items-center gap-2.5">
           <CheckboxBox checked={selected} />
           <div className="min-w-0">
-            <TruncatedText text={camera.name} className={cn("text-sm font-semibold", selected ? "text-primary" : "text-foreground")} />
+            <TruncatedText text={camera.name} className={cn("text-sm font-semibold", selected ? "text-primary-ink" : "text-foreground")} />
             <p className="font-mono text-2xs text-muted-foreground">{camera.id} · {camera.areaName}</p>
           </div>
         </div>
@@ -371,7 +355,7 @@ function CameraCard({
           No NVR — events will have no footage
         </div>
       )}
-    </button>
+    </ItemButton>
   );
 }
 
@@ -424,7 +408,7 @@ function SummaryBar({
   // Wraps rather than a rigid grid — at narrow widths the deploy button drops
   // to a second row instead of crushing the summary fields.
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border border-border bg-card px-5 py-3.5">
+    <div data-slot="summary-bar" className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border border-border bg-card px-5 py-3.5">
       <SummaryField label="Model" value={model?.name ?? null} placeholder="-" className="min-w-[104px] flex-[1.4]" />
       <SummaryField label="Site" value={site?.siteName ?? null} placeholder="-" className="min-w-[104px] flex-[1.4]" />
       <SummaryField
@@ -465,7 +449,7 @@ function SummaryField({
   return (
     <div className={cn("min-w-0", className)}>
       <div className="mb-0.5 flex min-w-0 items-center gap-1.5">
-        <span className="truncate font-mono text-3xs uppercase tracking-widest text-muted-foreground/60">{label}</span>
+        <span className="truncate font-mono text-3xs uppercase tracking-widest text-muted-foreground">{label}</span>
         {count !== undefined && (
           <span className={cn(
             "inline-flex h-4 min-w-4 flex-shrink-0 items-center justify-center rounded-full px-1 text-3xs font-bold tabular-nums",
@@ -475,7 +459,7 @@ function SummaryField({
           </span>
         )}
       </div>
-      <TruncatedText text={value ?? placeholder} className={cn("text-base font-semibold", value ? "text-foreground" : "text-muted-foreground/60")} />
+      <TruncatedText text={value ?? placeholder} className={cn("text-base font-semibold", value ? "text-foreground" : "text-muted-foreground")} />
     </div>
   );
 }
@@ -505,7 +489,7 @@ function SkeletonCol() {
 
 function DeployWizardSkeleton() {
   return (
-    <div className="flex h-[calc(100vh-12rem)] min-h-[640px] flex-col gap-4">
+    <div data-slot="deploy-wizard-skeleton" className="flex h-[calc(100vh-12rem)] min-h-[640px] flex-col gap-4">
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => <SkeletonCol key={i} />)}
       </div>
@@ -515,7 +499,7 @@ function DeployWizardSkeleton() {
 
 function HistorySkeleton() {
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="history-skeleton" className="flex flex-col gap-4">
       <KpiGrid cols={5}>
         {Array.from({ length: 5 }).map((_, i) => (
           <div key={i} className="h-[120px] animate-pulse rounded-xl bg-muted" />
@@ -533,8 +517,8 @@ function HistorySkeleton() {
 
 function ContentError({ onRetry }: { onRetry?: () => void }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-sev-critical/30 bg-sev-critical/[0.05] py-20 text-muted-foreground">
-      <AlertTriangle className="size-8 text-sev-critical" />
+    <div data-slot="content-error" className="flex flex-col items-center justify-center gap-3 rounded-xl border border-severity-critical/30 bg-severity-critical/[0.05] py-20 text-muted-foreground">
+      <AlertTriangle className="size-8 text-severity-critical" />
       <p className="text-sm text-foreground">Couldn't load deployments.</p>
       {onRetry && <Button variant="outline" size="sm" onClick={onRetry}>Retry</Button>}
     </div>
@@ -543,10 +527,10 @@ function ContentError({ onRetry }: { onRetry?: () => void }) {
 
 function HistoryEmpty() {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-24 text-muted-foreground">
+    <div data-slot="history-empty" className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-24 text-muted-foreground">
       <Cpu className="size-10 opacity-30" />
       <p className="text-sm font-medium text-foreground">No models deployed yet</p>
-      <p className="text-[12px]">Deploy a validated model to cameras from the Deploy tab to see it here.</p>
+      <p className="text-sm">Deploy a validated model to cameras from the Deploy tab to see it here.</p>
     </div>
   );
 }
@@ -582,9 +566,13 @@ export function DeployWizard({
   const [cameraSearch, setCameraSearch] = React.useState("");
 
   const [modelId, setModelId] = React.useState<string | null>(null);
-  const [siteId, setSiteId] = React.useState<string | null>(null);
-  const [areaIds, setAreaIds] = React.useState<string[]>([]);
-  const [cameraIds, setCameraIds] = React.useState<string[]>([]);
+  // ── Pre-fill from Camera Drawer "Deploy Model" navigation ────────────
+  // location.state.prefill = { siteId, areaId, cameraId, ... }
+  const location = useLocation();
+  const prefill = (location.state as { prefill?: { siteId?: string; areaId?: string; cameraId?: string } } | null)?.prefill;
+  const [siteId, setSiteId] = React.useState<string | null>(() => prefill?.siteId || null);
+  const [areaIds, setAreaIds] = React.useState<string[]>(() => (prefill?.areaId ? [prefill.areaId] : []));
+  const [cameraIds, setCameraIds] = React.useState<string[]>(() => (prefill?.cameraId ? [prefill.cameraId] : []));
 
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   /* A Re-ID deployment waiting on the confirm modal: its calibrated zones, and
@@ -599,15 +587,8 @@ export function DeployWizard({
   const [calibrating, setCalibrating] = React.useState(false);
   const models = useReidModelsStore((s) => s.models);
 
-  // ── Pre-fill from Camera Drawer "Deploy Model" navigation ────────────
-  // location.state.prefill = { siteId, areaId, cameraId, ... }
-  const location = useLocation();
   React.useEffect(() => {
-    const prefill = (location.state as { prefill?: { siteId?: string; areaId?: string; cameraId?: string } } | null)?.prefill;
     if (!prefill) return;
-    if (prefill.siteId)  setSiteId(prefill.siteId);
-    if (prefill.areaId)  setAreaIds([prefill.areaId]);
-    if (prefill.cameraId) setCameraIds([prefill.cameraId]);
     // Clear the state so a refresh doesn't re-apply
     window.history.replaceState({}, document.title);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -778,10 +759,10 @@ export function DeployWizard({
   const isEmpty = forcedState === "empty";
 
   return (
-    <div className="flex h-[calc(100vh-12rem)] min-h-[640px] flex-col gap-4">
+    <div data-slot="deploy-wizard" className="flex h-[calc(100vh-12rem)] min-h-[640px] flex-col gap-4">
 
       {/* 4 columns */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-4">
+      <div data-slot="deploy-wizard-columns" className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-4">
 
         <WizardColumn
           title="Model"
@@ -1033,7 +1014,7 @@ export function DeployConfirmModal({
 function KvRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 border-b border-border/40 pb-2 last:border-0 last:pb-0">
-      <span className="font-mono text-3xs uppercase tracking-widest text-muted-foreground/60">{label}</span>
+      <span className="font-mono text-3xs uppercase tracking-widest text-muted-foreground">{label}</span>
       <span className="text-sm font-semibold text-foreground">{value}</span>
     </div>
   );
@@ -1119,7 +1100,7 @@ function HistoryView({
   }, [models, healthFilter, search]);
 
   const healthCounts = React.useMemo(() => {
-    const init: Record<ModelHealth, number> = { healthy: 0, degraded: 0, offline: 0, overloaded: 0 };
+    const init: Record<ModelHealth, number> = { online: 0, offline: 0 };
     for (const m of models) init[m.health]++;
     return init;
   }, [models]);
@@ -1131,51 +1112,39 @@ function HistoryView({
   if (forcedState === "empty") return <HistoryEmpty />;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="history-view" className="flex flex-col gap-4">
 
       {/* Health filter strip */}
-      <KpiGrid cols={5}>
+      <KpiGrid cols={3}>
         <KpiCard
           label="All Models"
           value={models.length}
           sub="Across all sites"
-          accent="primary"
+          tone="primary"
           active={healthFilter === "all"}
           onClick={() => setHealthFilter("all")}
         />
-        {(["healthy", "degraded", "offline", "overloaded"] as ModelHealth[]).map((h) => {
-          const accent: KpiAccent =
-            h === "healthy"    ? "success" :
-            h === "degraded"   ? "warning" :
-            h === "offline"    ? "muted"   :
-                                 "sev-critical";
-          return (
-            <KpiCard
-              key={h}
-              label={MODEL_HEALTH_STYLES[h].label}
-              value={healthCounts[h]}
-              sub={
-                h === "healthy"    ? "All cameras running" :
-                h === "degraded"   ? "Some cameras paused"  :
-                h === "offline"    ? "No active cameras"    :
-                                     "Excessive event load"
-              }
-              accent={accent}
-              active={healthFilter === h}
-              onClick={() => setHealthFilter((cur) => (cur === h ? "all" : h))}
-            />
-          );
-        })}
+        {(["online", "offline"] as ModelHealth[]).map((h) => (
+          <KpiCard
+            key={h}
+            label={MODEL_HEALTH_STYLES[h].label}
+            value={healthCounts[h]}
+            sub={h === "online" ? "At least one camera running" : "No active cameras"}
+            tone={h === "online" ? "success" : "muted"}
+            active={healthFilter === h}
+            onClick={() => setHealthFilter((cur) => (cur === h ? "all" : h))}
+          />
+        ))}
       </KpiGrid>
 
       {/* Search */}
-      <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2">
+      <div data-slot="history-view-search" className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2">
         <Search className="size-3.5 text-muted-foreground" />
-        <input
+        <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search models by name or ID…"
-          className="w-full bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
+          className="h-auto min-w-0 rounded-none border-0 p-0 shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent w-full bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
         />
         <p className="flex-shrink-0 text-xs text-muted-foreground">
           <strong className="text-foreground">{filteredModels.length}</strong> of {models.length} models
@@ -1184,29 +1153,26 @@ function HistoryView({
 
       {/* Model grid */}
       {filteredModels.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
+        <div data-slot="history-view-empty" className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
           <Rocket className="size-10 opacity-20" />
           <p className="text-sm">No models match the current filters.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div data-slot="history-view-grid" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filteredModels.map((m) => {
             const s = MODEL_HEALTH_STYLES[m.health];
             return (
-              <button
+              <ItemButton variant="plain"
                 key={m.modelId}
                 onClick={() => setDrawerModelId(m.modelId)}
                 className={cn(
-                  "group flex flex-col gap-3 rounded-xl border bg-card px-4 py-3.5 text-left transition-colors hover:border-primary/40",
-                  m.health === "overloaded" ? "border-sev-critical/30" :
-                  m.health === "degraded"   ? "border-warning/30"      :
-                  m.health === "offline"    ? "border-border"          :
-                                              "border-success/30"
+                  "items-stretch text-inherit", "group flex flex-col gap-3 rounded-xl border bg-card px-4 py-3.5 text-left transition-colors hover:border-primary/40",
+                  m.health === "online" ? "border-success/30" : "border-border"
                 )}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <TruncatedText text={m.modelName} className="text-md font-bold text-foreground group-hover:text-primary" />
+                    <TruncatedText text={m.modelName} className="text-md font-bold text-foreground group-hover:text-primary-ink" />
                     <p className="font-mono text-2xs text-muted-foreground">{m.modelId}</p>
                   </div>
                   <ModelHealthPill health={m.health} />
@@ -1224,7 +1190,7 @@ function HistoryView({
                 <div className="grid grid-cols-3 gap-1.5 text-2xs">
                   <Stat label="Active"  value={m.active}  tone="success" />
                   <Stat label="Paused"  value={m.paused}  tone="warning" />
-                  <Stat label="Failed"  value={m.failed}  tone="sev-critical" />
+                  <Stat label="Failed"  value={m.failed}  tone="severity-critical" />
                 </div>
 
                 <div className="flex items-center justify-between border-t border-border/60 pt-2 text-2xs text-muted-foreground">
@@ -1232,12 +1198,12 @@ function HistoryView({
                     <Eye className="size-3" />
                     {m.totalEvents.toLocaleString()} events
                   </span>
-                  <span className="inline-flex items-center gap-1 text-primary opacity-0 transition-opacity group-hover:opacity-100">
+                  <span className="inline-flex items-center gap-1 text-primary-ink opacity-0 transition-opacity group-hover:opacity-100">
                     Open details
                     <ChevronRight className="size-3" />
                   </span>
                 </div>
-              </button>
+              </ItemButton>
             );
           })}
         </div>
@@ -1254,14 +1220,14 @@ function HistoryView({
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: number; tone: "success" | "warning" | "sev-critical" }) {
+function Stat({ label, value, tone }: { label: string; value: number; tone: "success" | "warning" | "severity-critical" }) {
   const txt =
     tone === "success"      ? "text-success" :
     tone === "warning"      ? "text-warning" :
-                              "text-sev-critical";
+                              "text-severity-critical";
   return (
     <div className="rounded-md border border-border/60 bg-background px-2 py-1.5">
-      <p className="text-3xs font-semibold uppercase tracking-wider text-muted-foreground/70">{label}</p>
+      <p className="text-3xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
       <p className={cn("mt-0.5 font-mono text-base font-bold leading-none", txt)}>{value}</p>
     </div>
   );
@@ -1325,7 +1291,8 @@ export function ModelDeploymentsDrawer({
   function toggleRow(id: string) {
     setSelected((s) => {
       const next = new Set(s);
-      next.has(id) ? next.delete(id) : next.add(id);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   }
@@ -1357,17 +1324,54 @@ export function ModelDeploymentsDrawer({
   }
 
   const selectedCount = selected.size;
-  const allChecked = rows.length > 0 && selectedCount === rows.length;
+
+  const cameraColumns: DataTableColumn<DeploymentData>[] = [
+    {
+      key: "camera", header: "CAMERA",
+      cell: (d) => (
+        <div className="flex flex-col gap-0.5">
+          <Button variant="link"
+            onClick={(e) => { e.stopPropagation(); onOpenCamera(d.cameraId); }}
+            className="h-auto p-0 border-0 text-left font-semibold text-foreground hover:text-primary-ink"
+          >
+            {d.cameraName}
+          </Button>
+          <span className="font-mono text-2xs text-muted-foreground">{d.cameraId}</span>
+        </div>
+      ),
+    },
+    {
+      key: "location", header: "LOCATION", className: "text-muted-foreground", headClassName: "",
+      cell: (d) => (
+        <div className="flex flex-col gap-0.5">
+          <span className="text-foreground">{d.areaName}</span>
+          <span className="text-2xs">{d.siteName}</span>
+        </div>
+      ),
+    },
+    { key: "status", header: "STATUS", cell: (d) => <StatusPill status={d.status} /> },
+    { key: "events", header: "EVENTS", className: "font-mono text-foreground", headClassName: "", cell: (d) => d.eventCount.toLocaleString() },
+    {
+      key: "deployed", header: "DEPLOYED", className: "text-xs text-muted-foreground", headClassName: "",
+      cell: (d) => (
+        <span className="flex items-center gap-1.5">
+          <Calendar className="size-3" />
+          {d.deployedAtDisplay}
+        </span>
+      ),
+    },
+  ];
+
 
   return (
-    <div className="fixed inset-0 z-50">
+    <div data-slot="model-deployments-drawer" className="fixed inset-0 z-50">
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-scrim/50 backdrop-blur-sm" onClick={onClose} />
 
       {/* Drawer */}
-      <aside className="absolute inset-y-0 right-0 flex w-[min(960px,68vw)] max-w-[95vw] flex-col bg-background shadow-2xl">
+      <aside data-slot="model-deployments-drawer-panel" className="absolute inset-y-0 right-0 flex w-[min(960px,68vw)] max-w-[95vw] flex-col bg-background shadow-modal">
         {/* Header */}
-        <div className="border-b border-border bg-card px-5 py-4">
+        <div data-slot="model-deployments-drawer-header" className="border-b border-border bg-card px-5 py-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="mb-1.5">
@@ -1382,42 +1386,38 @@ export function ModelDeploymentsDrawer({
                 <strong className="text-foreground">{model.totalEvents.toLocaleString()}</strong> events
               </p>
             </div>
-            <button
+            <Button variant="ghost" size="icon-sm"
               onClick={onClose}
-              className="mt-0.5 flex size-7 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="border-0 mt-0.5 flex size-7 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <X className="size-4" />
-            </button>
+            </Button>
           </div>
         </div>
 
         {isReid && (
-          <div role="tablist" aria-label="Deployment details" className="flex flex-shrink-0 gap-1 border-b border-border bg-card px-5">
+          <Tabs data-slot="model-deployments-drawer-tabs" value={tab} onValueChange={(v) => setTab(v as typeof tab)} className="flex-shrink-0 gap-0">
+            <TabsList variant="line" aria-label="Deployment details" className="w-full items-stretch rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-auto justify-start gap-1 bg-card px-5">
             {([
               { key: "cameras", label: "Cameras", count: model.totalCameras },
               { key: "map", label: "Zone map", count: zoneMaps.length },
             ] as const).map((t) => (
-              <button
+              <TabsTrigger
                 key={t.key}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.key}
-                onClick={() => setTab(t.key)}
-                className={cn(
-                  "-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors",
-                  tab === t.key ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
-                )}
+                value={t.key}
+                className="h-auto rounded-none border-0 border-b-2 border-transparent -mb-px gap-1.5 py-2.5 font-semibold text-muted-foreground hover:text-foreground after:hidden data-[state=active]:border-primary data-[state=active]:text-foreground dark:group-data-[variant=line]/tabs-list:data-[state=active]:border-primary flex-none px-3 text-sm"
               >
                 {t.key === "map" && <MapPin className="size-3.5" />}
                 {t.label}
                 <span className="rounded-full bg-muted px-1.5 text-2xs text-muted-foreground">{t.count}</span>
-              </button>
+              </TabsTrigger>
             ))}
-          </div>
+            </TabsList>
+          </Tabs>
         )}
 
         {showMap ? (
-          <div className="flex-1 space-y-4 overflow-auto px-5 py-4">
+          <div data-slot="model-deployments-drawer-map" className="flex-1 space-y-4 overflow-auto px-5 py-4">
             <p className="text-xs text-muted-foreground">
               The calibrated floor zones these cameras run on — one map per linked camera group. Export the calibration as
               JSON, or the map as an image.
@@ -1434,29 +1434,21 @@ export function ModelDeploymentsDrawer({
         ) : (
         <>
         {/* Camera search */}
-        <div className="flex-shrink-0 border-b border-border bg-card/40 px-5 py-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={cameraSearch}
-              onChange={(e) => setCameraSearch(e.target.value)}
-              placeholder="Search cameras by name or ID…"
-              className="h-9 pl-9 text-base"
-            />
-          </div>
+        <div data-slot="model-deployments-drawer-search" className="flex-shrink-0 border-b border-border bg-card/40 px-5 py-3">
+          <ToolbarSearch value={cameraSearch} onChange={setCameraSearch} placeholder="Search cameras by name or ID…" className="sm:w-full" />
         </div>
 
         {/* Filter row */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-card/40 px-5 py-3">
+        <div data-slot="model-deployments-drawer-filters" className="flex flex-wrap items-center gap-2 border-b border-border bg-card/40 px-5 py-3">
           <DrawerFilter label="Site"  options={siteOptions} selected={siteFilter} onChange={setSiteFilter} icon={MapPin} />
           <DrawerFilter label="Area"  options={areaOptions} selected={areaFilter} onChange={setAreaFilter} icon={Crosshair} />
           {(siteFilter.length > 0 || areaFilter.length > 0) && (
-            <button
+            <Button variant="link"
               onClick={() => { setSiteFilter([]); setAreaFilter([]); }}
-              className="text-xs text-muted-foreground underline hover:text-foreground"
+              className="h-auto p-0 border-0 text-xs text-muted-foreground underline hover:text-foreground"
             >
               Clear
-            </button>
+            </Button>
           )}
           <p className="ml-auto text-xs text-muted-foreground">
             Showing <strong className="text-foreground">{rows.length}</strong> of {model.totalCameras}
@@ -1464,81 +1456,31 @@ export function ModelDeploymentsDrawer({
         </div>
 
         {/* Camera table */}
-        <div className="flex-1 overflow-auto">
+        <div data-slot="model-deployments-drawer-table" className="flex min-h-0 flex-1 flex-col overflow-auto">
           {rows.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 py-20 text-muted-foreground">
               <Video className="size-8 opacity-30" />
               <p className="text-base">No cameras match the current filters.</p>
             </div>
           ) : (
-            <table className="w-full">
-              <thead className="sticky top-0 bg-muted/30 backdrop-blur">
-                <tr className="border-b border-border text-left">
-                  <th className="w-10 px-4 py-2.5">
-                    <input
-                      type="checkbox"
-                      checked={allChecked}
-                      onChange={toggleAll}
-                      className="size-3.5 accent-primary"
-                    />
-                  </th>
-                  {["CAMERA", "LOCATION", "STATUS", "EVENTS", "DEPLOYED"].map((h) => (
-                    <th key={h} className="px-4 py-2.5 font-mono text-2xs uppercase tracking-[0.15em] text-muted-foreground/60">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {rows.map((d) => {
-                  const isSel = selected.has(d.id);
-                  return (
-                    <tr
-                      key={d.id}
-                      onClick={() => toggleRow(d.id)}
-                      className={cn(
-                        "cursor-pointer text-base transition-colors",
-                        isSel ? "bg-primary/[0.05]" : "hover:bg-muted/20"
-                      )}
-                    >
-                      <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          checked={isSel}
-                          onChange={() => toggleRow(d.id)}
-                          className="size-3.5 accent-primary"
-                        />
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-col gap-0.5">
-                          <button
-                            onClick={(e) => { e.stopPropagation(); onOpenCamera(d.cameraId); }}
-                            className="text-left font-semibold text-foreground hover:text-primary"
-                          >
-                            {d.cameraName}
-                          </button>
-                          <span className="font-mono text-2xs text-muted-foreground">{d.cameraId}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground">
-                        <div className="flex flex-col gap-0.5">
-                          <span className="text-foreground">{d.areaName}</span>
-                          <span className="text-2xs">{d.siteName}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3"><StatusPill status={d.status} /></td>
-                      <td className="px-4 py-3 font-mono text-foreground">{d.eventCount.toLocaleString()}</td>
-                      <td className="px-4 py-3 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1.5">
-                          <Calendar className="size-3" />
-                          {d.deployedAtDisplay}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <DataTable
+              variant="list"
+              stickyHeader
+              containerClassName="flex-1"
+              columns={cameraColumns}
+              data={rows}
+              getRowId={(d) => d.id}
+              onRowClick={(d) => toggleRow(d.id)}
+              getRowClassName={(d) =>
+                selected.has(d.id) ? "bg-primary/[0.05] hover:bg-primary/[0.05] data-[state=selected]:bg-primary/[0.05]" : undefined
+              }
+              selection={{
+                selectedIds: selected,
+                onToggle: (id) => toggleRow(id),
+                onToggleAll: () => toggleAll(),
+                getRowLabel: (d) => `Select ${d.cameraName}`,
+              }}
+            />
           )}
         </div>
 
@@ -1547,12 +1489,12 @@ export function ModelDeploymentsDrawer({
 
         {/* Bottom action bar — only when selection is non-empty */}
         {!showMap && selectedCount > 0 && (
-          <div className="flex flex-shrink-0 items-center justify-between gap-3 border-t border-border bg-card px-5 py-3 shadow-lg">
+          <div data-slot="model-deployments-drawer-footer" className="flex flex-shrink-0 items-center justify-between gap-3 border-t border-border bg-card px-5 py-3 shadow-floating">
             <p className="text-sm text-foreground">
               <strong>{selectedCount}</strong> camera{selectedCount === 1 ? "" : "s"} selected
-              <button onClick={() => setSelected(new Set())} className="ml-2 text-muted-foreground underline hover:text-foreground">
+              <Button variant="link" onClick={() => setSelected(new Set())} className="h-auto p-0 border-0 ml-2 text-muted-foreground underline hover:text-foreground">
                 Clear
-              </button>
+              </Button>
             </p>
             <div className="flex items-center gap-1.5">
               <Button size="sm" variant="outline" onClick={() => runAction("Restarted")} className="gap-1.5">
@@ -1590,7 +1532,7 @@ export function ModelDeploymentsDrawer({
       >
         <div className="space-y-3">
           <div className="rounded-[var(--radius)] border border-border bg-muted/30">
-            <p className="border-b border-border px-3 py-2 font-mono text-2xs uppercase tracking-widest text-muted-foreground/60">
+            <p className="border-b border-border px-3 py-2 font-mono text-2xs uppercase tracking-widest text-muted-foreground">
               Affected cameras ({selectedCount})
             </p>
             {/* Capped so a 50-camera selection can't push the footer off-screen. */}
@@ -1645,7 +1587,7 @@ function DrawerFilter({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
+        <Button variant="ghost"
           className={cn(
             "inline-flex h-8 items-center justify-between gap-2 rounded-md border bg-background pl-2.5 pr-2 text-sm font-semibold transition-colors",
             open ? "border-primary" : "border-input",
@@ -1658,10 +1600,10 @@ function DrawerFilter({
             {display}
           </span>
           <ChevronDown className={cn("size-3 text-muted-foreground transition-transform", open && "rotate-180")} />
-        </button>
+        </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="max-h-[260px] w-60 overflow-y-auto p-1.5">
-        <button
+        <ItemButton variant="plain"
           onClick={() => onChange([])}
           className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
         >
@@ -1670,12 +1612,12 @@ function DrawerFilter({
             {selected.length === 0 && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
           </div>
           All {label.toLowerCase()}s
-        </button>
+        </ItemButton>
         <div className="my-1 border-t border-border" />
         {options.map((o) => {
           const checked = selected.includes(o.value);
           return (
-            <button
+            <ItemButton variant="plain"
               key={o.value}
               onClick={() => onChange(checked ? selected.filter((x) => x !== o.value) : [...selected, o.value])}
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -1685,7 +1627,7 @@ function DrawerFilter({
                 {checked && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
               </div>
               <TruncatedText text={o.label} className="truncate" />
-            </button>
+            </ItemButton>
           );
         })}
       </PopoverContent>
@@ -1724,27 +1666,24 @@ export function ReidModelDeployment({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="reid-model-deployment-page" className="flex flex-col gap-4">
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>Model Deployment</PageHeader.Title>
         </PageHeader.Content>
         {forcedState !== "loading" && (
           <PageHeader.Actions>
-            <div data-slot="button-group" className="flex h-7 items-center rounded-md border border-border bg-background p-0.5">
-              <button onClick={() => setTab("deploy")}
-                className={cn("inline-flex h-full items-center gap-1.5 rounded px-2.5 text-sm font-semibold transition-colors",
-                  tab === "deploy" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+            <SegmentedControl type="single" value={tab} onValueChange={(v) => v && setTab(v as typeof tab)} aria-label="Model Deployment view"
+              className="h-7 gap-0 rounded-md border border-border bg-background p-0.5">
+              <SegmentedControlItem value="deploy" className="h-full gap-1.5 rounded px-2.5 font-semibold data-[state=off]:hover:bg-muted data-[state=on]:bg-primary-fill data-[state=on]:text-primary-foreground data-[state=on]:shadow-none data-[state=on]:hover:text-primary-foreground">
                 <Plus className="size-3.5" />
                 Deploy
-              </button>
-              <button onClick={() => setTab("history")}
-                className={cn("inline-flex h-full items-center gap-1.5 rounded px-2.5 text-sm font-semibold transition-colors",
-                  tab === "history" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+              </SegmentedControlItem>
+              <SegmentedControlItem value="history" className="h-full gap-1.5 rounded px-2.5 font-semibold data-[state=off]:hover:bg-muted data-[state=on]:bg-primary-fill data-[state=on]:text-primary-foreground data-[state=on]:shadow-none data-[state=on]:hover:text-primary-foreground">
                 <FileText className="size-3.5" />
                 Models
-              </button>
-            </div>
+              </SegmentedControlItem>
+            </SegmentedControl>
           </PageHeader.Actions>
         )}
       </PageHeader>

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { UserPlus } from "lucide-react";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Button } from "@/components/ui/button";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { Button } from "@accel/ui/components/ui/button";
 import UserManagementPage from "@/pages/user-management";
 import { UserTableSkeleton, ErrorState, type ForcedState } from "./shared";
 
@@ -40,7 +40,7 @@ export default function RealUserManagement({
     return <UserManagementPage key={forced} forcedState={forced === "empty" ? "empty" : "normal"} />;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="user-management-page" className="flex flex-col gap-4">
       <StateHeader loading={forced === "loading"} />
       {forced === "loading" && <UserTableSkeleton />}
       {forced === "error" && <ErrorState onRetry={onResolveForced} />}

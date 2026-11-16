@@ -16,18 +16,19 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
 import {
   Modal,
   ModalContent,
   ModalHeader,
   ModalBody,
   ModalFooter,
-} from "@/components/shared/Modal";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PasswordStrengthBar, isStrongPassword } from "@/components/shared/PasswordStrengthBar";
-import { cn } from "@/lib/utils";
+} from "@accel/ui/components/shared/Modal";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { PasswordStrengthBar } from "@accel/ui/components/shared/PasswordStrengthBar";
+import { isStrongPassword } from "@accel/ui/components/shared/password-strength";
+import { cn } from "@accel/ui/lib/utils";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { MOCK_USERS } from "@/mocks/users";
 import { USER_ROLE_LABELS } from "@/mocks/users";
@@ -52,12 +53,12 @@ function RoleBadge({ role }: { role: UserRole }) {
 
 function SectionCard({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
-      <div className="border-b border-border px-5 py-4">
+    <div data-slot="profile-section-card" className="overflow-hidden rounded-xl border border-border bg-card">
+      <div data-slot="profile-section-card-header" className="border-b border-border px-5 py-4">
         <h2 className="text-md font-bold text-foreground">{title}</h2>
         {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
       </div>
-      <div className="px-5 py-4">{children}</div>
+      <div data-slot="profile-section-card-content" className="px-5 py-4">{children}</div>
     </div>
   );
 }
@@ -71,13 +72,16 @@ export function ChangePasswordModal({ open, onClose }: { open: boolean; onClose:
   const [showConfirm, setShowConfirm] = React.useState(false);
   const [errors, setErrors] = React.useState<{ current?: string; next?: string; confirm?: string }>({});
 
-  React.useEffect(() => {
+  // Reset the form each time the modal opens.
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) {
       setCurrent(""); setNext(""); setConfirm("");
       setShowCurrent(false); setShowNext(false); setShowConfirm(false);
       setErrors({});
     }
-  }, [open]);
+  }
 
   const matches = next.length > 0 && next === confirm;
 
@@ -106,37 +110,36 @@ export function ChangePasswordModal({ open, onClose }: { open: boolean; onClose:
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Current Password</label>
             <div className="relative">
               <Input type={showCurrent ? "text" : "password"} value={current} aria-invalid={!!errors.current} onChange={(e) => { setCurrent(e.target.value); if (errors.current) setErrors((p) => ({ ...p, current: undefined })); }} className="h-9 pr-9 text-base" />
-              <button type="button" onClick={() => setShowCurrent((v) => !v)} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+              <Button variant="ghost" size="icon-xs" type="button" onClick={() => setShowCurrent((v) => !v)} className="size-auto border-0 hover:bg-transparent dark:hover:bg-transparent absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
                 {showCurrent ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-              </button>
+              </Button>
             </div>
-            {errors.current && <p className="mt-1 text-xs text-sev-critical">{errors.current}</p>}
+            {errors.current && <p className="mt-1 text-xs text-severity-critical">{errors.current}</p>}
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">New Password</label>
             <div className="relative">
               <Input type={showNext ? "text" : "password"} value={next} aria-invalid={!!errors.next} placeholder="At least 8 characters" onChange={(e) => { setNext(e.target.value); if (errors.next) setErrors((p) => ({ ...p, next: undefined })); }} className="h-9 pr-9 text-base" />
-              <button type="button" onClick={() => setShowNext((v) => !v)} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+              <Button variant="ghost" size="icon-xs" type="button" onClick={() => setShowNext((v) => !v)} className="size-auto border-0 hover:bg-transparent dark:hover:bg-transparent absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
                 {showNext ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-              </button>
+              </Button>
             </div>
             {/* Same strength meter the sign-up flow uses, instead of a rules checklist. */}
             <PasswordStrengthBar className="mt-1.5" password={next} />
-            {errors.next && <p className="mt-1 text-xs text-sev-critical">{errors.next}</p>}
+            {errors.next && <p className="mt-1 text-xs text-severity-critical">{errors.next}</p>}
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Confirm Password</label>
             <div className="relative">
               <Input type={showConfirm ? "text" : "password"} value={confirm} aria-invalid={!!errors.confirm} placeholder="Re-type your password" onChange={(e) => { setConfirm(e.target.value); if (errors.confirm) setErrors((p) => ({ ...p, confirm: undefined })); }} className="h-9 pr-9 text-base" />
-              <button type="button" onClick={() => setShowConfirm((v) => !v)} aria-label={showConfirm ? "Hide password" : "Show password"} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+              <Button variant="ghost" size="icon-xs" type="button" onClick={() => setShowConfirm((v) => !v)} aria-label={showConfirm ? "Hide password" : "Show password"} className="size-auto border-0 hover:bg-transparent dark:hover:bg-transparent absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
                 {showConfirm ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-              </button>
+              </Button>
             </div>
-            {errors.confirm && <p className="mt-1 text-xs text-sev-critical">{errors.confirm}</p>}
+            {errors.confirm && <p className="mt-1 text-xs text-severity-critical">{errors.confirm}</p>}
           </div>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button onClick={submit} className="gap-1.5">
             <KeyRound className="size-3.5" />
             Update Password
@@ -150,7 +153,12 @@ export function ChangePasswordModal({ open, onClose }: { open: boolean; onClose:
 export function TwoFAModal({ open, onClose, onEnable }: { open: boolean; onClose: () => void; onEnable: () => void }) {
   const [code, setCode] = React.useState("");
   const [errors, setErrors] = React.useState<{ code?: string }>({});
-  React.useEffect(() => { if (open) { setCode(""); setErrors({}); } }, [open]);
+  // Reset the form each time the modal opens.
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) { setCode(""); setErrors({}); }
+  }
 
   function submit() {
     if (code.length !== 6) {
@@ -170,16 +178,16 @@ export function TwoFAModal({ open, onClose, onEnable }: { open: boolean; onClose
           description="Scan the QR code with your authenticator app, then enter the 6-digit code."
         />
         <ModalBody className="space-y-4">
-          <div className="flex justify-center">
+          <div data-slot="two-fa-modal-qr" className="flex justify-center">
             <div className="flex size-44 items-center justify-center rounded-lg border border-border bg-background p-3">
               <div className="grid size-full grid-cols-12 grid-rows-12 gap-px">
                 {Array.from({ length: 144 }).map((_, i) => (
-                  <div key={i} className={cn("rounded-[1px]", ((i * 37) % 7 < 3 || i % 5 === 0) ? "bg-foreground" : "bg-transparent")} />
+                  <div key={i} className={cn("rounded-xs", ((i * 37) % 7 < 3 || i % 5 === 0) ? "bg-foreground" : "bg-transparent")} />
                 ))}
               </div>
             </div>
           </div>
-          <div className="rounded-lg border border-border bg-background px-3 py-2 text-center">
+          <div data-slot="two-fa-modal-secret" className="rounded-lg border border-border bg-background px-3 py-2 text-center">
             <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Or enter this key</p>
             <p className="mt-0.5 font-mono text-sm text-foreground">JBSWY3DPEHPK3PXPEHPK3PXPEHPK3PXP</p>
           </div>
@@ -187,11 +195,10 @@ export function TwoFAModal({ open, onClose, onEnable }: { open: boolean; onClose
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">6-digit verification code</label>
             <Input value={code} aria-invalid={!!errors.code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, "").slice(0, 6)); if (errors.code) setErrors((p) => ({ ...p, code: undefined })); }} placeholder="000000" maxLength={6}
               className="h-10 text-center font-mono text-xl tracking-[0.5em]" />
-            {errors.code && <p className="mt-1 text-xs text-sev-critical">{errors.code}</p>}
+            {errors.code && <p className="mt-1 text-xs text-severity-critical">{errors.code}</p>}
           </div>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button onClick={submit} className="gap-1.5">
             <ShieldCheck className="size-3.5" />
             Enable 2FA
@@ -236,7 +243,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="profile-page" className="flex flex-col gap-4">
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>My Profile</PageHeader.Title>
@@ -249,14 +256,14 @@ export default function ProfilePage() {
         </PageHeader.Actions>
       </PageHeader>
 
-      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5 sm:flex-row sm:items-center">
-        <div className="relative">
-          <div className="flex size-20 items-center justify-center rounded-full bg-primary text-2xl font-bold text-primary-foreground">
+      <div data-slot="profile-page-identity" className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5 sm:flex-row sm:items-center">
+        <div data-slot="profile-page-avatar" className="relative">
+          <div className="flex size-20 items-center justify-center rounded-full bg-primary-fill text-2xl font-bold text-primary-foreground">
             {initials}
           </div>
-          <button className="absolute -bottom-1 -right-1 flex size-7 items-center justify-center rounded-full border-2 border-card bg-background text-muted-foreground transition-colors hover:text-foreground">
+          <Button variant="ghost" size="icon-sm" className="hover:bg-background dark:hover:bg-background absolute -bottom-1 -right-1 flex size-7 items-center justify-center rounded-full border-2 border-card bg-background text-muted-foreground transition-colors hover:text-foreground">
             <Camera className="size-3.5" />
-          </button>
+          </Button>
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -271,7 +278,7 @@ export default function ProfilePage() {
       </div>
 
       <SectionCard title="Personal Info" description="Your name and contact details.">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div data-slot="profile-page-personal-form" className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               <UserIcon className="size-3" />
@@ -327,7 +334,7 @@ export default function ProfilePage() {
       </SectionCard>
 
       <SectionCard title="Role & Workspace" description="Your role and assigned permissions.">
-        <div className="space-y-3">
+        <div data-slot="profile-page-role" className="space-y-3">
           <div className="flex items-start gap-3 rounded-lg border border-border bg-background p-3.5">
             <Shield className="mt-0.5 size-4 text-muted-foreground" />
             <div className="flex-1">
@@ -360,7 +367,7 @@ export default function ProfilePage() {
       </SectionCard>
 
       <SectionCard title="Authentication" description="Secure your account with a strong password and 2FA.">
-        <div className="space-y-2">
+        <div data-slot="profile-page-auth" className="space-y-2">
           <div className="flex items-center gap-3 rounded-lg border border-border bg-background px-3.5 py-3">
             <KeyRound className="size-4 text-muted-foreground" />
             <div className="min-w-0 flex-1">
@@ -385,7 +392,7 @@ export default function ProfilePage() {
               </p>
             </div>
             {twoFactor ? (
-              <Button variant="outline" className="border-sev-critical/40 text-sev-critical hover:bg-sev-critical/10" onClick={disable2FA}>
+              <Button variant="outline" className="border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10" onClick={disable2FA}>
                 Disable
               </Button>
             ) : (

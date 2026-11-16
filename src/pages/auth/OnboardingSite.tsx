@@ -4,15 +4,15 @@ import { toast } from "sonner";
 import {
   ArrowRight, ArrowLeft, Building2, MapPin, Globe2, Plus, Trash2, Check, AlertCircle,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
 import { AuthLayout } from "./AuthLayout";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useSitesStore } from "@/stores/useSitesStore";
 import { AREA_PALETTE } from "@/mocks/sites";
 import type { AreaShape, SiteData } from "@/types/sites";
-import { cn } from "@/lib/utils";
+import { cn } from "@accel/ui/lib/utils";
 import { TIMEZONES, DEFAULT_TIMEZONE } from "@/lib/timezones";
 import { OnboardingProgress } from "./OnboardingProgress";
 
@@ -112,7 +112,7 @@ export default function OnboardingSitePage() {
         </>
       }
     >
-      <div>
+      <div data-slot="onboarding-site-page">
         <OnboardingProgress current="site" />
 
         <h1 className="text-3xl font-bold tracking-tight text-foreground">Create your first site</h1>
@@ -120,7 +120,7 @@ export default function OnboardingSitePage() {
           Add basic details and the areas you want to monitor.
         </p>
 
-        <div className="mt-6 space-y-4">
+        <div data-slot="onboarding-site-page-form" className="mt-6 space-y-4">
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Site name
@@ -132,7 +132,7 @@ export default function OnboardingSitePage() {
                 aria-invalid={!!errors.name}
                 placeholder="e.g. Astra HQ, FedEx Changi" className="h-10 pl-9 text-base" />
             </div>
-            {errors.name && <p className="mt-1 text-xs text-sev-critical">{errors.name}</p>}
+            {errors.name && <p className="mt-1 text-xs text-severity-critical">{errors.name}</p>}
           </div>
 
           <div>
@@ -146,12 +146,12 @@ export default function OnboardingSitePage() {
                 aria-invalid={!!errors.address}
                 placeholder="123 Anson Road, Singapore 079914" className="h-10 pl-9 text-base" />
             </div>
-            {errors.address && <p className="mt-1 text-xs text-sev-critical">{errors.address}</p>}
+            {errors.address && <p className="mt-1 text-xs text-severity-critical">{errors.address}</p>}
           </div>
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Timezone <span className="text-muted-foreground/60">(Optional)</span>
+              Timezone <span className="text-muted-foreground">(Optional)</span>
             </label>
             <div className="relative">
               <Globe2 className="pointer-events-none absolute left-3 top-1/2 z-10 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -171,44 +171,44 @@ export default function OnboardingSitePage() {
           <div>
             <div className="mb-1.5 flex items-center justify-between">
               <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Areas <span className="text-muted-foreground/60">(at least 1 required)</span>
+                Areas <span className="text-muted-foreground">(at least 1 required)</span>
               </label>
-              <button onClick={addArea}
-                className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+              <Button variant="link" onClick={addArea}
+                className="h-auto gap-1 border-0 p-0 text-sm font-semibold text-primary-ink underline-offset-auto hover:underline">
                 <Plus className="size-3" />
                 Add area
-              </button>
+              </Button>
             </div>
             <div className="space-y-1.5">
               {areas.map((a) => (
                 <div key={a.id} className={cn(
                   "flex items-center gap-2 rounded-md border border-border bg-background px-3 py-1.5",
-                  errors.areas && !a.name.trim() && "border-sev-critical"
+                  errors.areas && !a.name.trim() && "border-severity-critical"
                 )}>
                   <span className="size-3 flex-shrink-0 rounded-full" style={{ background: a.color }} />
                   <Input value={a.name} onChange={(e) => renameArea(a.id, e.target.value)}
                     aria-invalid={!!errors.areas && !a.name.trim()}
                     placeholder="Area name" className="h-8 flex-1 border-0 bg-transparent text-base focus-visible:ring-0" />
-                  <button onClick={() => removeArea(a.id)}
+                  <Button variant="ghost" size="icon-sm" onClick={() => removeArea(a.id)}
                     disabled={areas.length === 1}
-                    className="flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-sev-critical disabled:opacity-30"
+                    className="rounded border-0 text-muted-foreground hover:bg-muted hover:text-severity-critical disabled:opacity-30 dark:hover:bg-muted"
                     title="Remove area">
                     <Trash2 className="size-3" />
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>
-            {errors.areas && <p className="mt-1 text-xs text-sev-critical">{errors.areas}</p>}
+            {errors.areas && <p className="mt-1 text-xs text-severity-critical">{errors.areas}</p>}
           </div>
 
           {error && (
-            <div className="flex items-center gap-2 rounded-md border border-sev-critical/30 bg-sev-critical/[0.08] px-3 py-2 text-sm text-sev-critical">
+            <div className="flex items-center gap-2 rounded-md border border-severity-critical/30 bg-severity-critical/[0.08] px-3 py-2 text-sm text-severity-critical">
               <AlertCircle className="size-3.5 flex-shrink-0" />
               {error}
             </div>
           )}
 
-          <div className="flex items-center gap-2 pt-2">
+          <div data-slot="onboarding-site-page-actions" className="flex items-center gap-2 pt-2">
             <Button variant="ghost" onClick={() => navigate("/signin")} className="gap-1.5">
               <ArrowLeft className="size-3.5" />
               Back to sign in

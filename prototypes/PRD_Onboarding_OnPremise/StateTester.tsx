@@ -1,6 +1,6 @@
 import { FlaskConical } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { ONPREM_SCREENS, type OnPremScreen, type AsyncMode } from "./shared";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
+import { ONPREM_SCREENS, type OnPremScreen, type AsyncMode } from "./screens";
 
 /* ──────────────────────────────────────────────────────────────────────────
    PROTOTYPE-ONLY. Jumps to any screen in the On-Premise onboarding flow and
@@ -25,45 +25,50 @@ export function StateTester({
   onAsync: (a: AsyncMode) => void;
 }) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-lg border border-dashed border-warning/50 bg-warning/[0.06] px-2.5 py-1.5">
+    <div data-slot="onboarding-onpremise-state-tester" className="flex flex-col gap-1.5 rounded-lg border border-dashed border-warning/50 bg-warning/[0.06] px-2.5 py-1.5">
       <div className="flex items-center gap-2">
-        <span className="inline-flex w-12 items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-warning">
+        <span className="inline-flex w-12 items-center gap-1 text-2xs font-bold uppercase tracking-wider text-warning">
           <FlaskConical className="size-3" />
           Screen
         </span>
-        <div className="flex flex-wrap items-center gap-1">
+        <SegmentedControl
+          type="single"
+          size="sm"
+          value={asyncMode === "idle" && screen ? screen : ""}
+          onValueChange={(next) => next && onScreen(next as NonNullable<typeof screen>)}
+          className="flex flex-wrap items-center gap-1 rounded-none bg-transparent p-0"
+        >
           {ONPREM_SCREENS.map((o) => (
-            <button
+            <SegmentedControlItem
               key={o.key}
-              onClick={() => onScreen(o.key)}
-              className={cn(
-                "rounded-md px-2 py-1 text-[11px] font-semibold transition-colors",
-                screen === o.key && asyncMode === "idle"
-                  ? "bg-warning/20 text-warning"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              )}
+              value={o.key}
+              className="h-auto rounded-md px-2 py-1 font-semibold transition-colors text-muted-foreground hover:bg-muted hover:text-foreground data-[state=on]:bg-warning/20 data-[state=on]:text-warning data-[state=on]:shadow-none"
             >
               {o.label}
-            </button>
+            </SegmentedControlItem>
           ))}
-        </div>
+        </SegmentedControl>
       </div>
       <div className="flex items-center gap-2">
-        <span className="w-12 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Async</span>
-        <div className="flex items-center gap-1">
+        <span className="w-12 text-2xs font-bold uppercase tracking-wider text-muted-foreground">Async</span>
+        <SegmentedControl
+          data-slot="onboarding-onpremise-state-tester-options"
+          type="single"
+          size="sm"
+          value={asyncMode}
+          onValueChange={(next) => next && onAsync(next as typeof asyncMode)}
+          className="flex items-center gap-1 rounded-none bg-transparent p-0"
+        >
           {ASYNC_OPTIONS.map((o) => (
-            <button
+            <SegmentedControlItem
               key={o.key}
-              onClick={() => onAsync(o.key)}
-              className={cn(
-                "rounded-md px-2 py-1 text-[11px] font-semibold transition-colors",
-                asyncMode === o.key ? "bg-warning/20 text-warning" : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              )}
+              value={o.key}
+              className="h-auto rounded-md px-2 py-1 font-semibold transition-colors text-muted-foreground hover:bg-muted hover:text-foreground data-[state=on]:bg-warning/20 data-[state=on]:text-warning data-[state=on]:shadow-none"
             >
               {o.label}
-            </button>
+            </SegmentedControlItem>
           ))}
-        </div>
+        </SegmentedControl>
       </div>
     </div>
   );

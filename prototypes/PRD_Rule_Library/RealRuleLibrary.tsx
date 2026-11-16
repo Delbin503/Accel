@@ -1,8 +1,8 @@
 import * as React from "react";
 import { LayoutTemplate, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Button } from "@/components/ui/button";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { Button } from "@accel/ui/components/ui/button";
 import RulesLibraryPage from "@/pages/rules-library";
 import { RuleSkeleton, ErrorState, NoResultsState, type ForcedState } from "./shared";
 
@@ -42,7 +42,7 @@ export default function RealRuleLibrary({
     return <RulesLibraryPage key={forced} forcedState={forced === "empty" ? "empty" : "normal"} />;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="rules-library-page" className="flex flex-col gap-4">
       <StateHeader loading={forced === "loading"} />
       {forced === "loading" && <RuleSkeleton />}
       {forced === "noresults" && (

@@ -8,6 +8,7 @@ import {
   X,
   Trash2,
   Edit2,
+  SlidersHorizontal,
   GripVertical,
   UploadCloud,
   BookOpen,
@@ -40,21 +41,22 @@ import {
   LoaderCircle,
   FileCheck2,
 } from "lucide-react";
-import { Progress } from "@/components/ui/progress";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { Progress } from "@accel/ui/components/ui/progress";
+import { Button } from "@accel/ui/components/ui/button";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { Input } from "@accel/ui/components/ui/input";
+import { Textarea } from "@accel/ui/components/ui/textarea";
 import {
   Modal,
   ModalContent,
   ModalHeader,
   ModalBody,
   ModalFooter,
-} from "@/components/shared/Modal";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { TruncatedText } from "@/components/shared/TruncatedText";
-import { cn } from "@/lib/utils";
+} from "@accel/ui/components/shared/Modal";
+import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
+import { cn } from "@accel/ui/lib/utils";
 import { MOCK_MODELS, MODEL_TAGS } from "@/mocks/modelManagement";
 import { MOCK_RULES } from "@/mocks/rulesLibrary";
 import type { ModelData, ModelStep, ExtractedRule } from "@/types/modelManagement";
@@ -101,40 +103,40 @@ function getIconComp(key: string): React.ComponentType<{ className?: string }> {
 /* ── Icon picker ─────────────────────────────────────────────────────────── */
 
 function IconPicker({ current, onChange }: { current: string; onChange: (key: string) => void }) {
-  const IconComp = getIconComp(current);
+  const IconComp = MODEL_ICONS[current] ?? Shield;
 
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button
-          className="group relative flex size-10 flex-shrink-0 items-center justify-center rounded-xl border-2 border-dashed border-primary/40 bg-primary/10 transition-all hover:border-primary hover:bg-primary/15"
+        <Button variant="ghost"
+          className="px-0 font-normal gap-0 text-[length:inherit] whitespace-normal dark:hover:bg-primary/15 aria-expanded:bg-primary/10 group relative flex size-10 flex-shrink-0 items-center justify-center rounded-xl border-2 border-dashed border-primary/40 bg-primary/10 transition-all hover:border-primary hover:bg-primary/15"
           title="Change icon"
         >
-          <IconComp className="size-5 text-primary" />
-          <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
-            <Edit2 className="size-3 text-white" />
+          <IconComp className="size-5 text-primary-ink" />
+          <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-scrim/50 opacity-0 transition-opacity group-hover:opacity-100">
+            <Edit2 className="size-3 text-media-foreground" />
           </span>
-        </button>
+        </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[220px] p-3" sideOffset={6} align="start">
-        <p className="mb-2.5 font-mono text-3xs uppercase tracking-[0.18em] text-muted-foreground/50">
+        <p className="mb-2.5 font-mono text-3xs uppercase tracking-[0.18em] text-muted-foreground">
           Choose Icon
         </p>
-        <div className="grid grid-cols-5 gap-1.5">
+        <div data-slot="icon-picker-grid" className="grid grid-cols-5 gap-1.5">
           {Object.entries(MODEL_ICONS).map(([key, Comp]) => (
-            <button
+            <ItemButton variant="plain" selected={current === key}
               key={key}
               onClick={() => onChange(key)}
-              className={cn(
+              className={cn("gap-0 w-auto text-center text-[length:inherit]", 
                 "flex items-center justify-center rounded-lg border p-2 transition-all hover:border-primary/40 hover:bg-primary/10",
                 current === key
-                  ? "border-primary/50 bg-primary/15 text-primary"
+                  ? "border-primary/50 bg-primary/15 text-primary-ink"
                   : "border-transparent bg-muted text-muted-foreground"
               )}
               title={key}
             >
               <Comp className="size-4" />
-            </button>
+            </ItemButton>
           ))}
         </div>
       </PopoverContent>
@@ -147,7 +149,7 @@ function IconPicker({ current, onChange }: { current: string; onChange: (key: st
 const SEV_BADGE: Record<RuleSeverity, { bg: string; text: string; dot: string; label: string }> = {
   low:      { bg: "bg-info/15",         text: "text-info",         dot: "bg-info",         label: "Low" },
   medium:   { bg: "bg-warning/15",      text: "text-warning",      dot: "bg-warning",      label: "Medium" },
-  critical: { bg: "bg-sev-critical/15", text: "text-sev-critical", dot: "bg-sev-critical", label: "Critical" },
+  critical: { bg: "bg-severity-critical/15", text: "text-severity-critical", dot: "bg-severity-critical", label: "Critical" },
 };
 
 function SeverityBadge({ severity }: { severity: RuleSeverity }) {
@@ -181,7 +183,7 @@ function FileTypeBadge({ fileName }: { fileName: string }) {
         "rounded border px-1.5 py-px font-mono text-2xs font-bold uppercase",
         ext === "json"
           ? "border-info/30 bg-info/10 text-info"
-          : "border-primary/30 bg-primary/10 text-primary"
+          : "border-primary/30 bg-primary/10 text-primary-ink"
       )}
     >
       {ext}
@@ -235,7 +237,7 @@ function MoreTagsPopover({
             e.stopPropagation();
             setOpen((o) => !o);
           }}
-          className="cursor-pointer rounded border border-primary/30 bg-primary/10 px-1.5 py-px text-2xs font-semibold text-primary transition-colors hover:bg-primary/20"
+          className="cursor-pointer rounded border border-primary/30 bg-primary/10 px-1.5 py-px text-2xs font-semibold text-primary-ink transition-colors hover:bg-primary/20"
         >
           {label ?? `+${hiddenTags.length} more`}
         </span>
@@ -246,9 +248,9 @@ function MoreTagsPopover({
         onClick={(e) => e.stopPropagation()}
         sideOffset={6}
         align="start"
-        className="z-[100] w-56 p-3"
+        className="z-[var(--z-popover)] w-56 p-3"
       >
-        <p className="mb-2 font-mono text-3xs uppercase tracking-[0.18em] text-muted-foreground/55">
+        <p className="mb-2 font-mono text-3xs uppercase tracking-[0.18em] text-muted-foreground">
           All Tags · {allTags.length}
         </p>
         <div className="flex flex-wrap gap-1">
@@ -291,7 +293,7 @@ function TagInput({
   const showCreate = q && !suggestions.some((s) => s.toLowerCase() === q) && !tags.includes(val.trim());
 
   return (
-    <div className="relative">
+    <div data-slot="model-tag-input" className="relative">
       <div
         className="flex min-h-[38px] cursor-text flex-wrap items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 transition-colors focus-within:border-primary"
         onClick={() => { ref.current?.focus(); setOpen(true); }}
@@ -302,18 +304,18 @@ function TagInput({
             className="inline-flex items-center gap-1 rounded border border-border bg-muted px-2 py-0.5 text-sm font-medium text-foreground"
           >
             {t}
-            <button
+            <Button variant="ghost"
               onClick={(e) => {
                 e.stopPropagation();
                 onRemove(t);
               }}
-              className="flex size-3.5 items-center justify-center text-muted-foreground hover:text-foreground"
+              className="px-0 border-0 rounded-none font-normal gap-0 text-[length:inherit] whitespace-normal hover:bg-transparent dark:hover:bg-transparent flex size-3.5 items-center justify-center text-muted-foreground hover:text-foreground"
             >
               <X className="size-2.5" />
-            </button>
+            </Button>
           </span>
         ))}
-        <input
+        <Input
           ref={ref}
           value={val}
           onChange={(e) => { setVal(e.target.value); setOpen(true); }}
@@ -328,36 +330,36 @@ function TagInput({
             if (e.key === "Backspace" && !val && tags.length > 0) onRemove(tags[tags.length - 1]);
           }}
           placeholder={tags.length === 0 ? "+ Add tag" : ""}
-          className="min-w-[80px] flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
+          className="h-auto w-auto rounded-none border-0 px-0 py-0 shadow-none md:text-base dark:bg-transparent focus-visible:ring-0 min-w-[80px] flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
         />
       </div>
       {open && (filteredSuggestions.length > 0 || showCreate) && (
-        <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-[200px] overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-lg">
+        <div data-slot="model-tag-input-suggestions" className="absolute left-0 right-0 top-full z-30 mt-1 max-h-[200px] overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-floating">
           {filteredSuggestions.length > 0 && (
             <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-widest text-muted-foreground">
               Existing tags
             </div>
           )}
           {filteredSuggestions.slice(0, 8).map((s) => (
-            <button
+            <ItemButton variant="plain"
               key={s}
               onMouseDown={(e) => { e.preventDefault(); commit(s); }}
               className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-base text-foreground hover:bg-muted"
             >
               <span className="inline-block size-1.5 rounded-full bg-primary/60" />
               {s}
-            </button>
+            </ItemButton>
           ))}
           {showCreate && (
             <>
               {filteredSuggestions.length > 0 && <div className="my-1 border-t border-border" />}
-              <button
+              <ItemButton variant="plain"
                 onMouseDown={(e) => { e.preventDefault(); commit(); }}
-                className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-base text-primary hover:bg-primary/10"
+                className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-base text-primary-ink hover:bg-primary/10"
               >
                 <Plus className="size-3" />
                 Create "{val.trim()}"
-              </button>
+              </ItemButton>
             </>
           )}
         </div>
@@ -378,7 +380,7 @@ function SectionHeader({
   description?: string;
 }) {
   return (
-    <div className="mb-3 border-t border-border pt-3">
+    <div data-slot="section-header" className="mb-3 border-t border-border pt-3">
       <div className="flex items-center justify-between border-b border-border/40 pb-1.5">
         <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
           {label}
@@ -388,7 +390,7 @@ function SectionHeader({
         )}
       </div>
       {description && (
-        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground/70">{description}</p>
+        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{description}</p>
       )}
     </div>
   );
@@ -407,19 +409,19 @@ function ModelCard({
 }) {
   const visibleTags = model.tags.slice(0, 3);
   const extraTags = model.tags.length - 3;
-  const IconComp = getIconComp(model.iconKey);
+  const IconComp = MODEL_ICONS[model.iconKey] ?? Shield;
 
   return (
-    <button
+    <ItemButton variant="plain" selected={selected} data-slot="model-card"
       onClick={onClick}
-      className={cn(
+      className={cn("block text-[length:inherit] text-inherit", 
         "group w-full rounded-xl border px-4 py-3.5 text-left transition-all",
         selected
           ? "border-primary/40 bg-primary/5"
           : "border-border bg-card hover:border-primary/20 hover:bg-muted/30"
       )}
     >
-      <div className="mb-2 flex items-start justify-between gap-2">
+      <div data-slot="model-card-header" className="mb-2 flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <div
             className={cn(
@@ -427,14 +429,14 @@ function ModelCard({
               selected ? "border-primary/30 bg-primary/10" : "border-border bg-muted"
             )}
           >
-            <IconComp className={cn("size-4", selected ? "text-primary" : "text-muted-foreground")} />
+            <IconComp className={cn("size-4", selected ? "text-primary-ink" : "text-muted-foreground")} />
           </div>
           <div className="min-w-0">
             <TruncatedText
               text={model.name}
               className={cn(
                 "text-base font-bold",
-                selected ? "text-primary" : "text-foreground"
+                selected ? "text-primary-ink" : "text-foreground"
               )}
             />
             <p className="font-mono text-xs text-muted-foreground">{model.id}</p>
@@ -444,7 +446,7 @@ function ModelCard({
           <span className="rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-2xs font-semibold text-success">
             {model.sequenceIds.length} Steps
           </span>
-          <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-2xs font-semibold text-primary">
+          <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-2xs font-semibold text-primary-ink">
             {model.attachedRuleIds.length + model.extractedRules.length} Rules
           </span>
         </div>
@@ -453,7 +455,7 @@ function ModelCard({
       <TruncatedText text={model.description} className="mb-2 line-clamp-1 text-sm text-muted-foreground" />
 
       {model.tags.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1">
+        <div data-slot="model-card-tags" className="flex flex-wrap items-center gap-1">
           {visibleTags.map((t) => (
             <TagChip key={t} label={t} />
           ))}
@@ -466,9 +468,9 @@ function ModelCard({
           )}
         </div>
       ) : (
-        <span className="text-xs italic text-muted-foreground/40">No tags</span>
+        <span className="text-xs italic text-muted-foreground">No tags</span>
       )}
-    </button>
+    </ItemButton>
   );
 }
 
@@ -502,7 +504,7 @@ function UploadDropzone({
   }
 
   return (
-    <div
+    <div data-slot="upload-dropzone"
       role="button"
       tabIndex={0}
       onClick={pick}
@@ -519,29 +521,30 @@ function UploadDropzone({
       }}
       className={cn(
         "flex cursor-pointer flex-col items-center gap-2.5 rounded-xl border-2 border-dashed bg-background px-4 py-5 text-center transition-colors hover:border-primary/40",
-        invalid ? "border-sev-critical" : "border-border"
+        invalid ? "border-severity-critical" : "border-border"
       )}
     >
       <UploadCloud className="size-7 text-muted-foreground" />
       {value ? (
         <div className="flex max-w-full items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1">
           <span className="truncate font-mono text-sm text-foreground">{value}</span>
-          <button
+          <Button variant="ghost"
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               onChange("");
             }}
             aria-label="Remove file"
-            className="flex size-4 flex-shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-sev-critical"
+            className="px-0 border-0 font-normal gap-0 text-[length:inherit] whitespace-normal hover:bg-transparent dark:hover:bg-transparent flex size-4 flex-shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-severity-critical"
           >
             <X className="size-3.5" />
-          </button>
+          </Button>
         </div>
       ) : (
         <p className="text-center text-sm text-muted-foreground">{primary}</p>
       )}
-      <p className="text-center text-xs text-muted-foreground/80">{hint}</p>
+      <p className="text-center text-xs text-muted-foreground">{hint}</p>
+      {/* eslint-disable-next-line no-restricted-syntax -- hidden file input, no visible UI */}
       <input
         ref={inputRef}
         type="file"
@@ -600,7 +603,7 @@ export function CreateModelModal({
               className="h-10 text-base"
               aria-invalid={!!errors.name}
             />
-            {errors.name && <p className="mt-1 text-xs text-sev-critical">{errors.name}</p>}
+            {errors.name && <p className="mt-1 text-xs text-severity-critical">{errors.name}</p>}
           </div>
           <div>
             <label className="mb-1.5 block text-base font-semibold text-foreground">
@@ -617,14 +620,11 @@ export function CreateModelModal({
               className="w-full resize-none"
               aria-invalid={!!errors.desc}
             />
-            {errors.desc && <p className="mt-1 text-xs text-sev-critical">{errors.desc}</p>}
+            {errors.desc && <p className="mt-1 text-xs text-severity-critical">{errors.desc}</p>}
           </div>
         </ModalBody>
 
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onCancel}>
-            Cancel
-          </Button>
           <Button size="sm" onClick={submit}>
             Confirm
           </Button>
@@ -742,7 +742,7 @@ export function AddStepModal({
         {uploading ? (
           <ModalBody className="space-y-4" data-upload-progress={pct}>
             <div className="flex items-center gap-2.5">
-              <LoaderCircle className="size-4 flex-shrink-0 animate-spin text-primary" />
+              <LoaderCircle className="size-4 flex-shrink-0 animate-spin text-primary-ink" />
               <span className="text-base font-semibold text-foreground">{label}</span>
               <span className="ml-auto font-mono text-sm tabular-nums text-muted-foreground">
                 {pct}%
@@ -791,7 +791,7 @@ export function AddStepModal({
               aria-invalid={!!errors.actionLabel}
             />
             {errors.actionLabel && (
-              <p className="mt-1 text-xs text-sev-critical">{errors.actionLabel}</p>
+              <p className="mt-1 text-xs text-severity-critical">{errors.actionLabel}</p>
             )}
           </div>
 
@@ -809,7 +809,7 @@ export function AddStepModal({
               className="h-10 text-base"
               aria-invalid={!!errors.label}
             />
-            {errors.label && <p className="mt-1 text-xs text-sev-critical">{errors.label}</p>}
+            {errors.label && <p className="mt-1 text-xs text-severity-critical">{errors.label}</p>}
           </div>
 
           <div>
@@ -828,7 +828,7 @@ export function AddStepModal({
               invalid={!!errors.modelFile}
             />
             {errors.modelFile && (
-              <p className="mt-1 text-xs text-sev-critical">{errors.modelFile}</p>
+              <p className="mt-1 text-xs text-severity-critical">{errors.modelFile}</p>
             )}
           </div>
 
@@ -848,7 +848,7 @@ export function AddStepModal({
               invalid={!!errors.manifestFile}
             />
             {errors.manifestFile && (
-              <p className="mt-1 text-xs text-sev-critical">{errors.manifestFile}</p>
+              <p className="mt-1 text-xs text-severity-critical">{errors.manifestFile}</p>
             )}
           </div>
 
@@ -871,7 +871,7 @@ export function AddStepModal({
               aria-invalid={!!errors.batchSize}
             />
             {errors.batchSize ? (
-              <p className="mt-1 text-xs text-sev-critical">{errors.batchSize}</p>
+              <p className="mt-1 text-xs text-severity-critical">{errors.batchSize}</p>
             ) : (
               <p className="mt-1 text-2xs text-muted-foreground">
                 Frames processed per inference pass ({BATCH_SIZE_MIN}–{BATCH_SIZE_MAX}). Higher uses
@@ -883,9 +883,6 @@ export function AddStepModal({
         )}
 
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onCancel} disabled={uploading}>
-            Cancel
-          </Button>
           <Button size="sm" onClick={submit} disabled={uploading} className="gap-1.5">
             {uploading && <LoaderCircle className="size-3.5 animate-spin" />}
             {uploading ? "Uploading…" : "Confirm"}
@@ -910,76 +907,187 @@ export function DeleteModelModal({
   return (
     <Modal open onOpenChange={(v) => !v && onCancel()}>
       <ModalContent size="sm">
-        <ModalHeader
-          title="Delete Model"
-          description="This action cannot be undone."
-          icon={Trash2}
-          tone="destructive"
-        />
-        <ModalBody className="text-base text-muted-foreground">
-          Are you sure you want to delete{" "}
-          <span className="font-semibold text-foreground">{name}</span>? Any deployments that
-          reference this model will need to be updated.
+        <ModalHeader title="Delete Model" />
+        <ModalBody>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Are you sure you want to delete <strong className="text-foreground">{name}</strong>? Deployments that reference it will need
+            updating.
+          </p>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button variant="destructive" size="sm" onClick={onConfirm} className="gap-1.5">
-            <Trash2 className="size-3.5" />
-            Delete Model
-          </Button>
+          <Button variant="destructive" size="sm" onClick={onConfirm}>Delete Model</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>
   );
 }
 
-/* ── Pool step card (no numbers, drag-out to sequence) ───────────────────── */
+/* ── Removed step card (Customize drawer — drag back into the sequence) ─── */
 
-function PoolStepCard({
+function RemovedStepCard({
   step,
-  editable,
   isDragging,
+  onAdd,
   onEdit,
-  onRemove,
+  onDelete,
   onDragStart,
   onDragEnd,
 }: {
   step: ModelStep;
-  editable: boolean;
   isDragging: boolean;
+  onAdd: () => void;
   onEdit: () => void;
-  onRemove: () => void;
+  onDelete: () => void;
   onDragStart: () => void;
   onDragEnd: () => void;
 }) {
   return (
-    <div
-      draggable={editable}
-      onDragStart={onDragStart}
+    <div data-slot="removed-step-card"
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move";
+        // Firefox will not start a drag without data.
+        e.dataTransfer.setData("text/plain", step.id);
+        onDragStart();
+      }}
       onDragEnd={onDragEnd}
       className={cn(
-        "group relative flex items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2.5 transition-all",
-        isDragging && "opacity-40",
-        editable && "cursor-grab active:cursor-grabbing"
+        "flex cursor-grab items-start gap-2.5 rounded-lg border border-border bg-background p-3 transition-colors hover:border-primary/40 active:cursor-grabbing",
+        isDragging && "opacity-40"
       )}
     >
-      {editable && (
-        <GripVertical className="hidden size-3.5 flex-shrink-0 text-muted-foreground/30 group-hover:block" />
-      )}
+      <GripVertical className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         <TruncatedText text={step.actionLabel} className="text-sm font-semibold text-foreground" />
-        <p className="font-mono text-xs text-muted-foreground">{step.label}</p>
-      </div>
-      <FileTypeBadge fileName={step.modelFile} />
-      {editable && (
-        <HoverActions>
+        <p className="mt-0.5 truncate font-mono text-2xs text-muted-foreground">
+          {step.modelFile} · batch {step.batchSize}
+        </p>
+        <div className="mt-2 flex items-center gap-1">
+          <FileTypeBadge fileName={step.modelFile} />
+          <span className="flex-1" />
           <IconAction icon={Edit2} title="Edit step" onClick={onEdit} tone="primary" />
-          <IconAction icon={Trash2} title="Delete step" onClick={onRemove} tone="danger" />
-        </HoverActions>
-      )}
+          <IconAction icon={Trash2} title="Delete step" onClick={onDelete} tone="danger" />
+          <Button
+            variant="outline"
+            size="sm"
+            className="ml-1 h-7 gap-1 px-2"
+            onClick={onAdd}
+            aria-label={`Add ${step.actionLabel} to the sequence`}
+          >
+            <Plus className="size-3" />
+            Add
+          </Button>
+        </div>
+      </div>
     </div>
+  );
+}
+
+/* ── Customize drawer — steps taken out of the sequence wait here. Docked
+   on the right edge like the dashboard's Hidden panels drawer. ──────────── */
+
+function CustomizeStepsDrawer({
+  steps,
+  accepting,
+  dragStepId,
+  onClose,
+  onDropRemove,
+  onDragStart,
+  onDragEnd,
+  onAdd,
+  onEdit,
+  onDelete,
+}: {
+  steps: ModelStep[];
+  /** A sequence step is being dragged — the drawer accepts it as a removal. */
+  accepting: boolean;
+  dragStepId: string | null;
+  onClose: () => void;
+  onDropRemove: () => void;
+  onDragStart: (id: string) => void;
+  onDragEnd: () => void;
+  onAdd: (id: string) => void;
+  onEdit: (id: string) => void;
+  onDelete: (id: string) => void;
+}) {
+  const [over, setOver] = React.useState(false);
+
+  return (
+    <aside data-slot="customize-steps-drawer"
+      aria-label="Customize steps"
+      onDragOver={(e) => {
+        if (!accepting) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        setOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        if (accepting) onDropRemove();
+      }}
+      className={cn(
+        "fixed bottom-0 right-0 top-12 z-[var(--z-drawer)] flex w-80 max-w-[85vw] flex-col border-l bg-card shadow-modal transition-colors duration-[var(--duration-fast)] ease-standard",
+        over ? "border-severity-critical bg-severity-critical/5" : "border-border"
+      )}
+    >
+      <div data-slot="customize-steps-drawer-header" className="border-b border-border px-4 py-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <p className="flex items-center gap-2 text-base font-bold text-foreground">
+            Removed steps
+            <span className="rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-2xs text-muted-foreground">
+              {steps.length}
+            </span>
+          </p>
+          <Button variant="ghost" size="icon-sm"
+            onClick={onClose}
+            aria-label="Close customize"
+            className="px-0 border-0 font-normal gap-0 text-[length:inherit] whitespace-normal dark:hover:bg-muted flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Drag a step into the sequence, or press Add. Drag one here to remove it.
+        </p>
+      </div>
+
+      <div data-slot="customize-steps-drawer-list" className="flex-1 space-y-2 overflow-y-auto p-3">
+        {accepting && (
+          <div className={cn(
+            "flex items-center justify-center gap-1.5 rounded-lg border-2 border-dashed px-3 py-5 text-xs font-semibold transition-colors",
+            over ? "border-severity-critical text-severity-critical" : "border-border text-muted-foreground"
+          )}>
+            <X className="size-3.5" />
+            Drop here to remove
+          </div>
+        )}
+
+        {steps.length === 0 && !accepting ? (
+          <div data-slot="customize-steps-drawer-empty" className="flex flex-col items-center gap-2 px-4 py-10 text-center text-muted-foreground">
+            <Layers className="size-5" />
+            <p className="text-sm">Every step is in the sequence.</p>
+            <p className="text-xs">Remove one and it will wait here.</p>
+          </div>
+        ) : (
+          steps.map((step) => (
+            <RemovedStepCard
+              key={step.id}
+              step={step}
+              isDragging={dragStepId === step.id}
+              onAdd={() => onAdd(step.id)}
+              onEdit={() => onEdit(step.id)}
+              onDelete={() => onDelete(step.id)}
+              onDragStart={() => onDragStart(step.id)}
+              onDragEnd={onDragEnd}
+            />
+          ))
+        )}
+      </div>
+    </aside>
   );
 }
 
@@ -988,9 +1096,9 @@ function PoolStepCard({
 
 function HoverActions({ children, align = "center" }: { children: React.ReactNode; align?: "center" | "top" }) {
   return (
-    <div
+    <div data-slot="hover-actions"
       className={cn(
-        "absolute right-2 z-10 hidden items-center gap-0.5 rounded-md border border-border bg-card/95 p-0.5 shadow-sm group-hover:flex",
+        "absolute right-2 z-10 hidden items-center gap-0.5 rounded-md border border-border bg-card/95 p-0.5 shadow-raised group-hover:flex",
         align === "top" ? "top-1.5" : "top-1/2 -translate-y-1/2"
       )}
     >
@@ -1011,16 +1119,16 @@ function IconAction({
   tone?: "primary" | "danger";
 }) {
   return (
-    <button
+    <Button variant="ghost" size="icon-xs"
       onClick={(e) => { e.stopPropagation(); onClick(); }}
       title={title}
-      className={cn(
-        "flex size-6 items-center justify-center rounded text-muted-foreground/70 transition-colors",
-        tone === "danger" ? "hover:bg-sev-critical/10 hover:text-sev-critical" : "hover:bg-primary/10 hover:text-primary"
+      className={cn("px-0 border-0 font-normal gap-0 text-[length:inherit] whitespace-normal dark:hover:bg-severity-critical/10", 
+        "flex size-6 items-center justify-center rounded text-muted-foreground transition-colors",
+        tone === "danger" ? "hover:bg-severity-critical/10 hover:text-severity-critical" : "hover:bg-primary/10 hover:text-primary-ink"
       )}
     >
       <Icon className="size-3" />
-    </button>
+    </Button>
   );
 }
 
@@ -1050,7 +1158,7 @@ function SequenceItem({
   onDragEnd: () => void;
 }) {
   return (
-    <div
+    <div data-slot="sequence-item"
       draggable={editable}
       onDragStart={onDragStart}
       onDragOver={onDragOver}
@@ -1065,7 +1173,7 @@ function SequenceItem({
       {editable && (
         <GripVertical className="hidden size-3.5 flex-shrink-0 text-muted-foreground/30 group-hover:block" />
       )}
-      <span className="flex size-5 flex-shrink-0 items-center justify-center rounded-full bg-primary/15 font-mono text-2xs font-bold text-primary">
+      <span className="flex size-5 flex-shrink-0 items-center justify-center rounded-full bg-primary/15 font-mono text-2xs font-bold text-primary-ink">
         {index + 1}
       </span>
       <div className="min-w-0 flex-1">
@@ -1076,13 +1184,13 @@ function SequenceItem({
       </div>
       <FileTypeBadge fileName={step.modelFile} />
       {editable && (
-        <button
+        <Button variant="ghost" size="icon-xs"
           onClick={onRemoveFromSequence}
-          className="ml-1 flex size-6 flex-shrink-0 items-center justify-center rounded text-muted-foreground/40 opacity-0 transition-opacity hover:bg-sev-critical/10 hover:text-sev-critical group-hover:opacity-100"
-          title="Remove from sequence (returns to pool)"
+          className="px-0 border-0 font-normal gap-0 text-[length:inherit] whitespace-normal dark:hover:bg-severity-critical/10 ml-1 flex size-6 flex-shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-severity-critical/10 hover:text-severity-critical group-hover:opacity-100"
+          title="Remove from sequence (moves to Customize)"
         >
           <X className="size-3" />
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -1116,7 +1224,7 @@ function SourceBadge({
       className={cn(
         "inline-flex max-w-[180px] items-center gap-1 rounded border px-1.5 py-px text-2xs font-bold uppercase tracking-wider",
         isModel
-          ? "border-purple/30 bg-purple/10 text-purple"
+          ? "border-violet/30 bg-violet/10 text-violet"
           : "border-info/30 bg-info/10 text-info"
       )}
     >
@@ -1154,7 +1262,7 @@ function AttachedRuleCard({
   onDetach: () => void;
 }) {
   return (
-    <div className="group relative rounded-lg border border-border bg-background px-3 py-2.5">
+    <div data-slot="attached-rule-card" className="group relative rounded-lg border border-border bg-background px-3 py-2.5">
       {editable && (
         <HoverActions align="top">
           <IconAction icon={Edit2} title="Edit rule" onClick={onEdit} tone="primary" />
@@ -1200,7 +1308,7 @@ function ExtractedRuleCard({
   onRemove: () => void;
 }) {
   return (
-    <div className="group relative rounded-lg border border-purple/20 bg-purple/[0.04] px-3 py-2.5">
+    <div data-slot="extracted-rule-card" className="group relative rounded-lg border border-violet/20 bg-violet/[0.04] px-3 py-2.5">
       {editable && (
         <HoverActions align="top">
           <IconAction icon={Edit2} title="Edit rule" onClick={onEdit} tone="primary" />
@@ -1240,7 +1348,7 @@ function ExtractedRuleCard({
 
 function EmptyDetailState() {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
+    <div data-slot="empty-detail-state" className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
       <div className="flex size-14 items-center justify-center rounded-full border border-dashed border-border">
         <Plus className="size-6" />
       </div>
@@ -1257,7 +1365,7 @@ function EditProgress({ sequenceCount, rulesCount }: { sequenceCount: number; ru
     { key: "rules", label: "Rules", icon: BookOpen, done: rulesCount > 0, count: rulesCount },
   ];
   return (
-    <div className="sticky top-0 z-10 flex flex-shrink-0 items-center justify-center gap-2 border-b border-border bg-card px-5 py-3">
+    <div data-slot="edit-progress" className="sticky top-0 z-10 flex flex-shrink-0 items-center justify-center gap-2 border-b border-border bg-card px-5 py-3">
       {items.map((it, i) => {
         const Icon = it.icon;
         return (
@@ -1265,7 +1373,7 @@ function EditProgress({ sequenceCount, rulesCount }: { sequenceCount: number; ru
             <div
               className={cn(
                 "flex size-7 items-center justify-center rounded-full border-2 border-dashed transition-colors",
-                it.done ? "border-primary/40 bg-primary/10 text-primary" : "border-border bg-muted text-muted-foreground"
+                it.done ? "border-primary/40 bg-primary/10 text-primary-ink" : "border-border bg-muted text-muted-foreground"
               )}
             >
               <Icon className="size-3.5" />
@@ -1357,7 +1465,7 @@ export function ExtractRulesPrompt({
             />
             <ModalBody className="text-sm text-muted-foreground">
               Extracted rules are added to this model's <strong className="text-foreground">Detection Rules</strong>,
-              tagged <span className="font-semibold text-purple">Model</span>. You can edit or remove them afterwards.
+              tagged <span className="font-semibold text-violet">Model</span>. You can edit or remove them afterwards.
             </ModalBody>
             <ModalFooter>
               <Button size="sm" onClick={onConfirm} className="gap-1.5">
@@ -1404,7 +1512,7 @@ function configForClasses(classes: string[]): RuleConfig {
 
 /* ── Add rule from library modal ─────────────────────────────────────────── */
 
-function AddRuleModal({
+export function AddRuleModal({
   rules,
   onCancel,
   onAdd,
@@ -1462,11 +1570,11 @@ function AddRuleModal({
               {filtered.map((rule) => {
                 const checked = picked.includes(rule.id);
                 return (
-                  <button
+                  <ItemButton variant="plain" selected={checked}
                     key={rule.id}
                     type="button"
                     onClick={() => toggle(rule.id)}
-                    className={cn(
+                    className={cn("text-[length:inherit] text-inherit", 
                       "flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors duration-[var(--duration-fast)] ease-standard",
                       checked ? "border-primary bg-primary/[0.06]" : "border-border bg-background hover:border-primary/30"
                     )}
@@ -1490,14 +1598,13 @@ function AddRuleModal({
                         className="line-clamp-2 text-xs leading-relaxed text-muted-foreground"
                       />
                     </div>
-                  </button>
+                  </ItemButton>
                 );
               })}
             </div>
           )}
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
           <Button size="sm" disabled={picked.length === 0} onClick={() => onAdd(picked)} className="gap-1.5">
             <Plus className="size-3.5" />
             Add {picked.length > 0 ? picked.length : ""} Rule{picked.length === 1 ? "" : "s"}
@@ -1551,6 +1658,8 @@ function ModelDetailPanel({
   // Step drag state
   const [activeDrag, setActiveDrag] = React.useState(false);
   const [poolDragId, setPoolDragId] = React.useState<string | null>(null);
+  // Customize drawer: holds steps taken out of the sequence.
+  const [customizeOpen, setCustomizeOpen] = React.useState(false);
   const [seqDragIdx, setSeqDragIdx] = React.useState<number | null>(null);
   const [seqOverIdx, setSeqOverIdx] = React.useState<number | null>(null);
 
@@ -1561,13 +1670,12 @@ function ModelDetailPanel({
   // Reset edit state only when switching to a *different* model — not on the
   // initial mount, so a panel opened via startInEdit (returning from +Add Rule)
   // stays in edit mode.
-  const mountedIdRef = React.useRef(model.id);
-  React.useEffect(() => {
-    if (mountedIdRef.current === model.id) return;
-    mountedIdRef.current = model.id;
+  const [prevModelId, setPrevModelId] = React.useState(model.id);
+  if (prevModelId !== model.id) {
+    setPrevModelId(model.id);
     setDraft(modelToDraft(model));
     setIsEditing(false);
-  }, [model.id]);
+  }
 
   // Let the page hide the model list while this panel is in edit mode.
   React.useEffect(() => {
@@ -1673,11 +1781,15 @@ function ModelDetailPanel({
   }
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
+    <div data-slot="model-detail-panel" className={cn(
+      "flex h-full flex-col overflow-hidden transition-[padding] duration-[var(--duration-normal)] ease-standard",
+      // The docked Customize drawer covers the right edge — keep content clear of it.
+      isEditing && customizeOpen && "sm:pr-80"
+    )}>
 
       {/* ── Header ── */}
       {isEditing ? (
-        <div className="flex flex-shrink-0 items-center gap-3 border-b border-border px-5 py-3.5">
+        <div data-slot="model-detail-panel-edit-header" className="flex flex-shrink-0 items-center gap-3 border-b border-border px-5 py-3.5">
           <IconPicker current={draft.iconKey} onChange={(k) => patchDraft({ iconKey: k })} />
           <div className="min-w-0 flex-1">
             <Input
@@ -1701,10 +1813,10 @@ function ModelDetailPanel({
           </div>
         </div>
       ) : (
-        <div className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">
+        <div data-slot="model-detail-panel-header" className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex size-10 flex-shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10">
-              {React.createElement(getIconComp(model.iconKey), { className: "size-5 text-primary" })}
+              {React.createElement(getIconComp(model.iconKey), { className: "size-5 text-primary-ink" })}
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -1718,12 +1830,12 @@ function ModelDetailPanel({
                   <Calendar className="size-3" />
                   {model.createdAtDisplay}
                 </span>
-                <span className="text-muted-foreground/30">·</span>
+                <span className="text-muted-foreground">·</span>
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
                   <Layers className="size-3" />
                   {model.sequenceIds.length} Steps
                 </span>
-                <span className="text-muted-foreground/30">·</span>
+                <span className="text-muted-foreground">·</span>
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
                   <BookOpen className="size-3" />
                   {model.attachedRuleIds.length} Rules
@@ -1736,7 +1848,7 @@ function ModelDetailPanel({
               variant="outline"
               size="sm"
               onClick={() => setShowDeleteModal(true)}
-              className="gap-1.5 text-sev-critical hover:border-sev-critical/40 hover:bg-sev-critical/10 hover:text-sev-critical"
+              className="gap-1.5 text-severity-critical hover:border-severity-critical/40 hover:bg-severity-critical/10 hover:text-severity-critical"
             >
               <Trash2 className="size-3.5" />
               Delete
@@ -1750,10 +1862,10 @@ function ModelDetailPanel({
       )}
 
       {/* ── Combined scrollable content (Description/Tags scrolls with rest) ── */}
-      <div className="flex-1 overflow-y-auto">
+      <div data-slot="model-detail-panel-content" className="flex-1 overflow-y-auto">
         {isEditing ? (
           <>
-          <div className="space-y-3 border-b border-border bg-muted/10 px-5 py-4">
+          <div data-slot="model-detail-panel-info-form" className="space-y-3 border-b border-border bg-muted/10 px-5 py-4">
             <div>
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Description
@@ -1779,7 +1891,7 @@ function ModelDetailPanel({
           </div>
           </>
         ) : (
-          <div className="border-b border-border px-5 py-3">
+          <div data-slot="model-detail-panel-tags" className="border-b border-border px-5 py-3">
             <p className="mb-2 text-sm leading-relaxed text-muted-foreground">
               {model.description}
             </p>
@@ -1800,124 +1912,96 @@ function ModelDetailPanel({
               rulesCount={draft.extractedRules.length + attachedRules.length}
             />
             {/* ── SEQUENCE section (edit mode) ── */}
-            <div className="px-5 pb-5 pt-4">
+            <div data-slot="model-detail-panel-sequence-edit" className="px-5 pb-5 pt-4">
               <div className="mb-4 flex items-center justify-between">
                 <h3 className="text-base font-bold uppercase tracking-widest text-foreground">
                   Sequence
                 </h3>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowAddStep(true)}
-                  // Primary-tinted so the panel's main "add" action is findable
-                  // without competing with Save Changes.
-                  className="gap-1.5 border-primary/50 bg-primary/10 text-primary hover:border-primary hover:bg-primary/20 hover:text-primary"
-                >
-                  <Plus className="size-3" />
-                  Add Step
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCustomizeOpen((v) => !v)}
+                    aria-pressed={customizeOpen}
+                    className={cn("gap-1.5", customizeOpen && "border-primary/50 text-primary-ink")}
+                  >
+                    <SlidersHorizontal className="size-3" />
+                    Customize
+                    {poolSteps.length > 0 && (
+                      <span className="rounded-full bg-muted px-1.5 font-mono text-2xs text-muted-foreground">
+                        {poolSteps.length}
+                      </span>
+                    )}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowAddStep(true)}
+                    // Primary-tinted so the panel's main "add" action is findable
+                    // without competing with Save Changes.
+                    className="gap-1.5 border-primary/50 bg-primary/10 text-primary-ink hover:border-primary hover:bg-primary/20 hover:text-primary-ink"
+                  >
+                    <Plus className="size-3" />
+                    Add Step
+                  </Button>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-
-                {/* Step Pool */}
-                <div>
-                  <SectionHeader
-                    label="Step Pool"
-                    count={poolSteps.length}
-                    description="Drag steps → sequence to build pipeline"
-                  />
-                  {draft.steps.length === 0 ? (
-                    <div className="flex min-h-[460px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-muted-foreground">
-                      <UploadCloud className="size-7 opacity-20" />
-                      <p className="text-center text-sm">Click "+ Add Step" to upload</p>
-                    </div>
-                  ) : poolSteps.length === 0 ? (
-                    <div className="flex min-h-[460px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-muted-foreground">
-                      <Check className="size-6 opacity-20" />
-                      <p className="text-center text-sm">All steps placed in sequence</p>
-                    </div>
-                  ) : (
-                    <div className="h-[460px] space-y-2 overflow-y-auto pr-1">
-                      {poolSteps.map((step) => (
-                        <PoolStepCard
-                          key={step.id}
-                          step={step}
-                          editable
-                          isDragging={poolDragId === step.id}
-                          onEdit={() => setEditStepId(step.id)}
-                          onRemove={() =>
-                            patchDraft({
-                              steps: draft.steps.filter((s) => s.id !== step.id),
-                              sequenceIds: draft.sequenceIds.filter((id) => id !== step.id),
-                            })
-                          }
-                          onDragStart={() => handlePoolDragStart(step.id)}
-                          onDragEnd={handlePoolDragEnd}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Sequence */}
-                <div>
-                  <SectionHeader
-                    label="Sequence"
-                    count={sequenceSteps.length}
-                    description="Each step triggers an AI model in order"
-                  />
-                  <div
-                    onDragOver={handleSeqContainerDragOver}
-                    onDrop={handleSeqContainerDrop}
-                    className={cn(
-                      "h-[460px] overflow-y-auto rounded-xl border-2 border-dashed pr-1 transition-all",
-                      activeDrag
-                        ? "border-primary/40 bg-primary/[0.03]"
-                        : sequenceSteps.length === 0
-                        ? "border-border"
-                        : "border-transparent"
-                    )}
-                  >
-                    {sequenceSteps.length === 0 ? (
-                      <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
-                        <Hash className="size-7 opacity-20" />
-                        <p className="text-center text-sm">
-                          Drag steps from the pool to build the sequence
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        {sequenceSteps.map((step, idx) => (
-                          <SequenceItem
-                            key={step.id}
-                            step={step}
-                            index={idx}
-                            editable
-                            isDragging={seqDragIdx === idx}
-                            isOver={seqOverIdx === idx && seqDragIdx !== idx}
-                            onRemoveFromSequence={() =>
-                              patchDraft({
-                                sequenceIds: draft.sequenceIds.filter((id) => id !== step.id),
-                              })
-                            }
-                            onDragStart={() => handleSeqDragStart(idx)}
-                            onDragOver={(e) => handleSeqItemDragOver(e, idx)}
-                            onDrop={(e) => handleSeqItemDrop(e, idx)}
-                            onDragEnd={handleSeqDragEnd}
-                          />
-                        ))}
-                      </div>
-                    )}
+              <p className="mb-3 text-xs text-muted-foreground">
+                Each step triggers an AI model in order ·{" "}
+                <span className="font-mono text-foreground">{sequenceSteps.length}</span> in sequence
+              </p>
+              <div
+                onDragOver={handleSeqContainerDragOver}
+                onDrop={handleSeqContainerDrop}
+                className={cn(
+                  "h-[460px] overflow-y-auto rounded-xl border-2 border-dashed pr-1 transition-all",
+                  activeDrag
+                    ? "border-primary/40 bg-primary/[0.03]"
+                    : sequenceSteps.length === 0
+                    ? "border-border"
+                    : "border-transparent"
+                )}
+              >
+                {sequenceSteps.length === 0 ? (
+                  <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
+                    <Hash className="size-7 opacity-20" />
+                    <p className="text-center text-sm">
+                      {draft.steps.length === 0
+                        ? "Click \"+ Add Step\" to upload a model step"
+                        : "Open Customize and drag steps back into the sequence"}
+                    </p>
                   </div>
-                </div>
+                ) : (
+                  <div className="space-y-2">
+                    {sequenceSteps.map((step, idx) => (
+                      <SequenceItem
+                        key={step.id}
+                        step={step}
+                        index={idx}
+                        editable
+                        isDragging={seqDragIdx === idx}
+                        isOver={seqOverIdx === idx && seqDragIdx !== idx}
+                        onRemoveFromSequence={() =>
+                          patchDraft({
+                            sequenceIds: draft.sequenceIds.filter((id) => id !== step.id),
+                          })
+                        }
+                        onDragStart={() => handleSeqDragStart(idx)}
+                        onDragOver={(e) => handleSeqItemDragOver(e, idx)}
+                        onDrop={(e) => handleSeqItemDrop(e, idx)}
+                        onDragEnd={handleSeqDragEnd}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
             <div className="mx-5 border-t border-border" />
 
             {/* ── RULES section (edit mode) ── */}
-            <div className="px-5 pb-6 pt-4">
+            <div data-slot="model-detail-panel-rules-edit" className="px-5 pb-6 pt-4">
               <div className="mb-4 flex items-center justify-between">
                 <h3 className="text-base font-bold uppercase tracking-widest text-foreground">
                   Rules
@@ -1938,7 +2022,7 @@ function ModelDetailPanel({
                     variant="outline"
                     size="sm"
                     onClick={() => setAddRuleOpen(true)}
-                    className="gap-1.5 border-primary/50 bg-primary/10 text-primary hover:border-primary hover:bg-primary/20 hover:text-primary"
+                    className="gap-1.5 border-primary/50 bg-primary/10 text-primary-ink hover:border-primary hover:bg-primary/20 hover:text-primary-ink"
                   >
                     <Plus className="size-3" />
                     Add Rule
@@ -2026,7 +2110,7 @@ function ModelDetailPanel({
           </>
         ) : (
           /* ── VIEW MODE — single combined section ── */
-          <div className="px-5 pb-6 pt-4">
+          <div data-slot="model-detail-panel-overview" className="px-5 pb-6 pt-4">
             <div className="mb-4">
               <p className="text-base font-bold text-foreground">Model Configuration</p>
               <p className="text-xs text-muted-foreground">
@@ -2038,7 +2122,7 @@ function ModelDetailPanel({
             <div className="grid grid-cols-2 gap-4">
 
               {/* Sequence (view) */}
-              <div>
+              <div data-slot="model-detail-panel-sequence">
                 <SectionHeader
                   label="Sequence"
                   count={sequenceSteps.length}
@@ -2071,7 +2155,7 @@ function ModelDetailPanel({
               </div>
 
               {/* Detection Rules (view) */}
-              <div>
+              <div data-slot="model-detail-panel-rules">
                 <SectionHeader
                   label="Detection Rules"
                   count={draft.extractedRules.length + attachedRules.length}
@@ -2104,6 +2188,32 @@ function ModelDetailPanel({
         )}
       </div>
 
+      {isEditing && customizeOpen && (
+        <CustomizeStepsDrawer
+          steps={poolSteps}
+          accepting={seqDragIdx !== null}
+          dragStepId={poolDragId}
+          onClose={() => setCustomizeOpen(false)}
+          onDropRemove={() => {
+            const payload = dragPayload.current;
+            if (payload?.type === "seq") {
+              patchDraft({ sequenceIds: draft.sequenceIds.filter((_, i) => i !== payload.seqIdx) });
+            }
+            resetDrag();
+          }}
+          onDragStart={handlePoolDragStart}
+          onDragEnd={handlePoolDragEnd}
+          onAdd={(id) => patchDraft({ sequenceIds: [...draft.sequenceIds, id] })}
+          onEdit={(id) => setEditStepId(id)}
+          onDelete={(id) =>
+            patchDraft({
+              steps: draft.steps.filter((st) => st.id !== id),
+              sequenceIds: draft.sequenceIds.filter((sid) => sid !== id),
+            })
+          }
+        />
+      )}
+
       {/* Modals */}
       {(showAddStep || editStepId) && (
         <AddStepModal
@@ -2115,7 +2225,8 @@ function ModelDetailPanel({
               setEditStepId(null);
             } else {
               const newStep: ModelStep = { ...s, id: genId(), order: draft.steps.length + 1 };
-              patchDraft({ steps: [...draft.steps, newStep] });
+              // No pool any more — a new step joins the end of the sequence.
+              patchDraft({ steps: [...draft.steps, newStep], sequenceIds: [...draft.sequenceIds, newStep.id] });
               setShowAddStep(false);
             }
             // Offer to pull rules from the just-uploaded model file.
@@ -2171,8 +2282,29 @@ export default function ModelManagementPage({
   forcedState?: "normal" | "empty";
 } = {}) {
   const isEmptyState = forcedState === "empty";
-  const [models, setModels] = React.useState<ModelData[]>(isEmptyState ? [] : MOCK_MODELS);
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  // Apply any edits made to an extracted rule on the Rule Library builder page.
+  const extractedResult = (location.state as {
+    extractedResult?: { modelId: string; ruleId: string; patch: Partial<ExtractedRule> };
+  } | null)?.extractedResult;
+  const [models, setModels] = React.useState<ModelData[]>(() => {
+    const base = isEmptyState ? [] : MOCK_MODELS;
+    const result = extractedResult;
+    if (!result) return base;
+    return base.map((mdl) =>
+      mdl.id === result.modelId
+        ? {
+            ...mdl,
+            extractedRules: mdl.extractedRules.map((r) =>
+              r.id === result.ruleId ? { ...r, ...result.patch } : r
+            ),
+          }
+        : mdl
+    );
+  });
+  // Re-open the model editor when returning from "+Add Rule" (/models?model=<id>).
+  const [selectedId, setSelectedId] = React.useState<string | null>(() => searchParams.get("model"));
   const [search, setSearch] = React.useState("");
   const [tagFilter, setTagFilter] = React.useState<string[]>([]);
   const [tagFilterOpen, setTagFilterOpen] = React.useState(false);
@@ -2181,35 +2313,15 @@ export default function ModelManagementPage({
   const [editing, setEditing] = React.useState(false);
   // Model id that should open directly in edit mode (set when returning from
   // the Rule Library's "+Add Rule" flow via /models?model=<id>&edit=1).
-  const [openEditForId, setOpenEditForId] = React.useState<string | null>(null);
-  const [searchParams, setSearchParams] = useSearchParams();
-  const location = useLocation();
+  const [openEditForId] = React.useState<string | null>(() =>
+    searchParams.get("model") && searchParams.get("edit") ? searchParams.get("model") : null
+  );
 
-  // Re-open the model editor when returning from "+Add Rule" (/models?model=<id>),
-  // and apply any edits made to an extracted rule on the Rule Library builder page.
+  // Clear the one-shot URL params / router state that seeded the initial state above.
   React.useEffect(() => {
     const m = searchParams.get("model");
-    if (m) {
-      setSelectedId(m);
-      if (searchParams.get("edit")) setOpenEditForId(m);
-    }
 
-    const result = (location.state as {
-      extractedResult?: { modelId: string; ruleId: string; patch: Partial<ExtractedRule> };
-    } | null)?.extractedResult;
-    if (result) {
-      setModels((prev) =>
-        prev.map((mdl) =>
-          mdl.id === result.modelId
-            ? {
-                ...mdl,
-                extractedRules: mdl.extractedRules.map((r) =>
-                  r.id === result.ruleId ? { ...r, ...result.patch } : r
-                ),
-              }
-            : mdl
-        )
-      );
+    if (extractedResult) {
       toast.success("Extracted rule updated");
       window.history.replaceState({}, "");
     }
@@ -2292,7 +2404,7 @@ export default function ModelManagementPage({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="model-management-page" className="flex flex-col gap-4">
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>Model Management</PageHeader.Title>
@@ -2305,12 +2417,12 @@ export default function ModelManagementPage({
         </PageHeader.Actions>
       </PageHeader>
 
-    <div className="flex h-[calc(100vh-12rem)] min-h-[600px] gap-4">
+    <div data-slot="model-management-page-workspace" className="flex h-[calc(100vh-12rem)] min-h-[600px] gap-4">
 
       {/* ── Left panel — hidden while editing a model ── */}
       {!editing && (
-      <div className="flex w-[380px] flex-shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
-        <div className="flex-shrink-0 border-b border-border px-4 py-4">
+      <div data-slot="model-management-page-list-panel" className="flex w-[380px] flex-shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
+        <div data-slot="model-management-page-list-header" className="flex-shrink-0 border-b border-border px-4 py-4">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
               <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
@@ -2322,7 +2434,7 @@ export default function ModelManagementPage({
             </div>
           </div>
 
-          <div className="relative mb-2">
+          <div data-slot="model-management-page-search" className="relative mb-2">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={search}
@@ -2334,7 +2446,7 @@ export default function ModelManagementPage({
 
           <Popover open={tagFilterOpen} onOpenChange={setTagFilterOpen}>
             <PopoverTrigger asChild>
-              <button className={cn(
+              <ItemButton variant="plain" className={cn("text-center", 
                 "flex h-9 w-full items-center justify-between gap-2 rounded-lg border bg-background px-3 text-base transition-colors hover:border-primary",
                 tagFilterOpen ? "border-primary" : "border-border",
                 tagFilter.length > 0 ? "text-foreground" : "text-muted-foreground"
@@ -2360,13 +2472,13 @@ export default function ModelManagementPage({
                 ) : (
                   <ChevronDown className={cn("size-3.5 flex-shrink-0 text-muted-foreground transition-transform", tagFilterOpen && "rotate-180")} />
                 )}
-              </button>
+              </ItemButton>
             </PopoverTrigger>
             <PopoverContent align="start" className="max-h-[260px] w-56 overflow-y-auto p-1.5">
               {(() => {
                 const allSelected = tagFilter.length === MODEL_TAGS.length;
                 return (
-                  <button
+                  <ItemButton variant="plain"
                     onClick={() => setTagFilter(allSelected ? [] : [...MODEL_TAGS])}
                     className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base font-semibold text-foreground hover:bg-muted">
                     <div className={cn("flex size-3.5 flex-shrink-0 items-center justify-center rounded border transition-colors",
@@ -2374,14 +2486,14 @@ export default function ModelManagementPage({
                       {allSelected && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
                     </div>
                     Select all
-                  </button>
+                  </ItemButton>
                 );
               })()}
               <div className="my-1 border-t border-border" />
               {MODEL_TAGS.map((tag) => {
                 const checked = tagFilter.includes(tag);
                 return (
-                  <button key={tag}
+                  <ItemButton variant="plain" key={tag}
                     onClick={() => setTagFilter((curr) => curr.includes(tag) ? curr.filter((x) => x !== tag) : [...curr, tag])}
                     className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-muted hover:text-foreground">
                     <div className={cn("flex size-3.5 flex-shrink-0 items-center justify-center rounded border transition-colors",
@@ -2389,24 +2501,24 @@ export default function ModelManagementPage({
                       {checked && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
                     </div>
                     {tag}
-                  </button>
+                  </ItemButton>
                 );
               })}
               {tagFilter.length > 0 && (
                 <div className="mt-1 border-t border-border pt-1.5">
-                  <button
+                  <Button variant="link"
                     onClick={() => setTagFilter([])}
-                    className="w-full rounded px-2 py-1 text-center text-xs text-muted-foreground underline hover:text-primary"
+                    className="h-auto border-0 font-normal gap-0 whitespace-normal w-full rounded px-2 py-1 text-center text-xs text-muted-foreground underline hover:text-primary-ink"
                   >
                     Remove all
-                  </button>
+                  </Button>
                 </div>
               )}
             </PopoverContent>
           </Popover>
         </div>
 
-        <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
+        <div data-slot="model-management-page-list" className="flex-1 space-y-2.5 overflow-y-auto p-3">
           {filtered.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border py-16 text-center text-muted-foreground">
               <AlignLeft className="size-8 opacity-20" />
@@ -2440,7 +2552,7 @@ export default function ModelManagementPage({
       )}
 
       {/* ── Right panel ── */}
-      <div className="flex flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card">
+      <div data-slot="model-management-page-detail-panel" className="flex flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card">
         {selectedModel ? (
           <ModelDetailPanel
             model={selectedModel}

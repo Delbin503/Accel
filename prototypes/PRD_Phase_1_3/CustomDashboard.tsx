@@ -1,9 +1,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
-import {
-  BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend,
-} from "recharts";
+import { BarChart, LineChart } from "@accel/ui/components/charts";
 import {
   ArrowDown,
   ArrowUp,
@@ -24,14 +22,17 @@ import {
   Video,
   X,
 } from "lucide-react";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { KpiCard } from "@/components/shared/KpiCard";
-import { DateRangeBar } from "@/components/shared/DateRangeBar";
-import { TruncatedText } from "@/components/shared/TruncatedText";
-import { cn } from "@/lib/utils";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { Button } from "@accel/ui/components/ui/button";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
+import { KpiCard } from "@accel/ui/components/shared/KpiCard";
+import { DateRangeBar } from "@accel/ui/components/shared/DateRangeBar";
+import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
+import { cn } from "@accel/ui/lib/utils";
 import { useCamerasStore } from "@/stores/useCamerasStore";
+import type { CameraData } from "@/types/cameras";
 import { useSitesStore } from "@/stores/useSitesStore";
 import { MOCK_EVENTS } from "@/mocks/detectionFeed";
 import { MOCK_CASES } from "@/mocks/incidentCases";
@@ -41,6 +42,7 @@ import { SYSTEM_HEALTH_PRESENTATION, useSystemStatus } from "@/hooks/useSystemSt
 import { VisitorKpis } from "./VisitorKpis";
 import { visitorStats } from "./visitorStats";
 import { ReidMapPanel } from "./reid/ReidMapPanel";
+import { DashboardSkeleton, ErrorState, type ForcedState, type HealthMode, type ScaleMode } from "../PRD_Dashboard/states";
 import {
   DEFAULT_LAYOUT,
   hiddenPanels,
@@ -51,6 +53,9 @@ import {
   shiftPanel,
   type PanelId,
 } from "./dashboardLayout";
+
+/** Stable empty list for the forced empty state (keeps memo deps stable). */
+const NO_CAMERAS: CameraData[] = [];
 
 /* Dashboard, made customizable for Phase 1.3.
 
@@ -67,12 +72,12 @@ const REFERENCE_TODAY = "2026-05-19";
 
 function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
-      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+    <div data-slot="dashboard-section" className="overflow-hidden rounded-xl border border-border bg-card">
+      <div data-slot="dashboard-section-header" className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
         <TruncatedText text={title} className="min-w-0 flex-1 text-base font-bold text-foreground" />
         {action}
       </div>
-      <div className="p-4">{children}</div>
+      <div data-slot="dashboard-section-body" className="p-4">{children}</div>
     </div>
   );
 }
@@ -80,7 +85,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 /* ── Severity styles ─────────────────────────────────────────────────── */
 
 const SEV_STYLES = {
-  critical: { bg: "bg-sev-critical/15", text: "text-sev-critical", label: "Critical", dot: "bg-sev-critical" },
+  critical: { bg: "bg-severity-critical/15", text: "text-severity-critical", label: "Critical", dot: "bg-severity-critical" },
   medium:   { bg: "bg-warning/15",      text: "text-warning",      label: "Medium",   dot: "bg-warning" },
   low:      { bg: "bg-info/15",         text: "text-info",         label: "Low",      dot: "bg-info" },
 };
@@ -133,7 +138,7 @@ const SITE_COLOR_MAP: Record<string, string> = {
   "Astra HQ":        "var(--success)",
   "FedEx Changi":    "var(--info)",
 };
-const SITE_FALLBACK_COLORS = ["var(--info)", "var(--success)", "var(--warning)", "var(--secondary)", "var(--sev-critical)", "var(--primary)"];
+const SITE_FALLBACK_COLORS = ["var(--info)", "var(--success)", "var(--warning)", "var(--secondary)", "var(--severity-critical)", "var(--primary)"];
 function siteColor(siteName: string, idx: number) {
   return SITE_COLOR_MAP[siteName] ?? SITE_FALLBACK_COLORS[idx % SITE_FALLBACK_COLORS.length];
 }
@@ -167,20 +172,29 @@ function SiteChipRow({
   }
 
   return (
-    <div className="mb-3 flex gap-1.5 overflow-x-auto pb-1">
+    <SegmentedControl
+      type="multiple"
+      variant="outline"
+      value={selected}
+      onValueChange={(next) => {
+        const changed = next.find((n) => !selected.includes(n)) ?? selected.find((n) => !next.includes(n));
+        if (changed) handleToggle(changed);
+      }}
+      className="mb-3 flex w-auto flex-nowrap gap-1.5 overflow-x-auto pb-1"
+    >
       {sites.map((s) => {
         const isActive = selected.includes(s.name);
         return (
-          <button
+          <SegmentedControlItem
             key={s.name}
-            onClick={() => handleToggle(s.name)}
+            value={s.name}
             style={isActive ? {
               backgroundColor: `color-mix(in srgb, ${s.color} 15%, transparent)`,
               borderColor: `color-mix(in srgb, ${s.color} 40%, transparent)`,
               color: s.color,
             } : undefined}
             className={cn(
-              "inline-flex flex-shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-2xs font-semibold transition-colors",
+              "inline-flex h-auto flex-shrink-0 items-center gap-1.5 rounded-full border bg-transparent px-2.5 py-1 text-2xs font-semibold transition-colors hover:bg-transparent",
               isActive
                 ? "border-current/30"
                 : "border-border text-muted-foreground hover:border-primary/30 hover:text-foreground"
@@ -190,14 +204,14 @@ function SiteChipRow({
             {s.name}
             <span className={cn(
               "rounded-full px-1 py-px font-mono text-3xs",
-              isActive ? "bg-white/10" : "bg-muted text-muted-foreground"
+              isActive ? "bg-media-foreground/10" : "bg-muted text-muted-foreground"
             )}>
               {s.count}
             </span>
-          </button>
+          </SegmentedControlItem>
         );
       })}
-    </div>
+    </SegmentedControl>
   );
 }
 
@@ -222,34 +236,37 @@ function SiteMultiSelect({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
+        <Button
+          variant="outline"
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold transition-colors",
+            "inline-flex h-auto items-center gap-1.5 rounded-full border bg-transparent px-3 py-1 text-sm font-semibold transition-colors",
             allSelected
               ? "border-border text-muted-foreground hover:border-primary/30 hover:text-foreground"
-              : "border-primary bg-primary/10 text-primary"
+              : "border-primary bg-primary/10 text-primary-ink"
           )}
         >
           <Filter className="size-3" />
           {label}
           <ChevronDown className="size-3 opacity-70" />
-        </button>
+        </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-56 p-2">
         <div className="mb-2 flex items-center justify-between px-1">
           <p className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Filter by site</p>
-          <button
+          <Button
+            variant="link"
             onClick={() => onChange([])}
-            className="text-2xs font-semibold uppercase tracking-wider text-primary hover:underline"
+            className="h-auto p-0 text-2xs font-semibold uppercase tracking-wider text-primary-ink hover:underline"
           >
             All
-          </button>
+          </Button>
         </div>
         <div className="max-h-64 space-y-0.5 overflow-y-auto">
           {options.map((o) => {
             const checked = selected.includes(o.id);
             return (
-              <button
+              <ItemButton
+                variant="plain"
                 key={o.id}
                 onClick={() => onChange(checked ? selected.filter((s) => s !== o.id) : [...selected, o.id])}
                 className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted/60"
@@ -257,13 +274,13 @@ function SiteMultiSelect({
                 <span
                   className={cn(
                     "flex size-3.5 flex-shrink-0 items-center justify-center rounded-sm border",
-                    checked ? "border-primary bg-primary text-primary-foreground" : "border-input"
+                    checked ? "border-primary bg-primary-fill text-primary-foreground" : "border-input"
                   )}
                 >
                   {checked && <Check className="size-2.5" strokeWidth={3} />}
                 </span>
                 <TruncatedText text={o.name} className="min-w-0 flex-1 text-foreground" />
-              </button>
+              </ItemButton>
             );
           })}
         </div>
@@ -345,7 +362,7 @@ function PanelFrame({
   }
 
   return (
-    <div
+    <div data-slot="panel-frame"
       role="button"
       tabIndex={0}
       aria-pressed={selected}
@@ -373,7 +390,7 @@ function PanelFrame({
     >
       {/* The live content, frozen — charts and popovers must not steal the drag. */}
       {/* Top padding makes room for the name tag, so it never covers the panel's own label. */}
-      <div className="@container pointer-events-none select-none pt-5" aria-hidden>
+      <div data-slot="panel-frame-content" className="@container pointer-events-none select-none pt-5" aria-hidden>
         {children}
       </div>
 
@@ -390,9 +407,9 @@ function PanelFrame({
       )}
 
       {/* Name tag, so a panel is identifiable at a glance while editing. */}
-      <span className="pointer-events-none absolute -top-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-md border border-border bg-background/90 px-2 py-1 text-xs font-semibold text-foreground shadow-sm backdrop-blur-sm">
+      <span className="pointer-events-none absolute -top-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-md border border-border bg-background/90 px-2 py-1 text-xs font-semibold text-foreground shadow-raised backdrop-blur-sm">
         <GripVertical className="size-3.5 text-muted-foreground" />
-        <Icon className="size-3.5 text-primary" />
+        <Icon className="size-3.5 text-primary-ink" />
         {def.title}
       </span>
 
@@ -400,7 +417,7 @@ function PanelFrame({
       {selected && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="absolute -top-4 right-3 z-20 flex cursor-default items-center gap-1 rounded-lg border border-border bg-popover p-1 shadow-lg"
+          className="absolute -top-4 right-3 z-20 flex cursor-default items-center gap-1 rounded-lg border border-border bg-popover p-1 shadow-floating"
         >
           <Button variant="ghost" size="sm" className="h-7 gap-1 px-2" disabled={!canMoveUp}
             onClick={() => onMove(-1)} aria-label={`Move ${def.title} up`}>
@@ -412,7 +429,7 @@ function PanelFrame({
           </Button>
           <div className="mx-0.5 h-4 w-px bg-border" />
           <Button variant="ghost" size="sm"
-            className="h-7 gap-1.5 px-2 text-sev-critical hover:bg-sev-critical/10 hover:text-sev-critical"
+            className="h-7 gap-1.5 px-2 text-severity-critical hover:bg-severity-critical/10 hover:text-severity-critical"
             onClick={onRemove}>
             <EyeOff className="size-3.5" />
             Remove
@@ -443,7 +460,7 @@ function PanelDrawer({
   const accepting = dragSource === "board";
 
   return (
-    <aside
+    <aside data-slot="panel-drawer"
       aria-label="Hidden panels"
       onDragOver={(e) => {
         if (!accepting) return;
@@ -459,11 +476,11 @@ function PanelDrawer({
         onDropRemove(e);
       }}
       className={cn(
-        "fixed bottom-0 right-0 top-12 z-[var(--z-drawer)] flex w-80 max-w-[85vw] flex-col border-l bg-card shadow-2xl transition-colors duration-[var(--duration-fast)] ease-standard",
-        over ? "border-sev-critical bg-sev-critical/5" : "border-border"
+        "fixed bottom-0 right-0 top-12 z-[var(--z-drawer)] flex w-80 max-w-[85vw] flex-col border-l bg-card shadow-modal transition-colors duration-[var(--duration-fast)] ease-standard",
+        over ? "border-severity-critical bg-severity-critical/5" : "border-border"
       )}
     >
-      <div className="border-b border-border px-4 py-3.5">
+      <div data-slot="panel-drawer-header" className="border-b border-border px-4 py-3.5">
         <p className="flex items-center justify-between gap-2 text-base font-bold text-foreground">
           Hidden panels
           <span className="rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-2xs text-muted-foreground">
@@ -475,11 +492,11 @@ function PanelDrawer({
         </p>
       </div>
 
-      <div className="flex-1 space-y-2 overflow-y-auto p-3">
+      <div data-slot="panel-drawer-list" className="flex-1 space-y-2 overflow-y-auto p-3">
         {accepting && (
           <div className={cn(
             "flex items-center justify-center gap-1.5 rounded-lg border-2 border-dashed px-3 py-5 text-xs font-semibold transition-colors",
-            over ? "border-sev-critical text-sev-critical" : "border-border text-muted-foreground"
+            over ? "border-severity-critical text-severity-critical" : "border-border text-muted-foreground"
           )}>
             <EyeOff className="size-3.5" />
             Drop here to remove
@@ -505,13 +522,13 @@ function PanelDrawer({
                 className="group/item flex cursor-grab items-start gap-2.5 rounded-lg border border-border bg-background p-3 transition-colors hover:border-primary/40 active:cursor-grabbing"
               >
                 <GripVertical className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary-ink">
                   <Icon className="size-3.5" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-foreground">{def.title}</p>
                   <p className="mt-0.5 text-2xs leading-snug text-muted-foreground">{def.description}</p>
-                  <p className="mt-1 text-3xs font-semibold uppercase tracking-wider text-muted-foreground/70">
+                  <p className="mt-1 text-3xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {def.width === "full" ? "Full width" : "Half width"}
                   </p>
                 </div>
@@ -581,7 +598,7 @@ function DashboardCanvas({
   return (
     <>
       {layout.length === 0 ? (
-        <div
+        <div data-slot="dashboard-canvas-empty"
           onDragOver={(e) => { if (drag) { e.preventDefault(); setDrop({ target: null, side: "after" }); } }}
           onDrop={(e) => { e.preventDefault(); dropAt(null, "after"); }}
           className={cn(
@@ -598,8 +615,8 @@ function DashboardCanvas({
       ) : (
         /* Columns follow the canvas, not the window — opening the edit drawer
            narrows the canvas and the pairs stack instead of getting crushed. */
-        <div className="@container/canvas">
-        <div className={cn("grid grid-cols-1 gap-4 @2xl/canvas:grid-cols-2", editing && "gap-6")}>
+        <div data-slot="dashboard-canvas" className="@container/canvas">
+        <div data-slot="dashboard-canvas-grid" className={cn("grid grid-cols-1 gap-4 @2xl/canvas:grid-cols-2", editing && "gap-6")}>
           {layout.map((id, i) => (
             <PanelFrame
               key={id}
@@ -635,7 +652,7 @@ function DashboardCanvas({
               onDrop={(e) => { e.preventDefault(); dropAt(null, "after"); }}
               className={cn(
                 "flex items-center justify-center gap-1.5 rounded-xl border-2 border-dashed py-6 text-xs font-semibold transition-colors @2xl/canvas:col-span-2",
-                drop?.target === null ? "border-primary bg-primary/5 text-primary" : "border-border text-muted-foreground"
+                drop?.target === null ? "border-primary bg-primary/5 text-primary-ink" : "border-border text-muted-foreground"
               )}
             >
               <Plus className="size-3.5" />
@@ -686,10 +703,26 @@ function StripLabel({ children, live }: { children: React.ReactNode; live?: bool
   );
 }
 
-export function CustomDashboard() {
+/**
+ * PROTOTYPE-ONLY tester hooks, used when this dashboard runs as the Phase 1
+ * Dashboard module (its floating State Tester). Phase 1.3 passes none.
+ *  - forced: loading / error replace the page; empty keeps the layout with no data.
+ *  - forcedHealth: overrides the system health the banner and pill show.
+ *  - scale: "many" previews the per-site charts and Sites KPI with 20 sites.
+ */
+export function CustomDashboard({
+  forced = "normal",
+  onResolveForced = () => {},
+  forcedHealth,
+  scale = "normal",
+}: { forced?: ForcedState; onResolveForced?: () => void; forcedHealth?: HealthMode; scale?: ScaleMode } = {}) {
   const navigate = useNavigate();
-  const cameras = useCamerasStore((s) => s.cameras);
-  const sites = useSitesStore((s) => s.sites);
+  const emptyMode = forced === "empty";
+  const scaleMany = scale === "many";
+  const camerasRaw = useCamerasStore((s) => s.cameras);
+  const sitesRaw = useSitesStore((s) => s.sites);
+  const cameras = emptyMode ? NO_CAMERAS : camerasRaw;
+  const sites = emptyMode ? [] : sitesRaw;
   const status = useSystemStatus();
 
   /* ── Layout + edit mode ──────────────────────────────────────────── */
@@ -746,17 +779,19 @@ export function CustomDashboard() {
 
   /* ── Filtered events / cases ─────────────────────────────────────── */
   const filteredEvents = React.useMemo(() => {
+    if (emptyMode) return [];
     if (!dateBounds.from || !dateBounds.to) return MOCK_EVENTS;
     return MOCK_EVENTS.filter((e) => e.date >= dateBounds.from && e.date <= dateBounds.to);
-  }, [dateBounds]);
+  }, [dateBounds, emptyMode]);
 
   const filteredCases = React.useMemo(() => {
+    if (emptyMode) return [];
     if (!dateBounds.from || !dateBounds.to) return MOCK_CASES;
     return MOCK_CASES.filter((c) => {
       const d = c.createdAt.slice(0, 10);
       return d >= dateBounds.from && d <= dateBounds.to;
     });
-  }, [dateBounds]);
+  }, [dateBounds, emptyMode]);
 
   /* ── Derived stats ───────────────────────────────────────────────── */
   const camOnline = cameras.filter((c) => c.status === "online").length;
@@ -767,6 +802,15 @@ export function CustomDashboard() {
   const visitors = React.useMemo(() => visitorStats(cameras), [cameras]);
 
   const detectionsBySite = React.useMemo(() => {
+    // PROTOTYPE-ONLY: 20-site preview — synthetic dataset so the chart shows scale.
+    if (scaleMany) {
+      return Array.from({ length: 20 }, (_, i) => {
+        const critical = i % 5 === 0 ? 1 + (i % 3) : 0;
+        const medium = 1 + ((i * 3) % 5);
+        const low = 2 + ((i * 2) % 6);
+        return { site: `Site ${i + 1}`, critical, medium, low, total: critical + medium + low };
+      }).sort((a, b) => b.total - a.total);
+    }
     const map = new Map<string, { site: string; critical: number; medium: number; low: number; total: number }>();
     for (const e of filteredEvents) {
       if (!map.has(e.siteDisplay)) {
@@ -777,7 +821,7 @@ export function CustomDashboard() {
       row.total += 1;
     }
     return Array.from(map.values()).sort((a, b) => b.total - a.total);
-  }, [filteredEvents]);
+  }, [filteredEvents, scaleMany]);
 
   // Per-site trend — bucket labels adapt to the selected date range.
   const siteTrend = React.useMemo(() => {
@@ -870,11 +914,18 @@ export function CustomDashboard() {
     return zoneAreas.filter((z) => zoneSiteFilter.includes(z.siteKey));
   }, [zoneAreas, zoneSiteFilter]);
 
-  const camerasBySite = sites.map((s) => ({
-    name: s.name,
-    online: cameras.filter((c) => c.siteId === s.id && c.status === "online").length,
-    offline: cameras.filter((c) => c.siteId === s.id && c.status !== "online").length,
-  }));
+  const camerasBySite = scaleMany
+    ? // PROTOTYPE-ONLY: synthetic 20-site dataset to preview the chart at scale.
+      Array.from({ length: 20 }, (_, i) => {
+        const total = 3 + ((i * 7) % 8);
+        const offline = i % 4 === 0 ? 1 + (i % 3) : 0;
+        return { name: `Site ${i + 1}`, online: total - offline, offline };
+      })
+    : sites.map((s) => ({
+        name: s.name,
+        online: cameras.filter((c) => c.siteId === s.id && c.status === "online").length,
+        offline: cameras.filter((c) => c.siteId === s.id && c.status !== "online").length,
+      }));
 
   const recentEvents = [...filteredEvents]
     .sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`))
@@ -882,26 +933,35 @@ export function CustomDashboard() {
   const recentCases = [...filteredCases]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, 4);
-  const recentActivity = MOCK_ACTIVITY_LOGS.slice(0, 8);
+  const recentActivity = emptyMode ? [] : MOCK_ACTIVITY_LOGS.slice(0, 8);
 
-  const sitesTotal = sites.length;
-  const sitesActive = sites.filter((s) => s.status === "active").length;
-  const nvrTotal = MOCK_NVRS.length;
-  const nvrOnline = MOCK_NVRS.filter((n) => n.status === "online").length;
+  const sitesTotal = scaleMany ? 20 : sites.length;
+  const sitesActive = scaleMany ? 20 : sites.filter((s) => s.status === "active").length;
+  const nvrTotal = emptyMode ? 0 : MOCK_NVRS.length;
+  const nvrOnline = emptyMode ? 0 : MOCK_NVRS.filter((n) => n.status === "online").length;
 
   /* ── System health ───────────────────────────────────────────────────
      Read from the same hook as the top-bar status menu, so the pill and the
      banner can never disagree with it. The banner names the worst group. */
-  const systemStatus = status.overall;
+  // A forced health (Phase 1 State Tester) wins; the banner then names the
+  // least healthy group, since no group may actually be at the forced level.
+  const systemStatus = forcedHealth ?? status.overall;
   const statusPresentation = SYSTEM_HEALTH_PRESENTATION[systemStatus];
-  const worstGroup = (
-    [
-      { label: "cameras", g: status.cameras },
-      { label: "NVRs", g: status.nvrs },
-      { label: "servers", g: status.servers },
-    ] as const
-  ).find(({ g }) => g.health === systemStatus);
+  const healthGroups = [
+    { label: "cameras", g: status.cameras },
+    { label: "NVRs", g: status.nvrs },
+    { label: "servers", g: status.servers },
+  ] as const;
+  const worstGroup =
+    healthGroups.find(({ g }) => g.health === systemStatus) ??
+    (forcedHealth && forcedHealth !== "healthy" ? healthGroups.find(({ g }) => g.health !== "healthy") ?? healthGroups[0] : undefined);
   const [alertAcknowledged, setAlertAcknowledged] = React.useState(false);
+  // Re-show the banner when the tester's health changes.
+  const [shownHealth, setShownHealth] = React.useState(forcedHealth);
+  if (shownHealth !== forcedHealth) {
+    setShownHealth(forcedHealth);
+    setAlertAcknowledged(false);
+  }
   const showAlertBanner = systemStatus !== "healthy" && !!worstGroup && !alertAcknowledged;
 
   /* ── Panel bodies ─────────────────────────────────────────────────── */
@@ -912,34 +972,34 @@ export function CustomDashboard() {
          without the window changing, and viewport breakpoints would crush it.
          Side by side, the groups grow 3 : 2 from a basis equal to their inner
          gaps (two and one gap-3), so all five cards come out the same width. */
-      <div className="flex flex-col gap-4 @2xl:flex-row">
+      <div data-slot="custom-dashboard-page-kpis" className="flex flex-col gap-4 @2xl:flex-row">
         <div className="min-w-0 @2xl:flex-[3_3_24px]">
           <StripLabel live>Live status</StripLabel>
           <div className="grid grid-cols-1 gap-3 @sm:grid-cols-3">
-            <KpiCard label="Sites" value={sitesTotal} sub={`${sitesActive} active`} accent="primary"
+            <KpiCard label="Sites" value={sitesTotal} sub={`${sitesActive} active`} tone="primary"
               onClick={() => navigate("/site/overview")} />
             <KpiCard label="Cameras"
               value={<>{camOnline}<span className="text-md text-muted-foreground"> / {camTotal}</span></>}
-              sub={`${camTotal - camOnline} offline`} accent="success" onClick={() => navigate("/site/cameras")} />
+              sub={`${camTotal - camOnline} offline`} tone="success" onClick={() => navigate("/site/cameras")} />
             <KpiCard label="NVR Devices"
               value={<>{nvrOnline}<span className="text-md text-muted-foreground"> / {nvrTotal}</span></>}
-              sub={`${nvrTotal - nvrOnline} offline`} accent="purple" onClick={() => navigate("/site/nvr")} />
+              sub={`${nvrTotal - nvrOnline} offline`} tone="violet" onClick={() => navigate("/site/nvr")} />
           </div>
         </div>
         <div className="hidden w-px self-stretch bg-border @2xl:block" />
         <div className="min-w-0 @2xl:flex-[2_2_12px]">
           <StripLabel>Period · {dateLabel}</StripLabel>
           <div className="grid grid-cols-2 gap-3">
-            <KpiCard label="Events" value={eventsInRange} sub={dateLabel} accent="info"
+            <KpiCard label="Events" value={eventsInRange} sub={dateLabel} tone="info"
               onClick={() => navigate("/detection-feed")} />
-            <KpiCard label="Open Cases" value={casesOpen} sub={`${casesEscalated} critical`} accent="sev-critical"
+            <KpiCard label="Open Cases" value={casesOpen} sub={`${casesEscalated} critical`} tone="severity-critical"
               onClick={() => navigate("/incidents")} />
           </div>
         </div>
       </div>
     ),
     visitors: (
-      <div>
+      <div data-slot="custom-dashboard-page-visitors">
         <StripLabel live>Visitor counts · all cameras</StripLabel>
         <VisitorKpis stats={visitors} statusColumns />
       </div>
@@ -964,31 +1024,17 @@ export function CustomDashboard() {
               onChange={setSelectedSites}
             />
             <div className="h-[240px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={siteTrend} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.4} />
-                  <XAxis dataKey="day" stroke="var(--muted-foreground)" fontSize={11} />
-                  <YAxis stroke="var(--muted-foreground)" fontSize={11} />
-                  <Tooltip
-                    contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 6, fontSize: 12 }}
-                    cursor={{ stroke: "var(--muted-foreground)", strokeOpacity: 0.3 }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />
-                  {chartSiteOptions
-                    .filter((s) => selectedSites.includes(s.name))
-                    .map((s) => (
-                      <Line
-                        key={s.name}
-                        type="monotone"
-                        dataKey={s.name}
-                        stroke={s.color}
-                        strokeWidth={2}
-                        dot={{ r: 2.5 }}
-                        activeDot={{ r: 4 }}
-                      />
-                    ))}
-                </LineChart>
-              </ResponsiveContainer>
+              <LineChart
+                data={siteTrend}
+                xKey="day"
+                series={chartSiteOptions
+                  .filter((s) => selectedSites.includes(s.name))
+                  .map((s) => ({ key: s.name, label: s.name, color: s.color }))}
+                dots
+                showLegend
+                yAxis={{ show: true }}
+                className="h-full"
+              />
             </div>
             <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {detectionsBySite
@@ -999,8 +1045,9 @@ export function CustomDashboard() {
                 return (
                   <Popover key={s.site}>
                     <PopoverTrigger asChild>
-                      <button
-                        className="group flex flex-col gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-left transition-colors hover:border-primary/40"
+                      <ItemButton
+                        variant="plain"
+                        className="group flex flex-col items-stretch gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-left transition-colors hover:border-primary/40"
                       >
                         {/* Row 1: site name + colored dot */}
                         <div className="flex items-center gap-1.5">
@@ -1028,7 +1075,7 @@ export function CustomDashboard() {
                           <SevPill kind="medium"   value={s.medium} />
                           <SevPill kind="low"      value={s.low} />
                         </div>
-                      </button>
+                      </ItemButton>
                     </PopoverTrigger>
                     <PopoverContent align="start" className="w-64 p-0">
                       <div className="border-b border-border px-3 py-2.5">
@@ -1054,13 +1101,14 @@ export function CustomDashboard() {
                         </div>
                       </div>
                       <div className="border-t border-border bg-muted/20 px-3 py-2.5">
-                        <button
+                        <Button
+                          variant="link"
                           onClick={() => navigate("/detection-feed")}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                          className="inline-flex h-auto items-center gap-1 p-0 text-xs font-semibold text-primary-ink hover:underline"
                         >
                           View feed for this site
                           <ArrowUpRight className="size-3" />
-                        </button>
+                        </Button>
                       </div>
                     </PopoverContent>
                   </Popover>
@@ -1093,8 +1141,9 @@ export function CustomDashboard() {
               return (
                 <Popover key={`${z.site}-${z.area}`}>
                   <PopoverTrigger asChild>
-                    <button
-                      className="group flex flex-col gap-1 rounded-lg border border-border bg-background px-2.5 py-2 text-left transition-colors hover:border-primary/40"
+                    <ItemButton
+                      variant="plain"
+                      className="group flex flex-col items-stretch gap-1 rounded-lg border border-border bg-background px-2.5 py-2 text-left transition-colors hover:border-primary/40"
                     >
                       <div className="flex items-center gap-1.5">
                         <MapPin className="size-3 flex-shrink-0 text-muted-foreground" />
@@ -1111,7 +1160,7 @@ export function CustomDashboard() {
                           {z.cameras}
                         </span>
                       </div>
-                    </button>
+                    </ItemButton>
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-72 p-0">
                     <div className="border-b border-border px-3 py-2.5">
@@ -1122,7 +1171,7 @@ export function CustomDashboard() {
                       <p className="mt-0.5 text-2xs text-muted-foreground">{z.site}</p>
                       <div className="mt-1.5 flex items-center gap-3 text-2xs">
                         <span className="font-mono"><strong className="text-foreground">{z.total}</strong> incidents</span>
-                        <span className="inline-flex items-center gap-0.5"><span className="size-1.5 rounded-full bg-sev-critical" />{z.counts.critical}</span>
+                        <span className="inline-flex items-center gap-0.5"><span className="size-1.5 rounded-full bg-severity-critical" />{z.counts.critical}</span>
                         <span className="inline-flex items-center gap-0.5"><span className="size-1.5 rounded-full bg-warning" />{z.counts.medium}</span>
                         <span className="inline-flex items-center gap-0.5"><span className="size-1.5 rounded-full bg-info" />{z.counts.low}</span>
                       </div>
@@ -1136,7 +1185,7 @@ export function CustomDashboard() {
                           <Video className="size-3 flex-shrink-0 text-muted-foreground" />
                           <TruncatedText text={cs.camera} className="min-w-0 flex-1 text-sm font-semibold text-foreground" />
                           <span className="inline-flex items-center gap-1.5 text-2xs text-muted-foreground">
-                            {cs.critical > 0 && <span className="inline-flex items-center gap-0.5"><span className="size-1.5 rounded-full bg-sev-critical" />{cs.critical}</span>}
+                            {cs.critical > 0 && <span className="inline-flex items-center gap-0.5"><span className="size-1.5 rounded-full bg-severity-critical" />{cs.critical}</span>}
                             {cs.medium   > 0 && <span className="inline-flex items-center gap-0.5"><span className="size-1.5 rounded-full bg-warning" />{cs.medium}</span>}
                             {cs.low      > 0 && <span className="inline-flex items-center gap-0.5"><span className="size-1.5 rounded-full bg-info" />{cs.low}</span>}
                             <span className="ml-1 font-mono font-bold text-foreground">{cs.total}</span>
@@ -1145,12 +1194,13 @@ export function CustomDashboard() {
                       ))}
                     </div>
                     <div className="border-t border-border px-3 py-2">
-                      <button
+                      <Button
+                        variant="ghost"
                         onClick={() => navigate("/detection-feed")}
-                        className="inline-flex w-full items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs font-semibold text-primary hover:bg-primary/10"
+                        className="inline-flex h-auto w-full items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs font-semibold text-primary-ink hover:bg-primary/10"
                       >
                         View events for this zone <ArrowUpRight className="size-3" />
-                      </button>
+                      </Button>
                     </div>
                   </PopoverContent>
                 </Popover>
@@ -1172,7 +1222,7 @@ export function CustomDashboard() {
             const sv = SEV_STYLES[e.severity];
             return (
               <div key={e.id} className="flex items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2"
-                style={{ borderLeftWidth: 3, borderLeftColor: `var(--sev-${e.severity})` }}>
+                style={{ borderLeftWidth: 3, borderLeftColor: `var(--severity-${e.severity})` }}>
                 <span className={cn("inline-flex items-center gap-1 rounded-full border border-current px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wider", sv.bg, sv.text)}>
                   {sv.label}
                 </span>
@@ -1181,13 +1231,15 @@ export function CustomDashboard() {
                   <TruncatedText text={e.summary} className="text-xs text-muted-foreground" />
                 </div>
                 {e.caseId && (
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="xs"
                     onClick={(ev) => { ev.stopPropagation(); navigate(`/incidents/${e.caseId}`); }}
                     title={`Linked to ${e.caseId}`}
-                    className="inline-flex flex-shrink-0 items-center rounded-full border border-info/30 bg-info/15 px-1.5 py-0.5 font-mono text-2xs font-semibold text-info transition-colors hover:bg-info/25"
+                    className="inline-flex h-auto flex-shrink-0 items-center rounded-full border border-info/30 bg-info/15 px-1.5 py-0.5 font-mono text-2xs font-semibold text-info transition-colors hover:bg-info/25"
                   >
                     {e.caseId}
-                  </button>
+                  </Button>
                 )}
                 <span className="font-mono text-2xs text-muted-foreground">{e.time}</span>
               </div>
@@ -1232,29 +1284,21 @@ export function CustomDashboard() {
         action={<Button variant="ghost" className="gap-1 text-sm" onClick={() => navigate("/site/overview")}>
           Sites <ArrowUpRight className="size-3" />
         </Button>}>
-          <div className="h-[260px]">
-          <div className="h-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={camerasBySite} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.4} />
-                <XAxis
-                  dataKey="name"
-                  stroke="var(--muted-foreground)"
-                  fontSize={11}
-                  interval={0}
-                  angle={-12}
-                  textAnchor="end"
-                  height={50}
-                />
-                <YAxis stroke="var(--muted-foreground)" fontSize={11} />
-                <Tooltip
-                  contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 6, fontSize: 12 }}
-                  cursor={{ fill: "var(--muted)", opacity: 0.4 }}
-                />
-                <Bar dataKey="online"  stackId="a" fill="var(--success)"      radius={[0, 0, 0, 0]} />
-                <Bar dataKey="offline" stackId="a" fill="var(--sev-critical)" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+          {/* 20-site preview: the chart keeps ~52px per site and scrolls sideways. */}
+          <div className={cn("h-[260px]", scaleMany && "overflow-x-auto")}>
+          <div className={cn("h-full", scaleMany && "min-w-[1040px]")}>
+            <BarChart
+              data={camerasBySite}
+              xKey="name"
+              stacked
+              series={[
+                { key: "online", label: "Online", color: "var(--success)" },
+                { key: "offline", label: "Offline", color: "var(--severity-critical)" },
+              ]}
+              xAxis={{ angle: scaleMany ? -45 : -12, interval: 0, height: scaleMany ? 64 : 50 }}
+              yAxis={{ show: true }}
+              className="h-full"
+            />
           </div>
         </div>
         <div className="mt-2 flex items-center justify-center gap-4 text-xs">
@@ -1263,7 +1307,7 @@ export function CustomDashboard() {
             Online
           </span>
           <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-            <span className="size-2 rounded-sm bg-sev-critical" />
+            <span className="size-2 rounded-sm bg-severity-critical" />
             Offline
           </span>
         </div>
@@ -1296,7 +1340,7 @@ export function CustomDashboard() {
                 >
                   <div className="min-w-0">
                     <TruncatedText text={a.whenRelative} className="font-mono text-2xs text-muted-foreground" />
-                    <TruncatedText text={a.module} className="mt-0.5 text-2xs text-muted-foreground/60" />
+                    <TruncatedText text={a.module} className="mt-0.5 text-2xs text-muted-foreground" />
                   </div>
                   <div>
                     <span
@@ -1324,30 +1368,45 @@ export function CustomDashboard() {
     ),
   };
 
+  // PROTOTYPE-ONLY: loading & error replace the page; "empty" falls through and
+  // renders the full layout with empty data.
+  if (forced === "loading" || forced === "error") {
+    return (
+      <div className="flex flex-col gap-4">
+        <PageHeader>
+          <PageHeader.Content>
+            <PageHeader.Title>Dashboard</PageHeader.Title>
+          </PageHeader.Content>
+        </PageHeader>
+        {forced === "loading" ? <DashboardSkeleton /> : <ErrorState onRetry={onResolveForced} />}
+      </div>
+    );
+  }
+
   return (
     /* While editing, the docked drawer covers the right edge — pad the page
        so no panel sits underneath it. */
-    <div className={cn(
+    <div data-slot="custom-dashboard-page" className={cn(
       "flex flex-col gap-4 transition-[padding] duration-[var(--duration-normal)] ease-standard",
       editing && "sm:pr-80"
     )}>
       {showAlertBanner && worstGroup && (
-        <div
+        <div data-slot="custom-dashboard-page-alert-banner"
           className={cn(
             "flex items-start gap-3 rounded-xl border px-4 py-3",
             systemStatus === "critical"
-              ? "border-sev-critical/40 bg-sev-critical/[0.06]"
+              ? "border-severity-critical/40 bg-severity-critical/[0.06]"
               : "border-warning/40 bg-warning/[0.06]"
           )}
         >
           <TriangleAlert
             className={cn(
               "mt-0.5 size-4 flex-shrink-0",
-              systemStatus === "critical" ? "text-sev-critical" : "text-warning"
+              systemStatus === "critical" ? "text-severity-critical" : "text-warning"
             )}
           />
           <div className="min-w-0 flex-1 text-base">
-            <span className={cn("font-semibold", systemStatus === "critical" ? "text-sev-critical" : "text-warning")}>
+            <span className={cn("font-semibold", systemStatus === "critical" ? "text-severity-critical" : "text-warning")}>
               Alert · {statusPresentation.label}
             </span>
             <span className="ml-1 text-muted-foreground">
@@ -1356,13 +1415,15 @@ export function CustomDashboard() {
               {worstGroup.g.degraded > 0 && <>, {worstGroup.g.degraded} degraded</>}. Check Device Health for details.
             </span>
           </div>
-          <button
+          <Button
+            variant="ghost"
+            size="icon-xs"
             onClick={() => setAlertAcknowledged(true)}
-            className="flex-shrink-0 text-muted-foreground hover:text-foreground"
+            className="size-auto flex-shrink-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
             aria-label="Dismiss alert"
           >
             <X className="size-3.5" />
-          </button>
+          </Button>
         </div>
       )}
 
@@ -1397,8 +1458,8 @@ export function CustomDashboard() {
 
       {/* Edit bar — stays on screen while the operator scrolls the panels. */}
       {editing && (
-        <div className="sticky top-0 z-[var(--z-sticky)] flex flex-wrap items-center gap-3 rounded-xl border border-primary bg-card px-4 py-3 shadow-lg">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+        <div data-slot="custom-dashboard-page-edit-bar" className="sticky top-0 z-[var(--z-sticky)] flex flex-wrap items-center gap-3 rounded-xl border border-primary bg-card px-4 py-3 shadow-floating">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-fill text-primary-foreground">
             <Pencil className="size-4" />
           </div>
           <div className="min-w-60 flex-1">
@@ -1436,7 +1497,7 @@ export function CustomDashboard() {
         showingLabel={
           <>
             Showing <strong className="text-foreground">{dateLabel}</strong>
-            <span className="ml-2 text-muted-foreground/60">· {eventsInRange} event{eventsInRange === 1 ? "" : "s"}</span>
+            <span className="ml-2 text-muted-foreground">· {eventsInRange} event{eventsInRange === 1 ? "" : "s"}</span>
           </>
         }
       />

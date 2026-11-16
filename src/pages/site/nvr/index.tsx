@@ -2,14 +2,12 @@ import * as React from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
-  Search,
   ChevronDown,
   ChevronUp,
   ChevronLeft,
   ChevronRight,
   SlidersHorizontal,
   Check,
-  X,
   Plus,
   HardDrive,
   AlertTriangle,
@@ -24,37 +22,66 @@ import {
   Sparkles,
   Layers,
   Cable,
-  CheckCircle2,
   MapPin,
   CircleDot,
   Eye,
   EyeOff,
   RefreshCw,
 } from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerDescription,
+  DetailDrawerFooter,
+  DetailDrawerFooterStart,
+  DetailDrawerHeader,
+  DetailDrawerSection,
+  DetailDrawerTitle,
+} from "@accel/ui/components/shared/DetailDrawer";
+import { DescriptionItem, DescriptionList } from "@accel/ui/components/shared/DescriptionList";
 import {
   Modal,
   ModalContent,
   ModalHeader,
-  ModalSubheader,
   ModalBody,
   ModalFooter,
-} from "@/components/shared/Modal";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { cn } from "@/lib/utils";
+} from "@accel/ui/components/shared/Modal";
+import { Toolbar, ToolbarSearch } from "@accel/ui/components/shared/Toolbar";
+import { Button } from "@accel/ui/components/ui/button";
+import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { Checkbox } from "@accel/ui/components/ui/checkbox";
+import { ProgressRow } from "@accel/ui/components/shared/ProgressRow";
+import { Progress } from "@accel/ui/components/ui/progress";
+import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
+import {
+  CheckList,
+  CheckListEmpty,
+  CheckListSelectAll,
+  CheckRow,
+  MODAL_NOTE,
+  ModalField,
+  ModalFieldPair,
+  ModalFormSection,
+  ModalPasswordInput,
+  ModalSearchInput,
+  ModalSelect,
+  ModalTextInput,
+  OptionChips,
+} from "@accel/ui/components/shared/ModalForm";
+import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { cn } from "@accel/ui/lib/utils";
 import { MOCK_NVRS } from "@/mocks/nvr";
 import { MOCK_CAMERAS, CAMERA_SITES, CAMERA_AREAS } from "@/mocks/cameras";
 import { useCamerasStore } from "@/stores/useCamerasStore";
 import { MOCK_RECORDINGS } from "@/mocks/recordings";
 import { storageBandFor } from "@/types/nvr";
 import type { NvrData, NvrStatus, StorageBand, NvrChannel } from "@/types/nvr";
-import { KpiCard, KpiGrid, type KpiAccent } from "@/components/shared/KpiCard";
-import { TruncatedText } from "@/components/shared/TruncatedText";
-import { SyncProgressModal } from "@/components/shared/SyncProgressModal";
+import type { CameraData } from "@/types/cameras";
+import { KpiCard, KpiGrid, type KpiTone } from "@accel/ui/components/shared/KpiCard";
+import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
+import { SyncProgressModal } from "@/components/app/SyncProgressModal";
 
 /* ── Status pill ─────────────────────────────────────────────────────────── */
 
@@ -72,14 +99,14 @@ function RevealValue({ value }: { value: string }) {
   return (
     <span className="flex items-center gap-1.5">
       <span className="font-mono text-xs">{shown ? value : "•".repeat(Math.min(value.length, 12))}</span>
-      <button
+      <Button variant="ghost"
         type="button"
         onClick={() => setShown((v) => !v)}
         aria-label={shown ? "Hide password" : "Show password"}
-        className="text-muted-foreground transition-colors hover:text-foreground"
+        className="h-auto px-0 border-0 rounded-none font-normal gap-0 text-[length:inherit] whitespace-normal hover:bg-transparent dark:hover:bg-transparent text-muted-foreground transition-colors hover:text-foreground"
       >
         {shown ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-      </button>
+      </Button>
     </span>
   );
 }
@@ -105,7 +132,7 @@ function StatusPill({ status }: { status: NvrStatus }) {
 const BAND_STYLES: Record<StorageBand, { bar: string; text: string; label: string }> = {
   healthy:  { bar: "bg-success",      text: "text-success",      label: "Healthy" },
   warning:  { bar: "bg-warning",      text: "text-warning",      label: "Warning" },
-  critical: { bar: "bg-sev-critical", text: "text-sev-critical", label: "Critical" },
+  critical: { bar: "bg-severity-critical", text: "text-severity-critical", label: "Critical" },
 };
 
 function StorageBar({ used, total }: { used: number; total: number }) {
@@ -133,7 +160,7 @@ function StorageDonut({ usedPct, band, size = 140 }: { usedPct: number; band: St
   const r = (size - 28) / 2;
   const c = 2 * Math.PI * r;
   const dash = (usedPct / 100) * c;
-  const colour = band === "critical" ? "var(--sev-critical)" : band === "warning" ? "var(--warning)" : "var(--success)";
+  const colour = band === "critical" ? "var(--severity-critical)" : band === "warning" ? "var(--warning)" : "var(--success)";
   return (
     <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
@@ -165,14 +192,14 @@ const KPI_CONFIGS: {
   key: KpiFilter;
   label: string;
   sub: string;
-  accent: KpiAccent;
+  accent: KpiTone;
   getValue: (items: NvrData[]) => number;
 }[] = [
   { key: "all",              label: "Total NVRs",       sub: "Across all sites",      accent: "primary",      getValue: (i) => i.length },
   { key: "online",           label: "Online",           sub: "Recording active",      accent: "success",      getValue: (i) => i.filter((n) => n.status === "online").length },
   { key: "offline",          label: "Offline",          sub: "No recent contact",     accent: "muted",        getValue: (i) => i.filter((n) => n.status === "offline").length },
   { key: "degraded",         label: "Degraded",         sub: "Partial functionality", accent: "warning",      getValue: (i) => i.filter((n) => n.status === "degraded").length },
-  { key: "storage-critical", label: "Storage Critical", sub: "≥ 90% utilised",        accent: "sev-critical", getValue: (i) => i.filter((n) => storageBandFor(n.usedStorageGb, n.totalStorageGb) === "critical").length },
+  { key: "storage-critical", label: "Storage Critical", sub: "≥ 90% utilised",        accent: "severity-critical", getValue: (i) => i.filter((n) => storageBandFor(n.usedStorageGb, n.totalStorageGb) === "critical").length },
 ];
 
 /* ── Multi-select filter dropdown ─────────────────────────────────────────── */
@@ -202,22 +229,22 @@ function FilterDropdown({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          className={cn(
+        <ItemButton variant="plain"
+          className={cn("text-center", 
             "flex w-full items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-base transition-colors hover:border-primary",
             open ? "border-primary" : "border-border",
-            hasValue ? "text-primary" : "text-muted-foreground"
+            hasValue ? "text-primary-ink" : "text-muted-foreground"
           )}
         >
           <TruncatedText text={displayLabel} className="font-medium" />
           <ChevronDown className={cn("size-3.5 flex-shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
-        </button>
+        </ItemButton>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-52 p-1.5">
         {options.map((opt) => {
           const checked = selected.includes(opt.value);
           return (
-            <button
+            <ItemButton variant="plain"
               key={opt.value}
               onClick={() => toggle(opt.value)}
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -231,7 +258,7 @@ function FilterDropdown({
                 {checked && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
               </div>
               {opt.label}
-            </button>
+            </ItemButton>
           );
         })}
       </PopoverContent>
@@ -273,19 +300,19 @@ function FilterPanel({
   }
 
   return (
-    <div className="rounded-xl border border-border bg-card">
+    <div data-slot="nvr-filter-panel" className="rounded-xl border border-border bg-card">
       <div
         className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left transition-colors hover:bg-muted/30"
       >
-        <button
+        <ItemButton variant="plain"
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+          className="text-[length:inherit] text-inherit flex min-w-0 flex-1 items-center gap-2.5 text-left"
         >
           <SlidersHorizontal className="size-4 flex-shrink-0 text-muted-foreground" />
           <span className="text-base font-semibold text-foreground">Filters</span>
           {activeCount > 0 ? (
-            <span className="rounded-full bg-primary px-2 py-px text-xs font-semibold text-primary-foreground">
+            <span className="rounded-full bg-primary-fill px-2 py-px text-xs font-semibold text-primary-foreground">
               {activeCount} active
             </span>
           ) : (
@@ -297,29 +324,21 @@ function FilterPanel({
               ))}
             </div>
           )}
-        </button>
+        </ItemButton>
         <div className="flex items-center gap-3">
-          <button
+          <Button variant="ghost" className="h-auto px-0 border-0 rounded-none font-normal gap-0 text-[length:inherit] whitespace-normal hover:bg-transparent dark:hover:bg-transparent"
             type="button"
             aria-label={open ? "Collapse filters" : "Expand filters"}
             onClick={() => setOpen((v) => !v)}
           >
             {open ? <ChevronUp className="size-4 text-muted-foreground" /> : <ChevronDown className="size-4 text-muted-foreground" />}
-          </button>
+          </Button>
         </div>
       </div>
 
       {open && (
-        <div className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search by ID, name, model, or IP…"
-              className="h-9 w-full pl-9 text-base"
-            />
-          </div>
+        <div data-slot="nvr-filter-panel-body" className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
+          <ToolbarSearch value={search} onChange={onSearchChange} placeholder="Search by ID, name, model, or IP…" className="sm:w-full" />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {[
               { key: "site"    as const, label: "Site",    opts: CAMERA_SITES },
@@ -392,36 +411,25 @@ function buildChannelRows(nvr: NvrData): ChannelRow[] {
 
 /* ── Drawer helper components ────────────────────────────────────────────── */
 
-function SectionTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
-  return (
-    <div className="mb-2.5 flex items-center justify-between">
-      <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-        {children}
-      </span>
-      {aside}
-    </div>
-  );
-}
-
 // Unified compact StatCard — delegates to shared KpiCard so accent bar + sizing match.
 function StatCard({ icon, label, value, valueClass, sub }: {
   icon?: React.ReactNode; label: string; value: React.ReactNode; valueClass?: string; sub?: string;
 }) {
   void icon;
-  const accent: KpiAccent =
+  const accent: KpiTone =
     valueClass?.includes("text-success")      ? "success" :
     valueClass?.includes("text-info")         ? "info" :
-    valueClass?.includes("text-sev-critical") ? "sev-critical" :
+    valueClass?.includes("text-severity-critical") ? "severity-critical" :
     valueClass?.includes("text-warning")      ? "warning" :
-    valueClass?.includes("text-purple")       ? "purple" :
+    valueClass?.includes("text-violet")       ? "violet" :
     "primary";
-  return <KpiCard compact label={label} value={value} sub={sub} accent={accent} />;
+  return <KpiCard compact label={label} value={value} sub={sub} tone={accent} />;
 }
 
 function ChannelRecordingStatusPill({ status, hasCamera }: { status?: "live" | "offline"; hasCamera: boolean }) {
   if (!hasCamera) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-2xs font-bold uppercase tracking-wider text-muted-foreground/70">
+      <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-2xs font-bold uppercase tracking-wider text-muted-foreground">
         Empty
       </span>
     );
@@ -466,24 +474,21 @@ export function NvrDrawer({
   const [tab, setTab] = React.useState<DrawerTab>("overview");
   const [channelSearch, setChannelSearch] = React.useState("");
 
-  React.useEffect(() => {
+  // Reset whenever the drawer opens or switches to another NVR.
+  const nvrId = nvr?.id;
+  const [prevReset, setPrevReset] = React.useState({ open, nvrId });
+  if (prevReset.open !== open || prevReset.nvrId !== nvrId) {
+    setPrevReset({ open, nvrId });
     if (open) { setTab("overview"); setChannelSearch(""); }
-  }, [open, nvr?.id]);
+  }
 
   if (!nvr) {
     return (
-      <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-        <SheetContent side="right" showCloseButton={false} className="flex w-[min(860px,58vw)] max-w-[95vw] flex-col gap-0 p-0">
-          <SheetHeader className="border-b border-border bg-card px-5 py-4">
-            <div className="flex items-center justify-between">
-              <SheetTitle className="text-md text-muted-foreground">NVR not found</SheetTitle>
-              <button onClick={onClose} className="flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">
-                <X className="size-4" />
-              </button>
-            </div>
-          </SheetHeader>
-        </SheetContent>
-      </Sheet>
+      <DetailDrawer open={open} onOpenChange={(v) => !v && onClose()} size="lg">
+        <DetailDrawerHeader data-slot="nvr-drawer-header">
+          <DetailDrawerTitle className="text-md font-normal text-muted-foreground">NVR not found</DetailDrawerTitle>
+        </DetailDrawerHeader>
+      </DetailDrawer>
     );
   }
 
@@ -509,59 +514,213 @@ export function NvrDrawer({
   const linkedChannels = channelRows.filter((c) => c.cameraId);
   const availableChannelCount = nvr.channelCount - nvr.channelsInUse;
 
-  return (
-    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-      <SheetContent
-        side="right"
-        showCloseButton={false}
-        className="flex w-[min(860px,58vw)] max-w-[95vw] flex-col gap-0 p-0"
-      >
-        {/* Header */}
-        <SheetHeader className="border-b border-border bg-card px-5 py-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-                <StatusPill status={nvr.status} />
-                {nvr.status === "offline" && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-sev-critical/30 bg-sev-critical/10 px-2 py-0.5 text-2xs font-bold uppercase tracking-wider text-sev-critical">
-                    <AlertTriangle className="size-3" />
-                    NVR is offline
-                  </span>
-                )}
-              </div>
-              <div className="mb-1 flex items-center gap-2">
-                <SheetTitle className="min-w-0 text-lg font-bold"><TruncatedText text={nvr.name} /></SheetTitle>
-                <span className="rounded border border-border bg-muted px-1.5 py-px font-mono text-2xs text-muted-foreground">
-                  {nvr.id}
-                </span>
-              </div>
-              <p className="inline-flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
-                <MapPin className="size-3" />
-                {nvr.siteName} · {nvr.areaName}
-                <span className="text-muted-foreground/40">·</span>
-                <span className="font-mono">{nvr.model}</span>
-              </p>
-            </div>
-            <button
-              onClick={onClose}
-              className="mt-0.5 flex size-7 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+  /* Channel tables use tighter px-3 / py-2.5 cells than the page list. */
+  const chHead = "px-3";
+  const chCell = "px-3 py-2.5";
+  const channelCol: DataTableColumn<ChannelRow> = {
+    key: "ch",
+    header: "CH",
+    className: cn(chCell, "font-mono text-sm text-muted-foreground"),
+    headClassName: chHead,
+    cell: (ch) => `Ch ${String(ch.channel).padStart(2, "0")}`,
+  };
+  const recordingCol: DataTableColumn<ChannelRow> = {
+    key: "recording",
+    header: "RECORDING",
+    className: chCell,
+    headClassName: chHead,
+    cell: (ch) => <ChannelRecordingStatusPill status={ch.cameraStatus} hasCamera={!!ch.cameraId || !!ch.nvrManaged} />,
+  };
+  const locationCol: DataTableColumn<ChannelRow> = {
+    key: "location",
+    header: "LOCATION",
+    className: cn(chCell, "text-muted-foreground"),
+    headClassName: chHead,
+    cell: (ch) =>
+      ch.cameraArea ? (
+        <div className="flex flex-col gap-0.5">
+          <span className="inline-flex items-center gap-1 text-foreground">
+            <MapPin className="size-2.5" />
+            {ch.cameraArea}
+          </span>
+          <span className="text-xs">{ch.cameraSite}</span>
+        </div>
+      ) : (
+        "—"
+      ),
+  };
+
+  const statsColumns: DataTableColumn<ChannelRow>[] = [
+    channelCol,
+    {
+      key: "camera",
+      header: "CAMERA",
+      className: chCell,
+      headClassName: chHead,
+      cell: (ch) => (
+        <>
+          <Button variant="ghost"
+            onClick={() => ch.cameraId && onOpenCamera(ch.cameraId)}
+            className="h-auto font-normal justify-start whitespace-normal dark:hover:bg-info/15 inline-flex items-center gap-1.5 rounded-md border border-info/20 bg-info/5 px-2 py-1 text-xs text-info hover:bg-info/15 hover:text-info"
+          >
+            <Video className="size-3" />
+            <span className="font-mono">{ch.cameraId}</span>
+          </Button>
+          {ch.cameraName && (
+            <p className="mt-1 text-xs text-muted-foreground">{ch.cameraName}</p>
+          )}
+        </>
+      ),
+    },
+    recordingCol,
+    locationCol,
+    {
+      key: "storage",
+      header: "STORAGE USED",
+      className: chCell,
+      headClassName: chHead,
+      cell: (ch) => (
+        <span className="font-mono text-sm font-semibold text-foreground">
+          {ch.storageGb.toFixed(2)} GB
+        </span>
+      ),
+    },
+    {
+      key: "recordings",
+      header: "RECORDINGS",
+      className: cn(chCell, "font-semibold text-foreground"),
+      headClassName: chHead,
+      cell: (ch) => ch.recordings,
+    },
+  ];
+
+  const manageColumns: DataTableColumn<ChannelRow>[] = [
+    channelCol,
+    {
+      key: "camera",
+      header: "CAMERA",
+      className: chCell,
+      headClassName: chHead,
+      cell: (ch) => (
+        <>
+          {ch.cameraId ? (
+            <Button variant="ghost"
+              onClick={() => onOpenCamera(ch.cameraId!)}
+              className="h-auto font-normal justify-start whitespace-normal dark:hover:bg-info/15 inline-flex items-center gap-1.5 rounded-md border border-info/20 bg-info/5 px-2 py-1 text-xs text-info hover:bg-info/15 hover:text-info"
             >
-              <X className="size-4" />
-            </button>
+              <Video className="size-3" />
+              <span className="font-mono">{ch.cameraId}</span>
+            </Button>
+          ) : ch.nvrManaged ? (
+            <span className="inline-flex items-center gap-1 rounded-md border border-warning/30 bg-warning/10 px-2 py-1 text-xs font-semibold text-warning">
+              In use on NVR
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-md border border-success/30 bg-success/10 px-2 py-1 text-xs font-semibold text-success">
+              Available
+            </span>
+          )}
+          {ch.cameraName && (
+            <p className="mt-1 text-xs text-muted-foreground">{ch.cameraName}</p>
+          )}
+        </>
+      ),
+    },
+    recordingCol,
+    locationCol,
+    {
+      key: "ip",
+      header: "IP",
+      className: cn(chCell, "font-mono text-sm text-muted-foreground"),
+      headClassName: chHead,
+      cell: (ch) => {
+        const cam = ch.cameraId ? MOCK_CAMERAS.find((c) => c.id === ch.cameraId) : null;
+        return cam?.ipAddress ?? ch.nvrIpAddress ?? "—";
+      },
+    },
+    {
+      key: "linkedOn",
+      header: "LINKED ON",
+      className: cn(chCell, "text-muted-foreground"),
+      headClassName: chHead,
+      cell: (ch) =>
+        ch.linkedAtDisplay ? (
+          <div className="inline-flex items-center gap-1 text-sm">
+            <Calendar className="size-3 opacity-60" />
+            {ch.linkedAtDisplay}
           </div>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        ),
+    },
+    {
+      key: "action",
+      header: "ACTION",
+      className: chCell,
+      headClassName: chHead,
+      cell: (ch) =>
+        ch.cameraId ? (
+          <Button variant="ghost" size="icon-sm"
+            onClick={() => onUnlink(ch.channel)}
+            title="Unlink camera"
+            aria-label="Unlink camera"
+            className="px-0 font-normal gap-0 text-[length:inherit] whitespace-normal dark:hover:bg-severity-critical/10 flex size-7 items-center justify-center rounded-md border border-severity-critical/30 text-severity-critical transition-colors hover:bg-severity-critical/10 hover:text-severity-critical"
+          >
+            <Unlink className="size-3.5" />
+          </Button>
+        ) : ch.nvrManaged ? (
+          <span className="text-xs text-muted-foreground">NVR managed</span>
+        ) : (
+          <Button variant="ghost" size="icon-sm"
+            onClick={() => onLinkCamera(ch.channel)}
+            title="Link camera"
+            aria-label="Link camera"
+            className="px-0 font-normal gap-0 text-[length:inherit] whitespace-normal dark:hover:bg-primary/20 flex size-7 items-center justify-center rounded-md border border-primary/40 bg-primary/10 text-primary-ink transition-colors hover:bg-primary/20 hover:text-primary-ink"
+          >
+            <Link2 className="size-3.5" />
+          </Button>
+        ),
+    },
+  ];
+
+  return (
+    <DetailDrawer open={open} onOpenChange={(v) => !v && onClose()} size="lg">
+        {/* Header */}
+        <DetailDrawerHeader data-slot="nvr-drawer-header">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusPill status={nvr.status} />
+            {nvr.status === "offline" && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-severity-critical/30 bg-severity-critical/10 px-2 py-0.5 text-2xs font-bold uppercase tracking-wider text-severity-critical">
+                <AlertTriangle className="size-3" />
+                NVR is offline
+              </span>
+            )}
+          </div>
+          <div className="flex min-w-0 items-center gap-2">
+            <DetailDrawerTitle><TruncatedText text={nvr.name} /></DetailDrawerTitle>
+            <span className="rounded border border-border bg-muted px-1.5 py-px font-mono text-2xs text-muted-foreground">
+              {nvr.id}
+            </span>
+          </div>
+          <DetailDrawerDescription className="gap-x-1.5">
+            <MapPin />
+            {nvr.siteName} · {nvr.areaName}
+            <span className="text-muted-foreground">·</span>
+            <span className="font-mono">{nvr.model}</span>
+          </DetailDrawerDescription>
 
           {/* Tabs */}
-          <div className="mt-3 flex items-center gap-1">
+          <div data-slot="nvr-drawer-tabs" className="mt-1.5 flex items-center gap-1">
             {[
               { key: "overview" as const, label: "Overview",           icon: Layers },
               { key: "channels" as const, label: "Channel Management", icon: Cable, badge: nvr.channelCount },
             ].map(({ key, label, icon: Icon, badge }) => (
-              <button
+              <ItemButton variant="plain" selected={tab === key}
                 key={key}
                 onClick={() => setTab(key)}
-                className={cn(
+                className={cn("w-auto text-center", 
                   "relative flex items-center gap-1.5 px-3 py-2 text-base font-semibold transition-colors",
-                  tab === key ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                  tab === key ? "text-primary-ink" : "text-muted-foreground hover:text-foreground"
                 )}
               >
                 <Icon className="size-3.5" />
@@ -572,16 +731,16 @@ export function NvrDrawer({
                   </span>
                 )}
                 {tab === key && <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-primary" />}
-              </button>
+              </ItemButton>
             ))}
           </div>
-        </SheetHeader>
+        </DetailDrawerHeader>
 
         {/* Overview tab */}
         {tab === "overview" && (
-          <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          <DetailDrawerBody data-slot="nvr-drawer-overview">
             {/* 4 KPI strip */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div data-slot="nvr-drawer-kpis" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <StatCard
                 icon={<Cable className="size-3 text-success" />}
                 label="Available Channels"
@@ -616,40 +775,27 @@ export function NvrDrawer({
             </div>
 
             {/* Device Information */}
-            <div>
-              <SectionTitle>Device Information</SectionTitle>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border border-border bg-card p-4">
-                {(
-                  [
-                    ["Device Type",   "NVR"],
-                    ["NVR Name",      nvr.name],
-                    ["NVR ID",        <span className="font-mono text-xs text-primary">{nvr.id}</span>],
-                    ["Status",        <StatusPill status={nvr.status} />],
-                    ["Manufacturer",  nvr.model.split(" ")[0] || "—"],
-                    ["Model",         <span className="font-mono text-xs">{nvr.model}</span>],
-                    ["Site Location", nvr.siteName],
-                    ["Area",          nvr.areaName],
-                    ["IP Address",    <span className="font-mono text-xs">{nvr.ipAddress}</span>],
-                    ["HTTP Port",     <span className="font-mono text-xs">{nvr.httpPort}</span>],
-                    ["Username",      <span className="font-mono text-xs">{nvr.username || "—"}</span>],
-                    ["Password",      <RevealValue value={nvr.password} />],
-                    ["Channels",      <span className="font-semibold">{nvr.channelsInUse} / {nvr.channelCount} in use</span>],
-                    ["Cleanup",       <span className="capitalize">{nvr.cleanupSchedule.replace(/-/g, " ")}</span>],
-                  ] as [string, React.ReactNode][]
-                ).map(([label, value]) => (
-                  <div key={label as string} className="flex flex-col gap-0.5">
-                    <span className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">
-                      {label}
-                    </span>
-                    <span className="text-base font-medium text-foreground">{value}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <DetailDrawerSection data-slot="nvr-drawer-device-info" title="Device Information">
+              <DescriptionList columns={2} variant="card">
+                <DescriptionItem label="Device Type">NVR</DescriptionItem>
+                <DescriptionItem label="NVR Name">{nvr.name}</DescriptionItem>
+                <DescriptionItem label="NVR ID" mono><span className="text-primary-ink">{nvr.id}</span></DescriptionItem>
+                <DescriptionItem label="Status"><StatusPill status={nvr.status} /></DescriptionItem>
+                <DescriptionItem label="Manufacturer">{nvr.model.split(" ")[0] || "—"}</DescriptionItem>
+                <DescriptionItem label="Model" mono>{nvr.model}</DescriptionItem>
+                <DescriptionItem label="Site Location">{nvr.siteName}</DescriptionItem>
+                <DescriptionItem label="Area">{nvr.areaName}</DescriptionItem>
+                <DescriptionItem label="IP Address" mono>{nvr.ipAddress}</DescriptionItem>
+                <DescriptionItem label="HTTP Port" mono>{nvr.httpPort}</DescriptionItem>
+                <DescriptionItem label="Username" mono>{nvr.username || "—"}</DescriptionItem>
+                <DescriptionItem label="Password"><RevealValue value={nvr.password} /></DescriptionItem>
+                <DescriptionItem label="Channels"><span className="font-semibold">{nvr.channelsInUse} / {nvr.channelCount} in use</span></DescriptionItem>
+                <DescriptionItem label="Cleanup"><span className="capitalize">{nvr.cleanupSchedule.replace(/-/g, " ")}</span></DescriptionItem>
+              </DescriptionList>
+            </DetailDrawerSection>
 
             {/* NVR Recording Storage */}
-            <div>
-              <SectionTitle>NVR Recording Storage</SectionTitle>
+            <DetailDrawerSection data-slot="nvr-drawer-storage" title="NVR Recording Storage">
               <div className="rounded-xl border border-border bg-card p-4">
                 <div className="grid grid-cols-[160px_1fr] items-center gap-5">
                   <StorageDonut usedPct={usedPct} band={band} size={140} />
@@ -664,7 +810,7 @@ export function NvrDrawer({
                           BAND_STYLES[band].text,
                           band === "healthy" ? "border-success/30 bg-success/10" :
                           band === "warning" ? "border-warning/30 bg-warning/10" :
-                          "border-sev-critical/30 bg-sev-critical/10"
+                          "border-severity-critical/30 bg-severity-critical/10"
                         )}
                       >
                         {BAND_STYLES[band].label}
@@ -696,7 +842,7 @@ export function NvrDrawer({
                   <div>
                     <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Est. Time Remaining</p>
                     <p className={cn("mt-0.5 text-md font-bold",
-                      estDaysRemaining < 7 ? "text-sev-critical" : estDaysRemaining < 30 ? "text-warning" : "text-success"
+                      estDaysRemaining < 7 ? "text-severity-critical" : estDaysRemaining < 30 ? "text-warning" : "text-success"
                     )}>
                       {estDaysRemaining} days
                     </p>
@@ -704,256 +850,97 @@ export function NvrDrawer({
                 </div>
 
                 {band === "critical" && (
-                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-sev-critical/30 bg-sev-critical/[0.06] px-3 py-2.5 text-xs text-muted-foreground">
-                    <AlertTriangle className="size-3.5 flex-shrink-0 text-sev-critical" />
+                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-severity-critical/30 bg-severity-critical/[0.06] px-3 py-2.5 text-xs text-muted-foreground">
+                    <AlertTriangle className="size-3.5 flex-shrink-0 text-severity-critical" />
                     Auto-cleanup is deleting recordings older than the retention window. Events older than that lose replayable footage.
                   </div>
                 )}
               </div>
-            </div>
+            </DetailDrawerSection>
 
             {/* Recording Statistics by Channel */}
-            <div>
-              <SectionTitle
-                aside={
-                  <div className="flex items-center gap-1.5">
-                    <Button variant="outline" size="sm" className="gap-1.5" onClick={onCleanup}>
-                      <Sparkles className="size-3.5" />
-                      Clean Up Storage
-                    </Button>
-                  </div>
-                }
-              >
-                Recording Statistics by Channel ({linkedChannels.length})
-              </SectionTitle>
+            <DetailDrawerSection
+              data-slot="nvr-drawer-channel-stats"
+              title={`Recording Statistics by Channel (${linkedChannels.length})`}
+              action={
+                <div className="flex items-center gap-1.5">
+                  <Button variant="outline" size="sm" className="gap-1.5" onClick={onCleanup}>
+                    <Sparkles className="size-3.5" />
+                    Clean Up Storage
+                  </Button>
+                </div>
+              }
+            >
               {nvr.status === "offline" && (
-                <div className="mb-2 flex items-start gap-2 rounded-lg border border-sev-critical/30 bg-sev-critical/[0.06] px-3 py-2 text-xs">
-                  <AlertTriangle className="size-3.5 flex-shrink-0 text-sev-critical" />
+                <div className="flex items-start gap-2 rounded-lg border border-severity-critical/30 bg-severity-critical/[0.06] px-3 py-2 text-xs">
+                  <AlertTriangle className="size-3.5 flex-shrink-0 text-severity-critical" />
                   <p className="text-muted-foreground">
-                    <strong className="text-sev-critical">Recording Disabled:</strong> This NVR is currently offline and recording is paused until it reconnects.
+                    <strong className="text-severity-critical">Recording Disabled:</strong> This NVR is currently offline and recording is paused until it reconnects.
                   </p>
                 </div>
               )}
               <div className="overflow-hidden rounded-xl border border-border bg-card">
-                <table className="w-full">
-                  <thead className="bg-muted/30">
-                    <tr className="border-b border-border text-left">
-                      {["CH", "CAMERA", "RECORDING", "LOCATION", "STORAGE USED", "RECORDINGS"].map((h) => (
-                        <th
-                          key={h}
-                          className="px-3 py-2.5 font-mono text-2xs uppercase tracking-[0.15em] text-muted-foreground/60"
-                        >
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/60">
-                    {linkedChannels.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="px-3 py-8 text-center text-sm text-muted-foreground">
-                          No cameras linked to this NVR yet.
-                        </td>
-                      </tr>
-                    ) : (
-                      linkedChannels.map((ch) => (
-                        <tr key={ch.channel} className="group text-base transition-colors hover:bg-muted/20">
-                          <td className="px-3 py-2.5 font-mono text-sm text-muted-foreground">
-                            Ch {String(ch.channel).padStart(2, "0")}
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <button
-                              onClick={() => ch.cameraId && onOpenCamera(ch.cameraId)}
-                              className="inline-flex items-center gap-1.5 rounded-md border border-info/20 bg-info/5 px-2 py-1 text-xs text-info hover:bg-info/15"
-                            >
-                              <Video className="size-3" />
-                              <span className="font-mono">{ch.cameraId}</span>
-                            </button>
-                            {ch.cameraName && (
-                              <p className="mt-1 text-xs text-muted-foreground">{ch.cameraName}</p>
-                            )}
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <ChannelRecordingStatusPill status={ch.cameraStatus} hasCamera={!!ch.cameraId || !!ch.nvrManaged} />
-                          </td>
-                          <td className="px-3 py-2.5 text-muted-foreground">
-                            {ch.cameraArea ? (
-                              <div className="flex flex-col gap-0.5">
-                                <span className="inline-flex items-center gap-1 text-foreground">
-                                  <MapPin className="size-2.5" />
-                                  {ch.cameraArea}
-                                </span>
-                                <span className="text-xs">{ch.cameraSite}</span>
-                              </div>
-                            ) : (
-                              "—"
-                            )}
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <span className="font-mono text-sm font-semibold text-foreground">
-                              {ch.storageGb.toFixed(2)} GB
-                            </span>
-                          </td>
-                          <td className="px-3 py-2.5 font-semibold text-foreground">{ch.recordings}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+                <DataTable
+                  variant="list"
+                  columns={statsColumns}
+                  data={linkedChannels}
+                  getRowId={(ch) => String(ch.channel)}
+                  empty={{ variant: "inline", title: "No cameras linked to this NVR yet." }}
+                />
               </div>
-            </div>
-          </div>
+            </DetailDrawerSection>
+          </DetailDrawerBody>
         )}
 
         {/* Channel Management tab */}
         {tab === "channels" && (
-          <div className="flex-1 space-y-4 overflow-y-auto p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="relative max-w-sm flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={channelSearch}
-                  onChange={(e) => setChannelSearch(e.target.value)}
-                  placeholder="Search by channel, camera ID, or area…"
-                  className="h-9 w-full pl-9 text-base"
-                />
-              </div>
+          <DetailDrawerBody data-slot="nvr-drawer-channels" className="gap-4">
+            <Toolbar data-slot="nvr-drawer-channels-toolbar" className="flex-nowrap justify-between gap-3">
+              <ToolbarSearch value={channelSearch} onChange={setChannelSearch} placeholder="Search by channel, camera ID, or area…" className="max-w-sm flex-1 sm:w-full" />
               <p className="text-sm text-muted-foreground">
                 <strong className="text-foreground">{filteredChannels.length}</strong> / {nvr.channelCount} channels
               </p>
-            </div>
+            </Toolbar>
 
-            <div className="overflow-hidden rounded-xl border border-border bg-card">
-              <table className="w-full">
-                <thead className="bg-muted/30">
-                  <tr className="border-b border-border text-left">
-                    {["CH", "CAMERA", "RECORDING", "LOCATION", "IP", "LINKED ON", "ACTION"].map((h) => (
-                      <th
-                        key={h}
-                        className="px-3 py-2.5 font-mono text-2xs uppercase tracking-[0.15em] text-muted-foreground/60"
-                      >
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {filteredChannels.map((ch) => {
-                    const cam = ch.cameraId ? MOCK_CAMERAS.find((c) => c.id === ch.cameraId) : null;
-                    return (
-                      <tr key={ch.channel} className="text-base transition-colors hover:bg-muted/20">
-                        <td className="px-3 py-2.5 font-mono text-sm text-muted-foreground">
-                          Ch {String(ch.channel).padStart(2, "0")}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          {ch.cameraId ? (
-                            <button
-                              onClick={() => onOpenCamera(ch.cameraId!)}
-                              className="inline-flex items-center gap-1.5 rounded-md border border-info/20 bg-info/5 px-2 py-1 text-xs text-info hover:bg-info/15"
-                            >
-                              <Video className="size-3" />
-                              <span className="font-mono">{ch.cameraId}</span>
-                            </button>
-                          ) : ch.nvrManaged ? (
-                            <span className="inline-flex items-center gap-1 rounded-md border border-warning/30 bg-warning/10 px-2 py-1 text-xs font-semibold text-warning">
-                              In use on NVR
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-md border border-success/30 bg-success/10 px-2 py-1 text-xs font-semibold text-success">
-                              Available
-                            </span>
-                          )}
-                          {ch.cameraName && (
-                            <p className="mt-1 text-xs text-muted-foreground">{ch.cameraName}</p>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <ChannelRecordingStatusPill status={ch.cameraStatus} hasCamera={!!ch.cameraId || !!ch.nvrManaged} />
-                        </td>
-                        <td className="px-3 py-2.5 text-muted-foreground">
-                          {ch.cameraArea ? (
-                            <div className="flex flex-col gap-0.5">
-                              <span className="inline-flex items-center gap-1 text-foreground">
-                                <MapPin className="size-2.5" />
-                                {ch.cameraArea}
-                              </span>
-                              <span className="text-xs">{ch.cameraSite}</span>
-                            </div>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5 font-mono text-sm text-muted-foreground">
-                          {cam?.ipAddress ?? ch.nvrIpAddress ?? "—"}
-                        </td>
-                        <td className="px-3 py-2.5 text-muted-foreground">
-                          {ch.linkedAtDisplay ? (
-                            <div className="inline-flex items-center gap-1 text-sm">
-                              <Calendar className="size-3 opacity-60" />
-                              {ch.linkedAtDisplay}
-                            </div>
-                          ) : (
-                            <span className="text-xs text-muted-foreground/50">—</span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          {ch.cameraId ? (
-                            <button
-                              onClick={() => onUnlink(ch.channel)}
-                              title="Unlink camera"
-                              aria-label="Unlink camera"
-                              className="flex size-7 items-center justify-center rounded-md border border-sev-critical/30 text-sev-critical transition-colors hover:bg-sev-critical/10"
-                            >
-                              <Unlink className="size-3.5" />
-                            </button>
-                          ) : ch.nvrManaged ? (
-                            <span className="text-xs text-muted-foreground/70">NVR managed</span>
-                          ) : (
-                            <button
-                              onClick={() => onLinkCamera(ch.channel)}
-                              title="Link camera"
-                              aria-label="Link camera"
-                              className="flex size-7 items-center justify-center rounded-md border border-primary/40 bg-primary/10 text-primary transition-colors hover:bg-primary/20"
-                            >
-                              <Link2 className="size-3.5" />
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div data-slot="nvr-drawer-channels-table" className="overflow-hidden rounded-xl border border-border bg-card">
+              <DataTable
+                variant="list"
+                columns={manageColumns}
+                data={filteredChannels}
+                getRowId={(ch) => String(ch.channel)}
+                empty={{ variant: "inline", title: "No channels match the search." }}
+              />
             </div>
-          </div>
+          </DetailDrawerBody>
         )}
 
         {/* Footer */}
-        <div className="flex items-center gap-2 border-t border-border bg-card px-5 py-3.5">
-          <Button size="sm" className="gap-1.5" onClick={onEdit}>
-            <Pencil className="size-3.5" />
-            Edit NVR
-          </Button>
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={onExportAll}>
-            <Download className="size-3.5" />
-            Export Recordings
-          </Button>
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={onManualSync}>
-            <RefreshCw className="size-3.5" />
-            Manual Sync
-          </Button>
+        <DetailDrawerFooter data-slot="nvr-drawer-footer" className="gap-2">
+          <DetailDrawerFooterStart className="gap-2">
+            <Button size="sm" className="gap-1.5" onClick={onEdit}>
+              <Pencil className="size-3.5" />
+              Edit NVR
+            </Button>
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={onExportAll}>
+              <Download className="size-3.5" />
+              Export Recordings
+            </Button>
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={onManualSync}>
+              <RefreshCw className="size-3.5" />
+              Manual Sync
+            </Button>
+          </DetailDrawerFooterStart>
           <Button
             variant="outline"
             size="sm"
-            className="ml-auto gap-1.5 border-sev-critical/40 text-sev-critical hover:bg-sev-critical/10"
+            className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
             onClick={onDelete}
           >
             <Trash2 className="size-3.5" />
             Delete NVR
           </Button>
-        </div>
-      </SheetContent>
-    </Sheet>
+        </DetailDrawerFooter>
+    </DetailDrawer>
   );
 }
 
@@ -987,20 +974,23 @@ export function ExportRecordingsModal({
   const [range, setRange] = React.useState<ExportRange>("all");
   const [format, setFormat] = React.useState<ExportFormat>("zip");
 
-  React.useEffect(() => {
+  // Load defaults when the modal opens (or the NVR changes while open).
+  const nvrId = nvr?.id;
+  const [prevLoad, setPrevLoad] = React.useState<{ open: boolean; nvrId: string | undefined } | null>(null);
+  if (prevLoad === null || prevLoad.open !== open || prevLoad.nvrId !== nvrId) {
+    setPrevLoad({ open, nvrId });
     if (open && nvr) {
       // Pre-select all linked channels
       setChannels(nvr.channels.filter((c) => c.cameraId).map((c) => c.channel));
       setRange("all");
       setFormat("zip");
     }
-  }, [open, nvr?.id]);
+  }
 
   if (!nvr) return null;
 
   const rows = buildChannelRows(nvr).filter((c) => c.cameraId);
   const allSelected = rows.length > 0 && rows.every((r) => channels.includes(r.channel));
-  const someSelected = !allSelected && rows.some((r) => channels.includes(r.channel));
 
   const selectedRows = rows.filter((r) => channels.includes(r.channel));
   const totalGb = selectedRows.reduce((acc, r) => acc + r.storageGb, 0);
@@ -1018,146 +1008,56 @@ export function ExportRecordingsModal({
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
       <ModalContent size="lg">
-        <ModalHeader
-          title="Export Recordings"
-          description={<>Download recordings from selected channels on <strong className="text-foreground">{nvr.name}</strong>.</>}
-        />
-        <ModalBody className="space-y-4">
-          {/* Channels */}
-          <div>
-            <div className="mb-1.5 flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Channels to Export
-              </p>
-              <button onClick={toggleAll} className="text-xs text-primary hover:underline">
-                {allSelected ? "Unselect all" : "Select all"}
-              </button>
-            </div>
-            {rows.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-                No channels with recordings.
-              </div>
-            ) : (
-              <div className="max-h-[200px] space-y-1.5 overflow-y-auto pr-1">
-                {rows.map((ch) => {
-                  const checked = channels.includes(ch.channel);
-                  return (
-                    <button
-                      key={ch.channel}
-                      onClick={() => toggleChannel(ch.channel)}
-                      className={cn(
-                        "flex w-full items-center gap-3 rounded-lg border bg-background px-3 py-2.5 text-left transition-colors",
-                        checked ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"
-                      )}
-                    >
-                      <div className={cn(
-                        "flex size-4 flex-shrink-0 items-center justify-center rounded border",
-                        checked ? "border-primary bg-primary" : "border-muted-foreground/40"
-                      )}>
-                        {checked && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <TruncatedText
-                          title={`${ch.cameraName} (Channel ${ch.channel})`}
-                          className="text-base font-semibold text-foreground"
-                        >
-                          {ch.cameraName} <span className="font-mono text-xs text-muted-foreground">(Channel {ch.channel})</span>
-                        </TruncatedText>
-                        <p className="text-xs text-muted-foreground">
-                          {ch.cameraSite} · {ch.cameraArea}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-mono text-sm font-semibold text-foreground">{ch.storageGb.toFixed(2)} GB</p>
-                        <p className="text-2xs text-muted-foreground">{ch.recordings} files</p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            {someSelected && (
-              <p className="mt-1 text-xs text-muted-foreground">
-                {channels.length} of {rows.length} channels selected
-              </p>
-            )}
-          </div>
-
-          {/* Date range */}
-          <div>
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Date Range
-            </p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {EXPORT_RANGES.map((r) => (
-                <button
-                  key={r.value}
-                  onClick={() => setRange(r.value)}
-                  className={cn(
-                    "rounded-md border px-2.5 py-1 text-sm font-semibold transition-colors",
-                    range === r.value
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
-                  )}
-                >
-                  {r.label}
-                </button>
+        <ModalHeader title="Export Recordings" description={`Download recordings from selected channels on ${nvr.name}.`} />
+        <ModalBody className="space-y-5">
+          <p className={MODAL_NOTE}>
+            Download recordings from <strong>{nvr.name}</strong>.
+          </p>
+          <ModalField label="Channels">
+            <CheckList
+              head={
+                rows.length > 1 ? (
+                  <CheckListSelectAll checked={allSelected} onToggle={toggleAll} count={`${selectedRows.length} of ${rows.length}`} />
+                ) : undefined
+              }
+              empty={rows.length === 0 ? <CheckListEmpty>No channels with recordings.</CheckListEmpty> : undefined}
+            >
+              {rows.map((ch) => (
+                <CheckRow
+                  key={ch.channel}
+                  checked={channels.includes(ch.channel)}
+                  onToggle={() => toggleChannel(ch.channel)}
+                  label={`Export channel ${ch.channel}`}
+                  title={
+                    <>
+                      {ch.cameraName} <span className="font-mono text-muted-foreground">· Ch {ch.channel}</span>
+                    </>
+                  }
+                  meta={[ch.cameraSite, ch.cameraArea].filter(Boolean).join(" · ")}
+                  aside={
+                    <span className="font-mono text-2xs text-muted-foreground">
+                      {ch.storageGb.toFixed(2)} GB · {ch.recordings} files
+                    </span>
+                  }
+                />
               ))}
-            </div>
-          </div>
-
-          {/* Format */}
-          <div>
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Export Format
-            </p>
-            <div className="space-y-2">
-              {EXPORT_FORMATS.map((f) => (
-                <button
-                  key={f.value}
-                  onClick={() => setFormat(f.value)}
-                  className={cn(
-                    "flex w-full items-start gap-3 rounded-lg border bg-background p-3 text-left transition-colors",
-                    format === f.value ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"
-                  )}
-                >
-                  <div className={cn(
-                    "mt-0.5 flex size-4 flex-shrink-0 items-center justify-center rounded-full border",
-                    format === f.value ? "border-primary" : "border-muted-foreground/40"
-                  )}>
-                    {format === f.value && <span className="size-2 rounded-full bg-primary" />}
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-base font-semibold text-foreground">{f.label}</p>
-                    <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{f.desc}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Summary */}
-          {canSubmit && (
-            <div className="rounded-lg border border-info/30 bg-info/[0.06] px-3.5 py-2.5">
-              <p className="text-sm text-muted-foreground">
-                Exporting <strong className="text-foreground">{recordingCount}</strong> recordings
-                ({totalGb.toFixed(2)} GB) from <strong className="text-foreground">{channels.length}</strong> channel{channels.length === 1 ? "" : "s"} —
-                <strong className="text-foreground"> {EXPORT_RANGES.find((r) => r.value === range)?.label}</strong> ·
-                <strong className="text-foreground"> {EXPORT_FORMATS.find((f) => f.value === format)?.label}</strong>
-              </p>
-            </div>
-          )}
+            </CheckList>
+          </ModalField>
+          <ModalField label="Date Range">
+            <OptionChips value={range} options={EXPORT_RANGES} onChange={setRange} />
+          </ModalField>
+          <ModalField label="Format" hint={EXPORT_FORMATS.find((x) => x.value === format)?.desc}>
+            <ModalSelect value={format} onChange={(v) => setFormat(v as ExportFormat)} placeholder="Select format" options={EXPORT_FORMATS} />
+          </ModalField>
         </ModalBody>
-        <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button
-            size="sm"
-            disabled={!canSubmit}
-            onClick={() => onConfirm({ channels, range, format, totalGb, recordingCount })}
-            className="gap-1.5"
-          >
-            <Download className="size-3.5" />
-            Export {totalGb > 0 ? `(${totalGb.toFixed(2)} GB)` : ""}
+        <ModalFooter align="between">
+          <span className="min-w-0 truncate text-xs text-muted-foreground">
+            {canSubmit
+              ? `${selectedRows.length} channel${selectedRows.length === 1 ? "" : "s"} · ${recordingCount} files · ${totalGb.toFixed(2)} GB`
+              : "No channels selected"}
+          </span>
+          <Button size="sm" disabled={!canSubmit} onClick={() => onConfirm({ channels, range, format, totalGb, recordingCount })}>
+            Export
           </Button>
         </ModalFooter>
       </ModalContent>
@@ -1181,9 +1081,13 @@ export function CleanupStorageModal({
   const [ageDays, setAgeDays] = React.useState(30);
   const [picked, setPicked] = React.useState<number[]>([]);
 
-  React.useEffect(() => {
+  // Reset whenever the modal opens or switches to another NVR.
+  const nvrId = nvr?.id;
+  const [prevReset, setPrevReset] = React.useState({ open, nvrId });
+  if (prevReset.open !== open || prevReset.nvrId !== nvrId) {
+    setPrevReset({ open, nvrId });
     if (open) { setMethod("age"); setAgeDays(30); setPicked([]); }
-  }, [open, nvr?.id]);
+  }
 
   if (!nvr) return null;
 
@@ -1194,158 +1098,74 @@ export function CleanupStorageModal({
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
       <ModalContent size="lg">
-        <ModalHeader
-          title="Clean up Storage"
-          description="Free space by removing recordings that fall outside the retention window."
-        />
-
-        <ModalBody className="space-y-4">
-          {/* Current capacity */}
-          <div className="rounded-lg border border-border bg-background p-3.5">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Storage Capacity
+        <ModalHeader title="Clean up Storage" description="Free space by removing recordings that fall outside the retention window." />
+        <ModalBody className="space-y-5">
+          <div className="space-y-2">
+            <p className={MODAL_NOTE}>
+              <strong>{nvr.name}</strong> is using <strong>{nvr.usedStorageGb.toLocaleString()} GB</strong> of{" "}
+              {nvr.totalStorageGb.toLocaleString()} GB ({usedPct}%).
             </p>
-            <div className="mb-2 flex items-baseline justify-between gap-2">
-              <span className="font-mono text-sm text-muted-foreground">
-                <strong className="text-foreground">{nvr.usedStorageGb.toLocaleString()} GB</strong> of {nvr.totalStorageGb.toLocaleString()} GB used
-              </span>
-              <span className={cn("text-sm font-semibold", BAND_STYLES[storageBandFor(nvr.usedStorageGb, nvr.totalStorageGb)].text)}>
-                {usedPct}%
-              </span>
-            </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-              <div
-                className={cn("h-full", BAND_STYLES[storageBandFor(nvr.usedStorageGb, nvr.totalStorageGb)].bar)}
-                style={{ width: `${usedPct}%` }}
-              />
-            </div>
+            <Progress value={usedPct} aria-label="Storage used" className="h-1.5 bg-muted" />
           </div>
-
-          {/* Method picker */}
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Clean up Method
-            </p>
-            <div className="space-y-2">
-              {[
-                { value: "age" as const,     title: "Age Based Clean up",     desc: "Remove recordings older than a specific number of days" },
-                { value: "channel" as const, title: "Channel Based Clean up", desc: "Remove recordings from specific channels" },
-              ].map((opt) => (
-                <button
-                  key={opt.value}
-                  onClick={() => setMethod(opt.value)}
-                  className={cn(
-                    "flex w-full items-start gap-3 rounded-lg border bg-background p-3 text-left transition-colors",
-                    method === opt.value ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"
-                  )}
-                >
-                  <div className={cn(
-                    "mt-0.5 flex size-4 flex-shrink-0 items-center justify-center rounded-full border",
-                    method === opt.value ? "border-primary" : "border-muted-foreground/40"
-                  )}>
-                    {method === opt.value && <span className="size-2 rounded-full bg-primary" />}
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-base font-semibold text-foreground">{opt.title}</p>
-                    <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{opt.desc}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {method === "age" && (
-            <div>
-              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Remove recordings older than
-              </p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {[7, 14, 30, 60, 90].map((d) => (
-                  <button
-                    key={d}
-                    onClick={() => setAgeDays(d)}
-                    className={cn(
-                      "rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors",
-                      ageDays === d
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
-                    )}
-                  >
-                    {d} days
-                  </button>
+          <ModalField label="Clean up by">
+            <OptionChips
+              value={method}
+              options={[
+                { value: "age" as const, label: "Age" },
+                { value: "channel" as const, label: "Channel" },
+              ]}
+              onChange={setMethod}
+            />
+          </ModalField>
+          {method === "age" ? (
+            <ModalField label="Remove recordings older than">
+              <OptionChips value={ageDays} options={CLEANUP_AGE_OPTIONS} onChange={setAgeDays} />
+            </ModalField>
+          ) : (
+            <ModalField label="Channels to clean up">
+              <CheckList empty={linkedChannels.length === 0 ? <CheckListEmpty>No channels with recordings.</CheckListEmpty> : undefined}>
+                {linkedChannels.map((ch) => (
+                  <CheckRow
+                    key={ch.channel}
+                    checked={picked.includes(ch.channel)}
+                    onToggle={() =>
+                      setPicked((curr) => (curr.includes(ch.channel) ? curr.filter((c) => c !== ch.channel) : [...curr, ch.channel]))
+                    }
+                    label={`Clean up channel ${ch.channel}`}
+                    title={
+                      <>
+                        {ch.cameraName} <span className="font-mono text-muted-foreground">· Ch {ch.channel}</span>
+                      </>
+                    }
+                    meta={[ch.cameraSite, ch.cameraArea].filter(Boolean).join(" · ")}
+                    aside={
+                      <span className="font-mono text-2xs text-muted-foreground">
+                        {ch.storageGb.toFixed(2)} GB · {ch.recordings} files
+                      </span>
+                    }
+                  />
                 ))}
-              </div>
-            </div>
-          )}
-
-          {method === "channel" && (
-            <div>
-              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Select Channel*
-              </p>
-              {linkedChannels.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-                  No channels with recordings.
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  {linkedChannels.map((ch) => {
-                    const checked = picked.includes(ch.channel);
-                    return (
-                      <button
-                        key={ch.channel}
-                        onClick={() =>
-                          setPicked((curr) => curr.includes(ch.channel) ? curr.filter((c) => c !== ch.channel) : [...curr, ch.channel])
-                        }
-                        className={cn(
-                          "flex w-full items-center gap-3 rounded-lg border bg-background px-3 py-2.5 text-left transition-colors",
-                          checked ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"
-                        )}
-                      >
-                        <div className={cn(
-                          "flex size-4 flex-shrink-0 items-center justify-center rounded border",
-                          checked ? "border-primary bg-primary" : "border-muted-foreground/40"
-                        )}>
-                          {checked && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <TruncatedText
-                            title={`${ch.cameraName} (Channel ${ch.channel})`}
-                            className="text-base font-semibold text-foreground"
-                          >
-                            {ch.cameraName} <span className="font-mono text-xs text-muted-foreground">(Channel {ch.channel})</span>
-                          </TruncatedText>
-                          <p className="text-xs text-muted-foreground">{ch.cameraSite} · {ch.cameraArea}</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="font-mono text-sm font-semibold text-foreground">{ch.storageGb.toFixed(2)} GB</p>
-                          <p className="text-2xs text-muted-foreground">{ch.recordings} Recordings</p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+              </CheckList>
+            </ModalField>
           )}
         </ModalBody>
-
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
           <Button
+            variant="destructive"
             size="sm"
             disabled={!canSubmit}
             onClick={() => onConfirm(method, method === "age" ? { ageDays } : { channels: picked })}
-            className="gap-1.5"
           >
-            <Sparkles className="size-3.5" />
-            Confirm
+            Clean Up
           </Button>
         </ModalFooter>
       </ModalContent>
     </Modal>
   );
 }
+
+/** Age presets for storage cleanup, shared by the cleanup modal and the NVR forms. */
+const CLEANUP_AGE_OPTIONS = [7, 14, 30, 60, 90].map((d) => ({ value: d, label: `${d} days` }));
 
 /* ── Clean Up Running (progress) modal ───────────────────────────────────── */
 
@@ -1360,8 +1180,15 @@ export function CleanupRunningModal({
   const [progress, setProgress] = React.useState(0);
   const [processed, setProcessed] = React.useState(0);
 
+  // Reset progress when the modal closes.
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (!open) { setProgress(0); setProcessed(0); }
+  }
+
   React.useEffect(() => {
-    if (!open) { setProgress(0); setProcessed(0); return; }
+    if (!open) return;
     let pct = 0;
     const interval = setInterval(() => {
       pct += 7 + Math.random() * 8;
@@ -1373,58 +1200,32 @@ export function CleanupRunningModal({
     return () => clearInterval(interval);
   }, [open, totalToProcess]);
 
+  const done = progress >= 100;
+
   return (
     <Modal open={open} onOpenChange={() => { /* not dismissible by overlay */ }}>
-      <ModalContent size="lg">
-        <ModalHeader
-          title="Cleaning Up Storage…"
-          description={<>{methodLabel} · {processed} of {totalToProcess} files processed</>}
-        />
+      <ModalContent size="sm">
+        <ModalHeader title={done ? "Cleanup complete" : "Cleaning up storage…"} />
         <ModalBody className="space-y-4">
-          <div className="flex items-center justify-center">
-            <div className="relative">
-              <svg width="96" height="96" viewBox="0 0 96 96" className="-rotate-90">
-                <circle cx="48" cy="48" r="40" fill="none" stroke="currentColor" strokeWidth="8" className="text-muted" />
-                <circle
-                  cx="48" cy="48" r="40"
-                  fill="none"
-                  stroke="var(--primary)"
-                  strokeWidth="8"
-                  strokeDasharray={`${(progress / 100) * (2 * Math.PI * 40)} ${2 * Math.PI * 40}`}
-                  strokeLinecap="round"
-                  className="transition-all duration-200"
-                />
-              </svg>
-              <div className="absolute inset-0 flex items-center justify-center">
-                <p className="text-2xl font-bold text-foreground">{progress}%</p>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <div className="mb-1 flex items-baseline justify-between text-xs">
-              <span className="text-muted-foreground">Progress</span>
-              <span className="font-mono font-semibold text-foreground">{progress}%</span>
-            </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-              <div className="h-full bg-primary transition-all duration-200" style={{ width: `${progress}%` }} />
-            </div>
-          </div>
-
-          <p className="text-center text-xs text-muted-foreground">
-            Don't close this window. Cleanup will continue until complete.
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            {done ? (
+              <>Removed <strong className="text-foreground">{totalToProcess} recordings</strong> · {methodLabel}.</>
+            ) : (
+              <>
+                Removing recordings · <strong className="text-foreground">{methodLabel}</strong>. Keep this window open
+                until it finishes.
+              </>
+            )}
           </p>
+          <ProgressRow progress={progress} label={`${processed} of ${totalToProcess} files`} />
         </ModalBody>
         <ModalFooter>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onCancel}
-            className="gap-1.5 border-sev-critical/40 text-sev-critical hover:bg-sev-critical/10"
-          >
-            <X className="size-3.5" />
-            Cancel Cleanup
-          </Button>
+          {/* At 100% the page moves on to "Clean Up Completed" itself; Cancel would misreport. */}
+          {done ? (
+            <Button size="sm" disabled>Finishing…</Button>
+          ) : (
+            <Button variant="destructive" size="sm" onClick={onCancel}>Cancel Cleanup</Button>
+          )}
         </ModalFooter>
       </ModalContent>
     </Modal>
@@ -1459,36 +1260,23 @@ export function CleanupCompletedModal({
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
       <ModalContent size="lg">
-        <ModalHeader
-          title="Clean Up Completed"
-          description={`${processed.processed} of ${processed.outOf} files processed`}
-          icon={CheckCircle2}
-          tone="success"
-        />
-        <ModalBody className="space-y-3">
-          <div>
-            <div className="mb-1 flex items-baseline justify-between gap-2">
-              <span className="text-sm font-semibold text-muted-foreground">Storage Usage</span>
-              <span className="text-sm font-bold text-success">{pct}%</span>
+        <ModalHeader title="Clean up complete" description={`${processed.processed} of ${processed.outOf} files processed`} />
+        <ModalBody className="space-y-5">
+          <p className={MODAL_NOTE}>
+            Freed <strong>{freed.toLocaleString()} GB</strong> from {processed.processed} of {processed.outOf} files.
+          </p>
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between gap-3 text-xs">
+              <span className="text-muted-foreground">
+                {current.toLocaleString()} GB of {total.toLocaleString()} GB used
+              </span>
+              <span className="font-mono font-semibold tabular-nums text-foreground">{pct}%</span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-              <div className="h-full bg-success transition-all" style={{ width: `${pct}%` }} />
-            </div>
-          </div>
-
-          <div className="space-y-2 rounded-lg border border-border bg-background p-3.5">
-            <div className="flex items-center justify-between text-base">
-              <span className="text-muted-foreground">Previous Usage:</span>
-              <span className="font-mono font-semibold text-foreground">{previous.toLocaleString()} GB</span>
-            </div>
-            <div className="flex items-center justify-between text-base">
-              <span className="text-muted-foreground">Space Freed:</span>
-              <span className="font-mono font-semibold text-sev-critical">- {freed.toLocaleString()} GB</span>
-            </div>
-            <div className="flex items-center justify-between border-t border-border pt-2 text-base">
-              <span className="text-muted-foreground">Current Storage:</span>
-              <span className="font-mono font-semibold text-success">{current.toLocaleString()} GB ({pct}%)</span>
-            </div>
+            <Progress value={pct} aria-label="Storage used" className="h-1.5 bg-muted" />
+            <p className="font-mono text-2xs text-muted-foreground">
+              {previous.toLocaleString()} GB → {current.toLocaleString()} GB{" "}
+              <span className="text-success">(−{freed.toLocaleString()} GB)</span>
+            </p>
           </div>
         </ModalBody>
         <ModalFooter>
@@ -1515,9 +1303,12 @@ export function LinkCameraModal({
   const [search, setSearch] = React.useState("");
   const [areaFilter, setAreaFilter] = React.useState<string | "all">("all");
 
-  React.useEffect(() => {
+  // Reset whenever the modal opens or targets another channel.
+  const [prevReset, setPrevReset] = React.useState({ open, channel });
+  if (prevReset.open !== open || prevReset.channel !== channel) {
+    setPrevReset({ open, channel });
     if (open) { setPicked(null); setSearch(""); setAreaFilter("all"); }
-  }, [open, channel]);
+  }
 
   if (!nvr || channel == null) return null;
 
@@ -1535,96 +1326,65 @@ export function LinkCameraModal({
     return true;
   });
 
+  const statusTone = (st: CameraData["status"]) => (st === "online" ? "success" : st === "offline" ? "neutral" : "warning");
+
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
       <ModalContent size="lg">
         <ModalHeader
-          title={<>Link Camera to Channel {channel}</>}
-          description={<>Only cameras at <strong className="text-foreground">{nvr.siteName}</strong> (same site as this NVR) can be linked.</>}
+          title={`Link Camera to Channel ${channel}`}
+          description={`Only cameras at ${nvr.siteName} (same site as this NVR) can be linked.`}
         />
-        <ModalSubheader className="space-y-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input value={search} onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by camera name, ID or area…" className="h-9 pl-9 text-base" />
-          </div>
-          {areas.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Area</span>
-              <button
-                onClick={() => setAreaFilter("all")}
-                className={cn(
-                  "rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors",
-                  areaFilter === "all" ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-primary/30 hover:text-foreground"
-                )}
-              >
-                All ({candidates.length})
-              </button>
-              {areas.map((a) => {
-                const count = candidates.filter((c) => c.areaId === a.id).length;
-                const active = areaFilter === a.id;
-                return (
-                  <button key={a.id} onClick={() => setAreaFilter(a.id)}
-                    className={cn(
-                      "rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors",
-                      active ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-primary/30 hover:text-foreground"
-                    )}>
-                    {a.label} ({count})
-                  </button>
-                );
-              })}
+        <ModalBody className="space-y-4">
+          <p className={MODAL_NOTE}>
+            Pick a camera for <strong>channel {channel}</strong> on <strong>{nvr.name}</strong>. Only unlinked cameras at{" "}
+            {nvr.siteName} are listed.
+          </p>
+          {candidates.length > 0 && (
+            <div className={cn("grid gap-2", areas.length > 1 ? "grid-cols-[1fr_11rem]" : "grid-cols-1")}>
+              <ModalSearchInput value={search} onChange={setSearch} placeholder="Search by camera name, ID or area…" />
+              {areas.length > 1 && (
+                <ModalSelect
+                  value={areaFilter}
+                  onChange={setAreaFilter}
+                  placeholder="All areas"
+                  ariaLabel="Filter by area"
+                  options={[
+                    { value: "all", label: `All areas (${candidates.length})` },
+                    ...areas.map((ar) => ({ value: ar.id, label: ar.label })),
+                  ]}
+                />
+              )}
             </div>
           )}
-        </ModalSubheader>
-        <ModalBody className="space-y-2">
-          {candidates.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border px-4 py-10 text-center">
-              <Video className="mx-auto size-7 text-muted-foreground/40" />
-              <p className="mt-2 text-base text-muted-foreground">
-                No unlinked cameras at this site.
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Add a camera at {nvr.siteName} first, or unlink an existing one to make it available.
-              </p>
-            </div>
-          ) : filtered.length === 0 ? (
-            <p className="py-8 text-center text-sm italic text-muted-foreground">No cameras match the current filters.</p>
-          ) : (
-            filtered.map((c) => {
-              const selected = picked === c.id;
-              return (
-                <button
-                  key={c.id}
-                  onClick={() => setPicked(c.id)}
-                  className={cn(
-                    "flex w-full items-center gap-3 rounded-lg border bg-background p-3 text-left transition-colors",
-                    selected ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"
-                  )}
-                >
-                  <div className={cn(
-                    "flex size-4 flex-shrink-0 items-center justify-center rounded-full border",
-                    selected ? "border-primary" : "border-muted-foreground/40"
-                  )}>
-                    {selected && <span className="size-2 rounded-full bg-primary" />}
-                  </div>
-                  <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-lg border border-info/30 bg-info/10">
-                    <Video className="size-4 text-info" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <TruncatedText text={c.name} className="text-base font-semibold text-foreground" />
-                    <p className="font-mono text-xs text-muted-foreground">{c.id} · {c.areaName}</p>
-                  </div>
-                  <StatusPill status={c.status === "online" ? "online" : c.status === "offline" ? "offline" : "degraded"} />
-                </button>
-              );
-            })
-          )}
+          <CheckList
+            empty={
+              candidates.length === 0 ? (
+                <CheckListEmpty>
+                  No unlinked cameras at {nvr.siteName}. Add one first, or unlink a camera to free it.
+                </CheckListEmpty>
+              ) : filtered.length === 0 ? (
+                <CheckListEmpty>No cameras match the filters.</CheckListEmpty>
+              ) : undefined
+            }
+          >
+            {filtered.map((c) => (
+              <CheckRow
+                key={c.id}
+                checked={picked === c.id}
+                // One camera per channel: ticking a row unticks the others.
+                onToggle={() => setPicked(picked === c.id ? null : c.id)}
+                label={`Link ${c.id}`}
+                title={c.name}
+                meta={`${c.id} · ${c.areaName}`}
+                aside={<StatusBadge tone={statusTone(c.status)}>{c.status}</StatusBadge>}
+              />
+            ))}
+          </CheckList>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" disabled={!picked} onClick={() => picked && onConfirm(picked)} className="gap-1.5">
-            <Link2 className="size-3.5" />
-            Link to Channel {channel}
+          <Button size="sm" disabled={!picked} onClick={() => picked && onConfirm(picked)}>
+            Link Camera
           </Button>
         </ModalFooter>
       </ModalContent>
@@ -1645,7 +1405,12 @@ export function UnlinkConfirmModal({
   onExportFirst: () => void;
 }) {
   const [exportFirst, setExportFirst] = React.useState(true);
-  React.useEffect(() => { if (open) setExportFirst(true); }, [open, channel]);
+  // Reset whenever the modal opens or targets another channel.
+  const [prevReset, setPrevReset] = React.useState({ open, channel });
+  if (prevReset.open !== open || prevReset.channel !== channel) {
+    setPrevReset({ open, channel });
+    if (open) setExportFirst(true);
+  }
 
   if (!nvr || channel == null) return null;
   const ch = nvr.channels.find((c) => c.channel === channel);
@@ -1656,77 +1421,25 @@ export function UnlinkConfirmModal({
 
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
-      <ModalContent size="lg">
-        <ModalHeader
-          title="Unlink Camera"
-          description="Confirm before disconnecting this channel."
-          tone="destructive"
-        />
-        <ModalBody className="space-y-3">
-          <div className="flex items-center gap-3 rounded-lg border border-border bg-background px-3 py-2.5">
-            <div className="flex size-9 flex-shrink-0 items-center justify-center rounded-lg border border-info/30 bg-info/10">
-              <Video className="size-4 text-info" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <TruncatedText text={cam?.name ?? ch.cameraName ?? "—"} className="text-base font-semibold text-foreground" />
-              <p className="font-mono text-xs text-muted-foreground">
-                {ch.cameraId} · Channel {channel} · {cam?.areaName ?? ""}
-              </p>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-warning/30 bg-warning/[0.06] px-3 py-2.5">
-            <div className="flex items-start gap-2">
-              <AlertTriangle className="mt-0.5 size-4 flex-shrink-0 text-warning" />
-              <div className="text-sm leading-relaxed text-muted-foreground">
-                Unlinking will stop new recordings from this camera. Existing recordings —
-                <strong className="text-foreground"> {recCount} files, {storageGb.toFixed(2)} GB</strong>
-                — will remain on the NVR until their retention window expires.
-                <p className="mt-1">
-                  The camera detection events will <strong className="text-foreground">no longer have replayable footage</strong> until you link it to another channel.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <button
-            onClick={() => setExportFirst((v) => !v)}
-            className={cn(
-              "flex w-full items-start gap-2.5 rounded-lg border bg-background px-3 py-2.5 text-left transition-colors",
-              exportFirst ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"
-            )}
-          >
-            <div className={cn(
-              "mt-0.5 flex size-4 flex-shrink-0 items-center justify-center rounded border",
-              exportFirst ? "border-primary bg-primary" : "border-muted-foreground/40"
-            )}>
-              {exportFirst && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
-            </div>
-            <div className="flex-1">
-              <p className="text-base font-semibold text-foreground">Export recordings before unlinking</p>
-              <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
-                Download all {recCount} recordings ({storageGb.toFixed(2)} GB) as a ZIP archive before disconnecting.
-              </p>
-            </div>
-          </button>
+      <ModalContent size="sm">
+        <ModalHeader title="Unlink Camera" />
+        <ModalBody className="space-y-4">
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Are you sure you want to unlink <strong className="text-foreground">{cam?.name ?? ch.cameraName ?? "this camera"}</strong>?
+            Recording stops; its {recCount} files ({storageGb.toFixed(2)} GB) stay until retention ends.
+          </p>
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-foreground">
+            <Checkbox checked={exportFirst} onCheckedChange={(v) => setExportFirst(v === true)} />
+            Export recordings before unlinking
+          </label>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
           {exportFirst && (
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => { onExportFirst(); onConfirm(); }}>
-              <Download className="size-3.5" />
+            <Button variant="outline" size="sm" onClick={() => { onExportFirst(); onConfirm(); }}>
               Export &amp; Unlink
             </Button>
           )}
-          <Button
-            size="sm"
-            variant="destructive"
-            className="gap-1.5"
-            onClick={onConfirm}
-          >
-            <Unlink className="size-3.5" />
-            Unlink without Export
-          </Button>
+          <Button size="sm" variant="destructive" onClick={onConfirm}>Unlink without Export</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>
@@ -1765,150 +1478,128 @@ function nextNvrId(takenIds: string[]): string {
   return `NVR-${String(n).padStart(3, "0")}`;
 }
 
-const CLEANUP_AGE_PRESETS = [7, 14, 30, 60, 90];
+/** The fields Add NVR and Edit NVR share. */
+type NvrSharedFields = Pick<
+  AddNvrFields,
+  | "name" | "siteId" | "areaId" | "ipAddress" | "httpPort" | "username" | "password"
+  | "totalStorageGb" | "retentionDays" | "cleanupSchedule" | "cleanupAgeDays" | "cleanupChannels"
+>;
 
-/** Age-based cleanup: "remove recordings older than N days" preset chips. */
-function CleanupAgePicker({
-  value, onChange, error,
-}: {
-  value: string;
-  onChange: (days: string) => void;
-  error?: string;
+const NVR_MODEL_OPTIONS = [
+  { value: "Hikvision DS-9664NI-I8", label: "Hikvision DS-9664NI-I8 (64-ch)" },
+  { value: "Hikvision DS-7716NI-I4", label: "Hikvision DS-7716NI-I4 (16-ch)" },
+  { value: "Dahua NVR5864-4KS2", label: "Dahua NVR5864-4KS2 (64-ch)" },
+  { value: "Dahua NVR4232-4KS2", label: "Dahua NVR4232-4KS2 (32-ch)" },
+  { value: "Uniview NVR308-32E2", label: "Uniview NVR308-32E2 (32-ch)" },
+];
+const CHANNEL_COUNT_OPTIONS = [4, 8, 16, 32, 64].map((c) => ({ value: String(c), label: `${c} channels` }));
+const CLEANUP_MODE_OPTIONS = [
+  { value: "auto-age", label: "Automatic · by age" },
+  { value: "auto-channel", label: "Automatic · by channel" },
+];
+
+/**
+ * Add / Edit NVR body: plain-headed groups (NVR, Connection, Storage) with
+ * paired fields. `identity` is the slot for Add's model + channel count.
+ */
+function NvrFormFieldsBody({ fields, set, errors, channelCount, identity }: {
+  fields: NvrSharedFields;
+  set: <K extends keyof NvrSharedFields>(key: K, value: NvrSharedFields[K]) => void;
+  errors: Record<string, string>;
+  /** Channels on the NVR — the options for channel-based cleanup. */
+  channelCount: number;
+  identity?: React.ReactNode;
 }) {
   return (
-    <div className="col-span-2">
-      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        Remove recordings older than
-      </label>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {CLEANUP_AGE_PRESETS.map((d) => (
-          <button
-            key={d}
-            type="button"
-            onClick={() => onChange(String(d))}
-            className={cn(
-              "rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors",
-              value === String(d)
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
-            )}
+    <>
+      <ModalFormSection title="NVR">
+        <ModalField label="NVR Name" error={errors.name}>
+          <ModalTextInput value={fields.name} onChange={(v) => set("name", v)} placeholder="e.g. FedEx Changi · NVR-A" invalid={!!errors.name} />
+        </ModalField>
+        {identity}
+        <ModalFieldPair>
+          <ModalField label="Site" error={errors.siteId}>
+            <ModalSelect value={fields.siteId} onChange={(v) => set("siteId", v)} placeholder="Select a site" options={CAMERA_SITES} invalid={!!errors.siteId} />
+          </ModalField>
+          <ModalField label="Area" error={errors.areaId}>
+            <ModalSelect value={fields.areaId} onChange={(v) => set("areaId", v)} placeholder="Select an area" options={CAMERA_AREAS} invalid={!!errors.areaId} />
+          </ModalField>
+        </ModalFieldPair>
+      </ModalFormSection>
+
+      <ModalFormSection title="Connection">
+        <ModalFieldPair>
+          <ModalField label="IP Address" error={errors.ipAddress}>
+            <ModalTextInput value={fields.ipAddress} onChange={(v) => set("ipAddress", v)} placeholder="10.10.0.10" mono invalid={!!errors.ipAddress} />
+          </ModalField>
+          <ModalField label="HTTP Port (Optional)">
+            <ModalTextInput value={fields.httpPort} onChange={(v) => set("httpPort", v)} placeholder="80" type="number" mono />
+          </ModalField>
+        </ModalFieldPair>
+        <ModalFieldPair>
+          <ModalField label="Username" error={errors.username}>
+            <ModalTextInput value={fields.username} onChange={(v) => set("username", v)} placeholder="admin" mono invalid={!!errors.username} />
+          </ModalField>
+          <ModalField label="Password" error={errors.password}>
+            <ModalPasswordInput value={fields.password} onChange={(v) => set("password", v)} invalid={!!errors.password} />
+          </ModalField>
+        </ModalFieldPair>
+      </ModalFormSection>
+
+      <ModalFormSection title="Storage">
+        <ModalFieldPair>
+          <ModalField label="Total Storage (GB)" error={errors.totalStorageGb}>
+            <ModalTextInput
+              value={fields.totalStorageGb}
+              onChange={(v) => set("totalStorageGb", v)}
+              placeholder="8000"
+              type="number"
+              invalid={!!errors.totalStorageGb}
+            />
+          </ModalField>
+          <ModalField label="Retention (Days, Optional)">
+            <ModalTextInput value={fields.retentionDays} onChange={(v) => set("retentionDays", v)} placeholder="30" type="number" />
+          </ModalField>
+        </ModalFieldPair>
+        <ModalField label="Cleanup Mode" error={errors.cleanupSchedule}>
+          <ModalSelect
+            value={fields.cleanupSchedule === "manual" ? "" : fields.cleanupSchedule}
+            onChange={(v) => set("cleanupSchedule", v as NvrSharedFields["cleanupSchedule"])}
+            placeholder="Select cleanup mode"
+            options={CLEANUP_MODE_OPTIONS}
+            invalid={!!errors.cleanupSchedule}
+          />
+        </ModalField>
+        {fields.cleanupSchedule === "auto-age" && (
+          <ModalField label="Remove recordings older than" error={errors.cleanupAgeDays}>
+            <OptionChips
+              value={Number(fields.cleanupAgeDays)}
+              options={CLEANUP_AGE_OPTIONS}
+              onChange={(d) => set("cleanupAgeDays", String(d))}
+            />
+          </ModalField>
+        )}
+        {fields.cleanupSchedule === "auto-channel" && (
+          <ModalField
+            label="Channels to clean up"
+            error={errors.cleanupChannels}
+            hint={channelCount === 0 ? "Pick a channel count first." : undefined}
           >
-            {d} days
-          </button>
-        ))}
-      </div>
-      {error && <p className="mt-1 text-xs text-sev-critical">{error}</p>}
-    </div>
-  );
-}
-
-/** Channel-based cleanup: multi-select dropdown of the NVR's channels. */
-function CleanupChannelPicker({
-  count, value, onChange, error,
-}: {
-  count: number;
-  value: number[];
-  onChange: (channels: number[]) => void;
-  error?: string;
-}) {
-  const [open, setOpen] = React.useState(false);
-  const channels = Array.from({ length: count }, (_, i) => i + 1);
-  const allSelected = count > 0 && value.length === count;
-
-  function toggle(ch: number) {
-    onChange(value.includes(ch) ? value.filter((c) => c !== ch) : [...value, ch]);
-  }
-
-  const label =
-    value.length === 0
-      ? "Select channels"
-      : allSelected
-        ? "All channels"
-        : value
-            .slice()
-            .sort((a, b) => a - b)
-            .map((c) => `Ch ${String(c).padStart(2, "0")}`)
-            .join(", ");
-
-  return (
-    <div className="col-span-2">
-      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        Channels to clean up
-      </label>
-      {count > 0 ? (
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              className={cn(
-                "flex h-9 w-full items-center justify-between gap-2 rounded-md border bg-background px-3 text-left text-base transition-colors hover:border-primary",
-                open ? "border-primary" : "border-input",
-                error && "border-sev-critical",
-                value.length === 0 && "text-muted-foreground"
-              )}
-            >
-              <span className="truncate">{label}</span>
-              <ChevronDown
-                className={cn(
-                  "size-3.5 flex-shrink-0 text-muted-foreground transition-transform",
-                  open && "rotate-180"
-                )}
-              />
-            </button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-[--radix-popover-trigger-width] p-1.5">
-            <button
-              type="button"
-              onClick={() => onChange(allSelected ? [] : channels)}
-              className="mb-1 flex w-full items-center gap-2 rounded-md border-b border-border px-2 py-1.5 text-left text-sm font-semibold text-foreground hover:bg-muted"
-            >
-              <span
-                className={cn(
-                  "flex size-3.5 flex-shrink-0 items-center justify-center rounded-sm border transition-colors",
-                  allSelected ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"
-                )}
-              >
-                {allSelected && <Check className="size-2.5" strokeWidth={3} />}
-              </span>
-              Select all channels
-            </button>
-            <div className="max-h-56 overflow-y-auto">
-              {channels.map((ch) => {
-                const checked = value.includes(ch);
-                return (
-                  <button
-                    key={ch}
-                    type="button"
-                    onClick={() => toggle(ch)}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-muted hover:text-foreground"
-                  >
-                    <span
-                      className={cn(
-                        "flex size-3.5 flex-shrink-0 items-center justify-center rounded-sm border transition-colors",
-                        checked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"
-                      )}
-                    >
-                      {checked && <Check className="size-2.5" strokeWidth={3} />}
-                    </span>
-                    Ch {String(ch).padStart(2, "0")}
-                  </button>
-                );
-              })}
-            </div>
-          </PopoverContent>
-        </Popover>
-      ) : (
-        <div className="rounded-lg border border-dashed border-border px-4 py-4 text-center text-sm text-muted-foreground">
-          Select a channel count first.
-        </div>
-      )}
-      {count > 0 && value.length > 0 && (
-        <p className="mt-1.5 text-2xs text-muted-foreground">
-          {value.length} channel{value.length === 1 ? "" : "s"} selected
-        </p>
-      )}
-      {error && <p className="mt-1 text-xs text-sev-critical">{error}</p>}
-    </div>
+            <OptionChips
+              multi
+              value={fields.cleanupChannels}
+              options={Array.from({ length: channelCount }, (_, i) => ({ value: i + 1, label: String(i + 1) }))}
+              onChange={(c) =>
+                set(
+                  "cleanupChannels",
+                  fields.cleanupChannels.includes(c) ? fields.cleanupChannels.filter((x) => x !== c) : [...fields.cleanupChannels, c]
+                )
+              }
+            />
+          </ModalField>
+        )}
+      </ModalFormSection>
+    </>
   );
 }
 
@@ -1940,12 +1631,13 @@ export function AddNvrModal({
 
   const [fields, setFields] = React.useState<AddNvrFields>(blank);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
-  const [showPassword, setShowPassword] = React.useState(false);
 
-  React.useEffect(() => {
-    if (open) { setFields(blank()); setErrors({}); setShowPassword(false); }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  // Reset the form each time the modal opens.
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) { setFields(blank()); setErrors({}); }
+  }
 
   function set<K extends keyof AddNvrFields>(key: K, value: AddNvrFields[K]) {
     setFields((curr) => ({ ...curr, [key]: value }));
@@ -1956,6 +1648,9 @@ export function AddNvrModal({
       return next;
     });
   }
+
+  // The shared form body only sets the fields Add and Edit have in common.
+  const setShared = <K extends keyof NvrSharedFields>(key: K, value: NvrSharedFields[K]) => set(key, value as AddNvrFields[K]);
 
   function handleSubmit() {
     const next: Record<string, string> = {};
@@ -1979,213 +1674,37 @@ export function AddNvrModal({
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
       <ModalContent size="lg">
-        <ModalHeader
-          title="Add NVR"
-          description="Register a new Network Video Recorder. NVR ID is generated automatically."
-        />
-        <ModalBody className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2">
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">NVR Name</label>
-              <input
-                value={fields.name}
-                onChange={(e) => set("name", e.target.value)}
-                placeholder="e.g. FedEx Changi · NVR-A"
-                className={cn(
-                  "h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none",
-                  errors.name && "border-sev-critical"
-                )}
-              />
-              {errors.name && <p className="mt-1 text-xs text-sev-critical">{errors.name}</p>}
-            </div>
-            <div className="col-span-2">
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Model</label>
-              <Select value={fields.model} onValueChange={(v) => set("model", v)}>
-                <SelectTrigger className={cn("h-9 w-full font-mono", errors.model && "border-sev-critical")}>
-                  <SelectValue placeholder="Select an NVR model" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Hikvision DS-9664NI-I8">Hikvision DS-9664NI-I8 (64-ch)</SelectItem>
-                  <SelectItem value="Hikvision DS-7716NI-I4">Hikvision DS-7716NI-I4 (16-ch)</SelectItem>
-                  <SelectItem value="Dahua NVR5864-4KS2">Dahua NVR5864-4KS2 (64-ch)</SelectItem>
-                  <SelectItem value="Dahua NVR4232-4KS2">Dahua NVR4232-4KS2 (32-ch)</SelectItem>
-                  <SelectItem value="Uniview NVR308-32E2">Uniview NVR308-32E2 (32-ch)</SelectItem>
-                </SelectContent>
-              </Select>
-              {errors.model && <p className="mt-1 text-xs text-sev-critical">{errors.model}</p>}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Site</label>
-              <Select value={fields.siteId} onValueChange={(v) => set("siteId", v)}>
-                <SelectTrigger className={cn("h-9 w-full", errors.siteId && "border-sev-critical")}>
-                  <SelectValue placeholder="Select a site" />
-                </SelectTrigger>
-                <SelectContent>
-                  {CAMERA_SITES.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {errors.siteId && <p className="mt-1 text-xs text-sev-critical">{errors.siteId}</p>}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Area</label>
-              <Select value={fields.areaId} onValueChange={(v) => set("areaId", v)}>
-                <SelectTrigger className={cn("h-9 w-full", errors.areaId && "border-sev-critical")}>
-                  <SelectValue placeholder="Select an area" />
-                </SelectTrigger>
-                <SelectContent>
-                  {CAMERA_AREAS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {errors.areaId && <p className="mt-1 text-xs text-sev-critical">{errors.areaId}</p>}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">IP Address</label>
-              <input
-                value={fields.ipAddress}
-                onChange={(e) => set("ipAddress", e.target.value)}
-                placeholder="10.10.0.10"
-                className={cn(
-                  "h-9 w-full rounded-md border border-input bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none",
-                  errors.ipAddress && "border-sev-critical"
-                )}
-              />
-              {errors.ipAddress && <p className="mt-1 text-xs text-sev-critical">{errors.ipAddress}</p>}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">HTTP Port (Optional)</label>
-              <input
-                type="number"
-                value={fields.httpPort}
-                onChange={(e) => set("httpPort", e.target.value)}
-                placeholder="80"
-                className="h-9 w-full rounded-md border border-input bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Username</label>
-              <input
-                value={fields.username}
-                onChange={(e) => set("username", e.target.value)}
-                placeholder="admin"
-                autoComplete="off"
-                className={cn(
-                  "h-9 w-full rounded-md border border-input bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none",
-                  errors.username && "border-sev-critical"
-                )}
-              />
-              {errors.username && <p className="mt-1 text-xs text-sev-critical">{errors.username}</p>}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Password</label>
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={fields.password}
-                  onChange={(e) => set("password", e.target.value)}
-                  placeholder="••••••••"
-                  autoComplete="new-password"
-                  className={cn(
-                    "h-9 w-full rounded-md border border-input bg-background px-3 pr-9 font-mono text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none",
-                    errors.password && "border-sev-critical"
-                  )}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  {showPassword ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                </button>
-              </div>
-              {errors.password && <p className="mt-1 text-xs text-sev-critical">{errors.password}</p>}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Channel Count</label>
-              <Select value={fields.channelCount} onValueChange={(v) => set("channelCount", v)}>
-                <SelectTrigger className={cn("h-9 w-full", errors.channelCount && "border-sev-critical")}>
-                  <SelectValue placeholder="Select channels" />
-                </SelectTrigger>
-                <SelectContent>
-                  {[4, 8, 16, 32, 64].map((c) => (
-                    <SelectItem key={c} value={String(c)}>{c} channels</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {errors.channelCount && <p className="mt-1 text-xs text-sev-critical">{errors.channelCount}</p>}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total Storage (GB)</label>
-              <input
-                type="number"
-                value={fields.totalStorageGb}
-                onChange={(e) => set("totalStorageGb", e.target.value)}
-                placeholder="8000"
-                className={cn(
-                  "h-9 w-full rounded-md border border-input bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none",
-                  errors.totalStorageGb && "border-sev-critical"
-                )}
-              />
-              {errors.totalStorageGb && <p className="mt-1 text-xs text-sev-critical">{errors.totalStorageGb}</p>}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Retention (days) (Optional)</label>
-              <input
-                type="number"
-                value={fields.retentionDays}
-                onChange={(e) => set("retentionDays", e.target.value)}
-                placeholder="30"
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-              />
-            </div>
-            <div className="col-span-2">
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Cleanup Mode</label>
-              <Select
-                value={fields.cleanupSchedule}
-                onValueChange={(v) => set("cleanupSchedule", v as NvrData["cleanupSchedule"])}
-              >
-                <SelectTrigger className={cn("h-9 w-full", errors.cleanupSchedule && "border-sev-critical")}>
-                  <SelectValue placeholder="Select cleanup mode" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="auto-age">Auto · Age based</SelectItem>
-                  <SelectItem value="auto-channel">Auto · Channel based</SelectItem>
-                </SelectContent>
-              </Select>
-              {errors.cleanupSchedule && <p className="mt-1 text-xs text-sev-critical">{errors.cleanupSchedule}</p>}
-            </div>
-            {fields.cleanupSchedule === "auto-age" && (
-              <CleanupAgePicker
-                value={fields.cleanupAgeDays}
-                onChange={(d) => set("cleanupAgeDays", d)}
-                error={errors.cleanupAgeDays}
-              />
-            )}
-            {fields.cleanupSchedule === "auto-channel" && (
-              <CleanupChannelPicker
-                count={Number(fields.channelCount) || 0}
-                value={fields.cleanupChannels}
-                onChange={(chs) => set("cleanupChannels", chs)}
-                error={errors.cleanupChannels}
-              />
-            )}
-          </div>
-
-          <div className="rounded-lg border border-info/30 bg-info/[0.06] px-3 py-2.5 text-sm text-muted-foreground">
-            New NVRs start with all channels free. Link cameras to channels after creation from the
-            <strong className="text-foreground"> Channel Management</strong> tab.
-          </div>
+        <ModalHeader title="Add NVR" description="Register a new Network Video Recorder. NVR ID is generated automatically." />
+        <ModalBody className="space-y-5">
+          <p className={MODAL_NOTE}>
+            This NVR will get the ID <strong>{fields.id}</strong>. All its channels start free; link cameras after it&apos;s
+            added.
+          </p>
+          <NvrFormFieldsBody
+            fields={fields}
+            set={setShared}
+            errors={errors}
+            channelCount={Number(fields.channelCount) || 0}
+            identity={
+              <ModalFieldPair>
+                <ModalField label="Model" error={errors.model}>
+                  <ModalSelect value={fields.model} onChange={(v) => set("model", v)} placeholder="Select a model" options={NVR_MODEL_OPTIONS} invalid={!!errors.model} />
+                </ModalField>
+                <ModalField label="Channels" error={errors.channelCount}>
+                  <ModalSelect
+                    value={fields.channelCount}
+                    onChange={(v) => set("channelCount", v)}
+                    placeholder="Select channels"
+                    options={CHANNEL_COUNT_OPTIONS}
+                    invalid={!!errors.channelCount}
+                  />
+                </ModalField>
+              </ModalFieldPair>
+            }
+          />
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" onClick={handleSubmit} className="gap-1.5">
-            <Plus className="size-3.5" />
-            Add NVR
-          </Button>
+          <Button size="sm" onClick={handleSubmit}>Add NVR</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>
@@ -2247,16 +1766,18 @@ export function EditNvrModal({
   });
   const [initialFields, setInitialFields] = React.useState<NvrFormFields | null>(null);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
-  const [showEditPassword, setShowEditPassword] = React.useState(false);
 
-  React.useEffect(() => {
+  // Load the NVR's values when the modal opens (or the NVR changes while open).
+  const [prevLoad, setPrevLoad] = React.useState<{ open: boolean; nvr: NvrData | null }>({ open: false, nvr: null });
+  if (prevLoad.open !== open || prevLoad.nvr !== nvr) {
+    setPrevLoad({ open, nvr });
     if (open && nvr) {
       const next = buildNvrFormFields(nvr);
       setFields(next);
       setInitialFields(next);
       setErrors({});
     }
-  }, [open, nvr]);
+  }
 
   function set<K extends keyof NvrFormFields>(key: K, value: NvrFormFields[K]) {
     setFields((curr) => ({ ...curr, [key]: value }));
@@ -2294,200 +1815,16 @@ export function EditNvrModal({
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
       <ModalContent size="lg">
-        <ModalHeader
-          title="Edit NVR"
-          description={<>Update fields for {nvr.id}. Model and channel count cannot be changed after registration.</>}
-        />
-        <ModalBody className="space-y-4">
-          {/* Read-only header */}
-          <div className="rounded-lg border border-border bg-background p-3">
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-              <div>
-                <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">NVR ID</p>
-                <p className="mt-0.5 font-mono text-primary">{nvr.id}</p>
-              </div>
-              <div>
-                <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Model</p>
-                <p className="mt-0.5 font-mono text-foreground">{nvr.model}</p>
-              </div>
-              <div>
-                <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Channels</p>
-                <p className="mt-0.5 font-semibold text-foreground">{nvr.channelsInUse} / {nvr.channelCount} in use</p>
-              </div>
-              <div>
-                <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Total Storage</p>
-                <p className="mt-0.5 font-mono text-foreground">{nvr.totalStorageGb.toLocaleString()} GB</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2">
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">NVR Name</label>
-              <input
-                value={fields.name}
-                onChange={(e) => set("name", e.target.value)}
-                placeholder="e.g. FedEx Changi · NVR-A"
-                className={cn(
-                  "h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none",
-                  errors.name && "border-sev-critical"
-                )}
-              />
-              {errors.name && <p className="mt-1 text-xs text-sev-critical">{errors.name}</p>}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Site</label>
-              <Select value={fields.siteId} onValueChange={(v) => set("siteId", v)}>
-                <SelectTrigger className={cn("h-9 w-full", errors.siteId && "border-sev-critical")}>
-                  <SelectValue placeholder="Select a site" />
-                </SelectTrigger>
-                <SelectContent>
-                  {CAMERA_SITES.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {errors.siteId && <p className="mt-1 text-xs text-sev-critical">{errors.siteId}</p>}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Area</label>
-              <Select value={fields.areaId} onValueChange={(v) => set("areaId", v)}>
-                <SelectTrigger className={cn("h-9 w-full", errors.areaId && "border-sev-critical")}>
-                  <SelectValue placeholder="Select an area" />
-                </SelectTrigger>
-                <SelectContent>
-                  {CAMERA_AREAS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {errors.areaId && <p className="mt-1 text-xs text-sev-critical">{errors.areaId}</p>}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">IP Address</label>
-              <input
-                value={fields.ipAddress}
-                onChange={(e) => set("ipAddress", e.target.value)}
-                placeholder="10.10.0.10"
-                className={cn(
-                  "h-9 w-full rounded-md border border-input bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none",
-                  errors.ipAddress && "border-sev-critical"
-                )}
-              />
-              {errors.ipAddress && <p className="mt-1 text-xs text-sev-critical">{errors.ipAddress}</p>}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">HTTP Port (Optional)</label>
-              <input
-                type="number"
-                value={fields.httpPort}
-                onChange={(e) => set("httpPort", e.target.value)}
-                placeholder="80"
-                className="h-9 w-full rounded-md border border-input bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Username</label>
-              <input
-                value={fields.username}
-                onChange={(e) => set("username", e.target.value)}
-                placeholder="admin"
-                autoComplete="off"
-                className={cn(
-                  "h-9 w-full rounded-md border border-input bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none",
-                  errors.username && "border-sev-critical"
-                )}
-              />
-              {errors.username && <p className="mt-1 text-xs text-sev-critical">{errors.username}</p>}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Password</label>
-              <div className="relative">
-                <input
-                  type={showEditPassword ? "text" : "password"}
-                  value={fields.password}
-                  onChange={(e) => set("password", e.target.value)}
-                  placeholder="••••••••"
-                  autoComplete="new-password"
-                  className={cn(
-                    "h-9 w-full rounded-md border border-input bg-background px-3 pr-9 font-mono text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none",
-                    errors.password && "border-sev-critical"
-                  )}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowEditPassword((v) => !v)}
-                  aria-label={showEditPassword ? "Hide password" : "Show password"}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  {showEditPassword ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                </button>
-              </div>
-              {errors.password && <p className="mt-1 text-xs text-sev-critical">{errors.password}</p>}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total Storage (GB)</label>
-              <input
-                type="number"
-                value={fields.totalStorageGb}
-                onChange={(e) => set("totalStorageGb", e.target.value)}
-                placeholder="8000"
-                className={cn(
-                  "h-9 w-full rounded-md border border-input bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none",
-                  errors.totalStorageGb && "border-sev-critical"
-                )}
-              />
-              {errors.totalStorageGb && <p className="mt-1 text-xs text-sev-critical">{errors.totalStorageGb}</p>}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Retention (days) (Optional)</label>
-              <input
-                type="number"
-                value={fields.retentionDays}
-                onChange={(e) => set("retentionDays", e.target.value)}
-                placeholder="30"
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-              />
-            </div>
-            <div className="col-span-2">
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Cleanup Mode</label>
-              <Select
-                value={fields.cleanupSchedule}
-                onValueChange={(v) => set("cleanupSchedule", v as NvrFormFields["cleanupSchedule"])}
-              >
-                <SelectTrigger className={cn("h-9 w-full", errors.cleanupSchedule && "border-sev-critical")}>
-                  <SelectValue placeholder="Select cleanup mode" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="auto-age">Auto · Age based</SelectItem>
-                  <SelectItem value="auto-channel">Auto · Channel based</SelectItem>
-                </SelectContent>
-              </Select>
-              {errors.cleanupSchedule && <p className="mt-1 text-xs text-sev-critical">{errors.cleanupSchedule}</p>}
-            </div>
-            {fields.cleanupSchedule === "auto-age" && (
-              <CleanupAgePicker
-                value={fields.cleanupAgeDays}
-                onChange={(d) => set("cleanupAgeDays", d)}
-                error={errors.cleanupAgeDays}
-              />
-            )}
-            {fields.cleanupSchedule === "auto-channel" && (
-              <CleanupChannelPicker
-                count={nvr.channelCount}
-                value={fields.cleanupChannels}
-                onChange={(chs) => set("cleanupChannels", chs)}
-                error={errors.cleanupChannels}
-              />
-            )}
-          </div>
+        <ModalHeader title="Edit NVR" description={`Update fields for ${nvr.id}. Model and channel count cannot be changed after registration.`} />
+        <ModalBody className="space-y-5">
+          <p className={MODAL_NOTE}>
+            Editing <strong>{nvr.id} · {nvr.name}</strong> ({nvr.model}, {nvr.channelsInUse} of {nvr.channelCount} channels in
+            use). Model and channel count can&apos;t be changed.
+          </p>
+          <NvrFormFieldsBody fields={fields} set={set} errors={errors} channelCount={nvr.channelCount} />
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" disabled={!isDirty} onClick={handleSubmit} className="gap-1.5">
-            <Check className="size-3.5" />
-            Save Changes
-          </Button>
+          <Button size="sm" disabled={!isDirty} onClick={handleSubmit}>Save Changes</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>
@@ -2507,34 +1844,17 @@ export function DeleteNvrModal({
   if (!nvr) return null;
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
-      <ModalContent size="lg">
-        <ModalHeader
-          title="Delete NVR"
-          description="This action cannot be undone."
-          tone="destructive"
-        />
+      <ModalContent size="sm">
+        <ModalHeader title="Delete NVR" />
         <ModalBody>
-          <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-4">
-            <div className="flex items-start gap-3">
-              <Trash2 className="mt-0.5 size-4 flex-shrink-0 text-destructive" />
-              <div>
-                <p className="text-base font-semibold text-foreground">You are about to remove:</p>
-                <p className="mt-1 font-mono text-sm text-muted-foreground">{nvr.id}</p>
-                <p className="mt-0.5 text-base text-muted-foreground">{nvr.name} ({nvr.model})</p>
-              </div>
-            </div>
-          </div>
-          <p className="mt-3 text-sm text-muted-foreground">
-            All <strong className="text-foreground">{nvr.channelsInUse}</strong> linked cameras will lose recording storage immediately.
-            Stored recordings ({nvr.usedStorageGb.toLocaleString()} GB) cannot be recovered.
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Are you sure you want to delete <strong className="text-foreground">{nvr.name}</strong>? Its{" "}
+            <strong className="text-foreground">{nvr.channelsInUse}</strong> cameras lose storage and{" "}
+            {nvr.usedStorageGb.toLocaleString()} GB of recordings can&apos;t be recovered.
           </p>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" variant="destructive" className="gap-1.5" onClick={onConfirm}>
-            <Trash2 className="size-3.5" />
-            Delete NVR
-          </Button>
+          <Button size="sm" variant="destructive" onClick={onConfirm}>Delete NVR</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>
@@ -2558,7 +1878,8 @@ export default function NvrDevicesPage({
   const [search, setSearch] = React.useState("");
   const [filters, setFilters] = React.useState<NvrFilters>(EMPTY_FILTERS);
   const [kpiFilter, setKpiFilter] = React.useState<KpiFilter>("all");
-  const [drawerId, setDrawerId] = React.useState<string | null>(searchParams.get("nvr"));
+  // The open drawer follows the ?nvr=<id> search param.
+  const drawerId = searchParams.get("nvr");
   const [page, setPage] = React.useState(1);
   const [modal, setModal] = React.useState<
     | { kind: "cleanup" }
@@ -2581,13 +1902,6 @@ export default function NvrDevicesPage({
     if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
   }, []);
   const pageSize = 10;
-
-  React.useEffect(() => {
-    const q = searchParams.get("nvr");
-    if (q && q !== drawerId) setDrawerId(q);
-    if (!q && drawerId) setDrawerId(null);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
 
   const filtered = React.useMemo(() => {
     return nvrs.filter((n) => {
@@ -2613,11 +1927,9 @@ export default function NvrDevicesPage({
   const hasFilters = !!(search || Object.values(filters).some((a) => a.length > 0) || kpiFilter !== "all");
 
   function openDrawer(id: string) {
-    setDrawerId(id);
     setSearchParams({ nvr: id });
   }
   function closeDrawer() {
-    setDrawerId(null);
     setSearchParams({});
   }
   function handleKpiClick(key: KpiFilter) {
@@ -2753,8 +2065,115 @@ export default function NvrDevicesPage({
     toast.success(`${target.name} deleted`);
   }
 
+  const nvrColumns: DataTableColumn<NvrData>[] = [
+    {
+      key: "id",
+      header: "ID",
+      cell: (n) => (
+        <span className="font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary-ink">
+          {n.id}
+        </span>
+      ),
+    },
+    {
+      key: "name",
+      header: "NAME · MODEL",
+      cell: (n) => (
+        <div className="flex flex-col gap-0.5">
+          <span className="font-semibold text-foreground transition-colors group-hover:text-primary-ink">
+            {n.name}
+          </span>
+          <span className="font-mono text-xs text-muted-foreground">{n.model}</span>
+        </div>
+      ),
+    },
+    { key: "status", header: "STATUS", cell: (n) => <StatusPill status={n.status} /> },
+    {
+      key: "channels",
+      header: "CHANNELS",
+      className: "text-foreground",
+      headClassName: "",
+      cell: (n) => (
+        <span className="font-mono">
+          {n.channelsInUse} <span className="text-muted-foreground">/ {n.channelCount}</span>
+        </span>
+      ),
+    },
+    {
+      key: "storage",
+      header: "STORAGE",
+      cell: (n) => <StorageBar used={n.usedStorageGb} total={n.totalStorageGb} />,
+    },
+    {
+      key: "location",
+      header: "LOCATION",
+      className: "text-muted-foreground",
+      headClassName: "",
+      cell: (n) => (
+        <div className="flex flex-col gap-0.5">
+          <span className="text-foreground">{n.areaName}</span>
+          <span className="text-xs">{n.siteName}</span>
+        </div>
+      ),
+    },
+    {
+      key: "lastActive",
+      header: "LAST ACTIVE",
+      className: "text-muted-foreground",
+      headClassName: "",
+      cell: (n) => (
+        <div className="flex items-center gap-1.5">
+          <Calendar className="size-3" />
+          {n.lastSeenDisplay}
+        </div>
+      ),
+    },
+    {
+      key: "action",
+      header: "ACTION",
+      stopRowClick: true,
+      cell: (n) => (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="icon-sm" className="px-0 font-normal gap-0 text-[length:inherit] whitespace-normal dark:hover:bg-muted aria-expanded:bg-transparent flex size-7 items-center justify-center rounded border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground aria-expanded:text-muted-foreground/50">
+              <MoreHorizontal className="size-4" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-44 p-1" align="end">
+            <ItemButton variant="plain"
+              onClick={() => openDrawer(n.id)}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
+            >
+              <HardDrive className="size-3.5 text-muted-foreground" />
+              View details
+            </ItemButton>
+            <ItemButton variant="plain"
+              onClick={() => { openDrawer(n.id); setTimeout(() => setModal({ kind: "cleanup" }), 100); }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
+            >
+              <Sparkles className="size-3.5 text-muted-foreground" />
+              Cleanup now
+            </ItemButton>
+            <ItemButton variant="plain" className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted">
+              <Pencil className="size-3.5 text-muted-foreground" />
+              Edit NVR
+            </ItemButton>
+            <div className="my-1 border-t border-border" />
+            <ItemButton variant="plain"
+              onClick={() => { openDrawer(n.id); setTimeout(() => setModal({ kind: "delete" }), 100); }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-severity-critical hover:bg-severity-critical/10"
+            >
+              <Trash2 className="size-3.5" />
+              Delete
+            </ItemButton>
+          </PopoverContent>
+        </Popover>
+      ),
+    },
+  ];
+
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="nvr-devices-page" className="flex flex-col gap-4">
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>NVR Devices</PageHeader.Title>
@@ -2775,7 +2194,7 @@ export default function NvrDevicesPage({
             label={cfg.label}
             value={cfg.getValue(nvrs)}
             sub={cfg.sub}
-            accent={cfg.accent}
+            tone={cfg.accent}
             active={cfg.key !== "all" && kpiFilter === cfg.key}
             onClick={() => handleKpiClick(cfg.key)}
           />
@@ -2792,22 +2211,22 @@ export default function NvrDevicesPage({
       />
 
       {/* Count */}
-      <p className="text-base text-muted-foreground">
+      <p data-slot="nvr-devices-page-results" className="text-base text-muted-foreground">
         <strong className="text-foreground">{filtered.length}</strong>{" "}
         {filtered.length === 1 ? "NVR" : "NVRs"} match current filters
         {hasFilters && (
-          <button
+          <Button variant="link"
             onClick={() => { setSearch(""); setFilters(EMPTY_FILTERS); setKpiFilter("all"); }}
-            className="ml-2 text-muted-foreground underline hover:text-primary"
+            className="h-auto px-0 border-0 rounded-none font-normal gap-0 text-[length:inherit] whitespace-normal ml-2 text-muted-foreground underline hover:text-primary-ink"
           >
             Clear all
-          </button>
+          </Button>
         )}
       </p>
 
       {/* Table */}
       {filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
+        <div data-slot="nvr-devices-page-empty" className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
           <HardDrive className="size-10 opacity-20" />
           {nvrs.length === 0 ? (
             <>
@@ -2832,130 +2251,41 @@ export default function NvrDevicesPage({
           )}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-muted/30">
-                <tr className="border-b border-border text-left">
-                  {["ID", "NAME · MODEL", "STATUS", "CHANNELS", "STORAGE", "LOCATION", "LAST ACTIVE", "ACTION"].map((h) => (
-                    <th
-                      key={h}
-                      className="px-4 py-2.5 font-mono text-2xs uppercase tracking-[0.15em] text-muted-foreground/60"
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {pageItems.map((n) => (
-                  <tr
-                    key={n.id}
-                    onClick={() => openDrawer(n.id)}
-                    className="group cursor-pointer text-base transition-colors hover:bg-muted/20"
-                  >
-                    <td className="px-4 py-3">
-                      <span className="font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary">
-                        {n.id}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-semibold text-foreground transition-colors group-hover:text-primary">
-                          {n.name}
-                        </span>
-                        <span className="font-mono text-xs text-muted-foreground">{n.model}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3"><StatusPill status={n.status} /></td>
-                    <td className="px-4 py-3 text-foreground">
-                      <span className="font-mono">
-                        {n.channelsInUse} <span className="text-muted-foreground">/ {n.channelCount}</span>
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <StorageBar used={n.usedStorageGb} total={n.totalStorageGb} />
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-foreground">{n.areaName}</span>
-                        <span className="text-xs">{n.siteName}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      <div className="flex items-center gap-1.5">
-                        <Calendar className="size-3" />
-                        {n.lastSeenDisplay}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                      <Popover>
-                        <PopoverTrigger asChild>
-                          <button className="flex size-7 items-center justify-center rounded border border-transparent text-muted-foreground/50 transition-colors hover:border-border hover:bg-muted hover:text-foreground">
-                            <MoreHorizontal className="size-4" />
-                          </button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-44 p-1" align="end">
-                          <button
-                            onClick={() => openDrawer(n.id)}
-                            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
-                          >
-                            <HardDrive className="size-3.5 text-muted-foreground" />
-                            View details
-                          </button>
-                          <button
-                            onClick={() => { openDrawer(n.id); setTimeout(() => setModal({ kind: "cleanup" }), 100); }}
-                            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
-                          >
-                            <Sparkles className="size-3.5 text-muted-foreground" />
-                            Cleanup now
-                          </button>
-                          <button className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted">
-                            <Pencil className="size-3.5 text-muted-foreground" />
-                            Edit NVR
-                          </button>
-                          <div className="my-1 border-t border-border" />
-                          <button
-                            onClick={() => { openDrawer(n.id); setTimeout(() => setModal({ kind: "delete" }), 100); }}
-                            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-sev-critical hover:bg-sev-critical/10"
-                          >
-                            <Trash2 className="size-3.5" />
-                            Delete
-                          </button>
-                        </PopoverContent>
-                      </Popover>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <div data-slot="nvr-devices-page-table" className="overflow-hidden rounded-xl border border-border bg-card">
+          <DataTable
+            variant="list"
+            columns={nvrColumns}
+            data={pageItems}
+            getRowId={(n) => n.id}
+            onRowClick={(n) => openDrawer(n.id)}
+            getRowClassName={() => "transition-colors"}
+          />
 
           {/* Pagination */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
+          <div data-slot="nvr-devices-page-pagination" className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
             <p className="text-sm text-muted-foreground">
               {filtered.length === 0
                 ? "0 of 0"
                 : `${(page - 1) * pageSize + 1} – ${Math.min(page * pageSize, filtered.length)} of ${filtered.length}`}
             </p>
             <div className="flex items-center gap-1">
-              <button
+              <Button variant="outline" size="icon-sm"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page === 1}
-                className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40"
+                className="size-7 rounded border border-border bg-transparent text-muted-foreground hover:border-primary/30 hover:bg-transparent hover:text-foreground disabled:opacity-40 dark:border-border dark:bg-transparent dark:hover:bg-transparent"
               >
                 <ChevronLeft className="size-3.5" />
-              </button>
+              </Button>
               <span className="px-2 text-sm text-foreground">
-                {page} <span className="text-muted-foreground/60">of {pageCount}</span>
+                {page} <span className="text-muted-foreground">of {pageCount}</span>
               </span>
-              <button
+              <Button variant="outline" size="icon-sm"
                 onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
                 disabled={page === pageCount}
-                className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40"
+                className="size-7 rounded border border-border bg-transparent text-muted-foreground hover:border-primary/30 hover:bg-transparent hover:text-foreground disabled:opacity-40 dark:border-border dark:bg-transparent dark:hover:bg-transparent"
               >
                 <ChevronRight className="size-3.5" />
-              </button>
+              </Button>
             </div>
           </div>
         </div>

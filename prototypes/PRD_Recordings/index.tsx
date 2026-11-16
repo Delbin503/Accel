@@ -3,16 +3,17 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { Toaster } from "sonner";
 import { ArrowUp } from "lucide-react";
-import { AppSidebar, SidebarProvider, SidebarTrigger } from "@/components/layout/AppSidebar";
+import { Button } from "@accel/ui/components/ui/button";
+import { AppSidebar, SidebarProvider, SidebarTrigger } from "@/components/app/AppSidebar";
 import { ProtoBreadcrumb } from "../_shared/ProtoBreadcrumb";
-import { NotificationsBell } from "@/components/shared/NotificationsBell";
-import { DownloadsIndicator } from "@/components/shared/DownloadsIndicator";
-import { SystemStatusMenu } from "@/components/shared/SystemStatusMenu";
-import { UserMenu } from "@/components/shared/UserMenu";
+import { NotificationsBell } from "@/components/app/NotificationsBell";
+import { DownloadsIndicator } from "@/components/app/DownloadsIndicator";
+import { SystemStatusMenu } from "@/components/app/SystemStatusMenu";
+import { UserMenu } from "@/components/app/UserMenu";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { TooltipProvider } from "@accel/ui/components/ui/tooltip";
 import RealRecordings from "./RealRecordings";
 import VideoEnhancementPage from "@/pages/video-enhancement";
 import { StateTester } from "./StateTester";
@@ -54,17 +55,20 @@ function BackToTop({ scrollRef }: { scrollRef: React.RefObject<HTMLElement | nul
 
   if (!show) return null;
   return (
-    <button
+    <Button
+      variant="ghost"
+      size="icon-lg"
+      data-slot="back-to-top"
       onClick={() => {
         scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
         window.scrollTo({ top: 0, behavior: "smooth" });
       }}
       aria-label="Back to top"
       title="Back to top"
-      className="fixed bottom-6 right-6 z-[90] flex size-11 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-lg transition-colors hover:border-primary hover:text-primary"
+      className="fixed bottom-6 right-6 z-[var(--z-tooltip)] flex size-11 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-floating transition-colors hover:border-primary hover:text-primary-ink hover:bg-card dark:hover:bg-card"
     >
       <ArrowUp className="size-5" />
-    </button>
+    </Button>
   );
 }
 
@@ -79,10 +83,10 @@ function App() {
       <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={200}>
         <SidebarProvider defaultOpen={true}>
-          <div className="flex min-h-screen w-full bg-background">
+          <div data-slot="recordings-prototype" className="flex min-h-screen w-full bg-background">
             <AppSidebar />
             <div className="flex min-w-0 flex-1 flex-col">
-              <header className="sticky top-0 z-[var(--z-sticky)] flex h-12 items-center gap-2 border-b border-border bg-background/80 px-4 backdrop-blur-sm">
+              <header data-slot="recordings-prototype-header" className="sticky top-0 z-[var(--z-sticky)] flex h-12 items-center gap-2 border-b border-border bg-background/80 px-4 backdrop-blur-sm">
                 <SidebarTrigger className="text-muted-foreground hover:text-foreground md:hidden" aria-label="Toggle sidebar" />
                 <ProtoBreadcrumb className="md:ml-2" />
                 <div className="flex-1" />
@@ -92,7 +96,7 @@ function App() {
                 <div className="mx-1 h-5 w-px shrink-0 bg-border" />
                 <UserMenu />
               </header>
-              <main ref={mainRef} id="main-content" className="flex-1 overflow-auto p-6 focus:outline-none">
+              <main ref={mainRef} data-slot="recordings-prototype-main" id="main-content" className="flex-1 overflow-auto p-6 focus:outline-none">
                 <Routes>
                   <Route path="/recordings" element={<RealRecordings forced={forced} onResolveForced={resolve} />} />
                   <Route path="/recordings/enhance" element={<VideoEnhancementPage />} />
@@ -114,9 +118,9 @@ function App() {
 
 function NotInPrototype() {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border py-24 text-center text-muted-foreground">
+    <div data-slot="not-in-prototype" className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border py-24 text-center text-muted-foreground">
       <p className="text-sm font-medium text-foreground">Not part of this prototype</p>
-      <p className="text-[12px]">This prototype only covers <strong className="text-foreground">Recordings</strong>.</p>
+      <p className="text-sm">This prototype only covers <strong className="text-foreground">Recordings</strong>.</p>
     </div>
   );
 }

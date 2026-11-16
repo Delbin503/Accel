@@ -25,6 +25,8 @@
     "ignoreDeprecations": "6.0",
     "baseUrl": ".",
     "paths": {
+      "@accel/ui":       ["./packages/ui/src/index.ts"],
+      "@accel/ui/*":     ["./packages/ui/src/*"],
       "@/*":             ["./src/*"],
       "@/components":    ["./src/components"],
       "@/components/*":  ["./src/components/*"],
@@ -40,5 +42,5 @@
       "@/pages/*":       ["./src/pages/*"]
     }
   },
-  "include": ["src"]
+  "include": ["src", "packages/ui/src", "packages/ui/test"]
 }

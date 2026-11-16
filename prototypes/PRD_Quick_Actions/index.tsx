@@ -4,19 +4,19 @@ import { MemoryRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "sonner";
 import { QueryClientProvider } from "@tanstack/react-query";
 
-import { AppSidebar, SidebarProvider, SidebarTrigger } from "@/components/layout/AppSidebar";
+import { AppSidebar, SidebarProvider, SidebarTrigger } from "@/components/app/AppSidebar";
 import { ProtoBreadcrumb } from "../_shared/ProtoBreadcrumb";
-import { NotificationsBell } from "@/components/shared/NotificationsBell";
-import { DownloadsIndicator } from "@/components/shared/DownloadsIndicator";
-import { SystemStatusMenu } from "@/components/shared/SystemStatusMenu";
-import { UserMenu } from "@/components/shared/UserMenu";
-import { CommandPalette } from "@/components/shared/CommandPalette";
+import { NotificationsBell } from "@/components/app/NotificationsBell";
+import { DownloadsIndicator } from "@/components/app/DownloadsIndicator";
+import { SystemStatusMenu } from "@/components/app/SystemStatusMenu";
+import { UserMenu } from "@/components/app/UserMenu";
+import { CommandPalette } from "@/components/app/CommandPalette";
 import {
   GlobalSearchTrigger,
   QuickActionsTrigger,
-} from "@/components/shared/GlobalSearchTrigger";
+} from "@/components/app/GlobalSearchTrigger";
 import { ThemeProvider } from "@/providers/ThemeProvider";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { TooltipProvider } from "@accel/ui/components/ui/tooltip";
 import { queryClient } from "@/lib/queryClient";
 
 /* Real pages — the palette's navigation actions are only worth testing if they
@@ -57,11 +57,11 @@ function App() {
         <QueryClientProvider client={queryClient}>
           <TooltipProvider delayDuration={200}>
             <SidebarProvider defaultOpen={true}>
-              <div className="flex min-h-screen w-full bg-background">
+              <div data-slot="quick-actions-prototype" className="flex min-h-screen w-full bg-background">
                 <AppSidebar />
 
                 <div className="flex min-w-0 flex-1 flex-col">
-                  <header className="sticky top-0 z-[var(--z-sticky)] flex h-12 items-center gap-2 border-b border-border bg-background/80 px-4 backdrop-blur-sm">
+                  <header data-slot="quick-actions-prototype-header" className="sticky top-0 z-[var(--z-sticky)] flex h-12 items-center gap-2 border-b border-border bg-background/80 px-4 backdrop-blur-sm">
                     <SidebarTrigger className="text-muted-foreground hover:text-foreground md:hidden" aria-label="Toggle sidebar" />
                     <ProtoBreadcrumb className="md:ml-2" />
                     <div className="flex-1" />
@@ -76,7 +76,7 @@ function App() {
                     <UserMenu />
                   </header>
 
-                  <main id="main-content" className="flex-1 overflow-auto p-6 focus:outline-none">
+                  <main data-slot="quick-actions-prototype-main" id="main-content" className="flex-1 overflow-auto p-6 focus:outline-none">
                     <Routes>
                       {/* The prototype's own surface. */}
                       <Route path="/config" element={<QuickActionsConfigPage />} />

@@ -5,15 +5,17 @@ import {
   ArrowRight, ArrowLeft, Check, Sparkles, Zap, Rocket, CreditCard, Lock,
   AlertCircle, Building2,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
 import { AuthLayout } from "./AuthLayout";
 import { OnboardingProgress } from "./OnboardingProgress";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useSitesStore } from "@/stores/useSitesStore";
 import { useSubscriptionsStore } from "@/stores/useSubscriptionsStore";
 import { PLANS, type PlanTier } from "@/mocks/licenses";
-import { cn } from "@/lib/utils";
+import { cn } from "@accel/ui/lib/utils";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
 
 const PLAN_ICONS: Record<PlanTier, React.ElementType> = {
   starter: Sparkles,
@@ -67,7 +69,7 @@ export default function OnboardingSubscriptionPage({
   if (!targetSite) {
     return (
       <AuthLayout>
-        <div className="rounded-xl border border-warning/30 bg-warning/[0.05] p-6 text-center">
+        <div data-slot="onboarding-subscription-page-empty" className="rounded-xl border border-warning/30 bg-warning/[0.05] p-6 text-center">
           <AlertCircle className="mx-auto mb-3 size-6 text-warning" />
           <h1 className="text-xl font-bold text-foreground">No site found</h1>
           <p className="mt-1 text-base text-muted-foreground">
@@ -154,7 +156,7 @@ export default function OnboardingSubscriptionPage({
               Subscribing
             </p>
             <div className="flex items-center gap-2.5">
-              <div className="flex size-9 items-center justify-center rounded-lg bg-primary/15 text-primary">
+              <div className="flex size-9 items-center justify-center rounded-lg bg-primary/15 text-primary-ink">
                 <Building2 className="size-4" />
               </div>
               <div>
@@ -171,7 +173,7 @@ export default function OnboardingSubscriptionPage({
         </>
       }
     >
-      <div>
+      <div data-slot="onboarding-subscription-page">
         <OnboardingProgress current="subscription" />
 
         <h1 className="text-3xl font-bold tracking-tight text-foreground">
@@ -186,20 +188,26 @@ export default function OnboardingSubscriptionPage({
 
         {step === "pick" ? (
           <>
-            <div className="mt-5 flex items-center justify-center gap-2 rounded-full border border-border bg-background p-1 text-sm">
-              <button onClick={() => setCycle("monthly")}
-                className={cn("flex-1 rounded-full px-3 py-1 font-semibold transition-colors",
-                  cycle === "monthly" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
+            <SegmentedControl
+              type="single"
+              value={cycle}
+              onValueChange={(next) => next && setCycle(next as typeof cycle)}
+              data-slot="onboarding-subscription-page-billing-cycle"
+              className="mt-5 flex w-full items-center justify-center gap-2 rounded-full border border-border bg-background p-1 text-sm"
+            >
+              <SegmentedControlItem value="monthly"
+                className={cn("h-auto flex-1 rounded-full px-3 py-1 text-sm font-semibold transition-colors data-[state=on]:shadow-none",
+                  cycle === "monthly" ? "hover:text-primary-foreground data-[state=on]:bg-primary-fill data-[state=on]:text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
                 Monthly
-              </button>
-              <button onClick={() => setCycle("annual")}
-                className={cn("flex-1 rounded-full px-3 py-1 font-semibold transition-colors",
-                  cycle === "annual" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
+              </SegmentedControlItem>
+              <SegmentedControlItem value="annual"
+                className={cn("h-auto flex-1 gap-1 rounded-full px-3 py-1 text-sm font-semibold transition-colors data-[state=on]:shadow-none",
+                  cycle === "annual" ? "hover:text-primary-foreground data-[state=on]:bg-primary-fill data-[state=on]:text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
                 Annual <span className="text-2xs opacity-80">(save ~17%)</span>
-              </button>
-            </div>
+              </SegmentedControlItem>
+            </SegmentedControl>
 
-            <div className="mt-4 space-y-2">
+            <div data-slot="onboarding-subscription-page-plans" className="mt-4 space-y-2">
               {TIER_ORDER.map((tier) => {
                 const p = PLANS[tier];
                 const color = PLAN_COLORS[tier];
@@ -207,13 +215,13 @@ export default function OnboardingSubscriptionPage({
                 const isPicked = tier === picked;
                 const monthly = cycle === "annual" ? Math.round(p.pricePerYear / 12) : p.pricePerMonth;
                 return (
-                  <button key={tier} onClick={() => setPicked(tier)}
+                  <ItemButton variant="plain" selected={isPicked} key={tier} onClick={() => setPicked(tier)}
                     className={cn(
-                      "relative flex w-full items-start gap-3 rounded-lg border bg-background p-3.5 text-left transition-colors",
+                      "relative items-start gap-3 rounded-lg border bg-background p-3.5 transition-colors",
                       isPicked ? "border-primary ring-1 ring-primary" : "border-border hover:border-primary/40"
                     )}>
                     {p.highlight && (
-                      <span className="absolute -top-2 right-3 inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-3xs font-bold uppercase tracking-wider text-white">
+                      <span className="absolute -top-2 right-3 inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-3xs font-bold uppercase tracking-wider text-secondary-foreground">
                         <Sparkles className="size-2.5" /> Most popular
                       </span>
                     )}
@@ -243,12 +251,12 @@ export default function OnboardingSubscriptionPage({
                       <p className={cn("font-mono text-lg font-bold leading-none", color.text)}>${monthly}</p>
                       <p className="text-3xs text-muted-foreground">/mo</p>
                     </div>
-                  </button>
+                  </ItemButton>
                 );
               })}
             </div>
 
-            <div className="mt-4 flex items-center gap-2">
+            <div data-slot="onboarding-subscription-page-actions" className="mt-4 flex items-center gap-2">
               <Button variant="ghost" className="gap-1.5" onClick={() => navigate("/onboarding/site")}>
                 <ArrowLeft className="size-3.5" />
                 Back
@@ -261,14 +269,14 @@ export default function OnboardingSubscriptionPage({
           </>
         ) : (
           <>
-            <div className="mt-5 space-y-3">
+            <div data-slot="onboarding-subscription-page-payment" className="mt-5 space-y-3">
               <div className="rounded-lg border border-border bg-background p-3.5">
                 <div className="mb-2 flex items-center justify-between">
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Summary</p>
-                  <button onClick={() => setStep("pick")}
-                    className="text-xs text-muted-foreground underline hover:text-primary">
+                  <Button variant="link" onClick={() => setStep("pick")}
+                    className="h-auto border-0 p-0 text-xs font-normal text-muted-foreground underline underline-offset-auto hover:text-primary-ink">
                     Change plan
-                  </button>
+                  </Button>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">{plan.name} · {cycle === "annual" ? "Annual" : "Monthly"}</span>
@@ -293,7 +301,7 @@ export default function OnboardingSubscriptionPage({
                   onChange={(e) => { setCardName(e.target.value); setErrors((p) => ({ ...p, cardName: undefined })); }}
                   aria-invalid={!!errors.cardName}
                   placeholder="Full name as shown on card" className="h-10 text-base" />
-                {errors.cardName && <p className="mt-1 text-xs text-sev-critical">{errors.cardName}</p>}
+                {errors.cardName && <p className="mt-1 text-xs text-severity-critical">{errors.cardName}</p>}
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Card number</label>
@@ -304,7 +312,7 @@ export default function OnboardingSubscriptionPage({
                     aria-invalid={!!errors.cardNumber}
                     placeholder="1234 5678 9012 3456" className="h-10 pl-9 font-mono text-base" inputMode="numeric" />
                 </div>
-                {errors.cardNumber && <p className="mt-1 text-xs text-sev-critical">{errors.cardNumber}</p>}
+                {errors.cardNumber && <p className="mt-1 text-xs text-severity-critical">{errors.cardNumber}</p>}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -313,7 +321,7 @@ export default function OnboardingSubscriptionPage({
                     onChange={(e) => { setExpiry(formatExpiry(e.target.value)); setErrors((p) => ({ ...p, expiry: undefined })); }}
                     aria-invalid={!!errors.expiry}
                     placeholder="MM/YY" className="h-10 font-mono text-base" inputMode="numeric" />
-                  {errors.expiry && <p className="mt-1 text-xs text-sev-critical">{errors.expiry}</p>}
+                  {errors.expiry && <p className="mt-1 text-xs text-severity-critical">{errors.expiry}</p>}
                 </div>
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">CVC</label>
@@ -321,12 +329,12 @@ export default function OnboardingSubscriptionPage({
                     onChange={(e) => { setCvc(e.target.value.replace(/\D/g, "").slice(0, 4)); setErrors((p) => ({ ...p, cvc: undefined })); }}
                     aria-invalid={!!errors.cvc}
                     placeholder="123" className="h-10 font-mono text-base" inputMode="numeric" />
-                  {errors.cvc && <p className="mt-1 text-xs text-sev-critical">{errors.cvc}</p>}
+                  {errors.cvc && <p className="mt-1 text-xs text-severity-critical">{errors.cvc}</p>}
                 </div>
               </div>
 
               {error && (
-                <div className="flex items-center gap-2 rounded-md border border-sev-critical/30 bg-sev-critical/[0.08] px-3 py-2 text-sm text-sev-critical">
+                <div className="flex items-center gap-2 rounded-md border border-severity-critical/30 bg-severity-critical/[0.08] px-3 py-2 text-sm text-severity-critical">
                   <AlertCircle className="size-3.5 flex-shrink-0" />
                   {error}
                 </div>

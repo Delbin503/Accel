@@ -12,11 +12,11 @@ import {
   CheckCircle2,
   Loader2,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
 import { AuthLayout } from "./AuthLayout";
-import { PasswordStrengthBar } from "@/components/shared/PasswordStrengthBar";
-import { cn } from "@/lib/utils";
+import { PasswordStrengthBar } from "@accel/ui/components/shared/PasswordStrengthBar";
+import { cn } from "@accel/ui/lib/utils";
 
 type Step = "email" | "code" | "reset" | "done";
 
@@ -111,19 +111,20 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthLayout>
-      <div>
+      <div data-slot="forgot-password-page">
         {step !== "done" && (
-          <button
+          <Button
+            variant="link"
             onClick={() => {
               if (step === "email") navigate("/signin");
               else if (step === "code") setStep("email");
               else if (step === "reset") setStep("code");
             }}
-            className="mb-5 inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+            className="mb-5 h-auto gap-1.5 border-0 p-0 text-sm font-semibold text-muted-foreground hover:text-foreground hover:no-underline"
           >
             <ArrowLeft className="size-3.5" />
             Back
-          </button>
+          </Button>
         )}
 
         {step === "email" && (
@@ -135,7 +136,7 @@ export default function ForgotPasswordPage() {
               Enter the email associated with your Accel account. We'll send a
               6-digit verification code.
             </p>
-            <form onSubmit={submitEmail} className="mt-6 space-y-4">
+            <form data-slot="forgot-password-page-email-form" onSubmit={submitEmail} className="mt-6 space-y-4">
               <div>
                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Email
@@ -174,7 +175,7 @@ export default function ForgotPasswordPage() {
               Remembered it?{" "}
               <Link
                 to="/signin"
-                className="font-semibold text-primary hover:underline"
+                className="font-semibold text-primary-ink hover:underline"
               >
                 Sign in
               </Link>
@@ -192,13 +193,13 @@ export default function ForgotPasswordPage() {
               <strong className="text-foreground">{email}</strong>. Enter it
               below to verify.
             </p>
-            <form onSubmit={submitCode} className="mt-6 space-y-4">
+            <form data-slot="forgot-password-page-code-form" onSubmit={submitCode} className="mt-6 space-y-4">
               <div
                 onPaste={handleCodePaste}
                 className="flex items-center justify-between gap-2"
               >
                 {code.map((digit, i) => (
-                  <input
+                  <Input
                     key={i}
                     ref={(el) => {
                       inputRefs.current[i] = el;
@@ -210,7 +211,7 @@ export default function ForgotPasswordPage() {
                     maxLength={1}
                     className={cn(
                       "h-12 w-12 rounded-md border border-input bg-background text-center font-mono text-2xl font-bold text-foreground outline-none transition-colors",
-                      "focus:border-primary focus:ring-2 focus:ring-primary/30"
+                      "px-0 py-0 shadow-none focus:border-primary focus:ring-2 focus:ring-primary/30 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 md:text-2xl dark:bg-background"
                     )}
                   />
                 ))}
@@ -222,18 +223,19 @@ export default function ForgotPasswordPage() {
               >
                 Verify Code
               </Button>
-              <button
+              <Button
+                variant="link"
                 type="button"
                 onClick={() =>
                   toast.message("Code re-sent", {
                     description: `A new code was sent to ${email}.`,
                   })
                 }
-                className="group block w-full text-center text-sm text-muted-foreground"
+                className="group h-auto w-full gap-1 border-0 p-0 text-sm font-normal text-muted-foreground hover:no-underline"
               >
                 Didn't get it?{" "}
-                <span className="font-semibold underline transition-colors group-hover:text-primary">Resend code</span>
-              </button>
+                <span className="font-semibold underline transition-colors group-hover:text-primary-ink">Resend code</span>
+              </Button>
             </form>
           </>
         )}
@@ -246,7 +248,7 @@ export default function ForgotPasswordPage() {
             <p className="mt-2 text-base text-muted-foreground">
               Choose a strong password — at least 8 characters.
             </p>
-            <form onSubmit={submitReset} className="mt-6 space-y-4">
+            <form data-slot="forgot-password-page-reset-form" onSubmit={submitReset} className="mt-6 space-y-4">
               <div>
                 <PasswordField
                   label="New password"
@@ -278,7 +280,7 @@ export default function ForgotPasswordPage() {
         )}
 
         {step === "done" && (
-          <div className="text-center">
+          <div data-slot="forgot-password-page-done" className="text-center">
             <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-full border-2 border-success/50 bg-success/10">
               <CheckCircle2 className="size-7 text-success" />
             </div>
@@ -325,14 +327,16 @@ function PasswordField({
           placeholder={placeholder}
           className="h-10 px-9 text-base"
         />
-        <button
+        <Button
+          variant="ghost"
+          size="icon-xs"
           type="button"
           onClick={onToggle}
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+          className="absolute right-3 top-1/2 size-auto -translate-y-1/2 border-0 p-0 text-muted-foreground hover:bg-transparent hover:text-foreground active:not-aria-[haspopup]:-translate-y-1/2 dark:hover:bg-transparent"
           aria-label={show ? "Hide password" : "Show password"}
         >
           {show ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -340,7 +344,7 @@ function PasswordField({
 
 function ErrorBox({ message }: { message: string }) {
   return (
-    <div className="flex items-center gap-2 rounded-md border border-sev-critical/30 bg-sev-critical/[0.08] px-3 py-2 text-sm text-sev-critical">
+    <div className="flex items-center gap-2 rounded-md border border-severity-critical/30 bg-severity-critical/[0.08] px-3 py-2 text-sm text-severity-critical">
       <AlertCircle className="size-3.5 flex-shrink-0" />
       {message}
     </div>

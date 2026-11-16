@@ -13,29 +13,31 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
+import { cn } from "@accel/ui/lib/utils";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { MOCK_DISMISSED, FP_REASON_LABELS } from "@/mocks/detectionFeed";
-import { SeverityBadge, parseEventText } from "../shared";
-import { KpiCard, KpiGrid, type KpiAccent } from "@/components/shared/KpiCard";
+import { SeverityBadge } from "../shared";
+import { parseEventText } from "../shared-utils";
+import { KpiCard, KpiGrid, type KpiTone } from "@accel/ui/components/shared/KpiCard";
 import { MapPin } from "lucide-react";
 import { DismissedDrawer } from "./DismissedDrawer";
 import type { DismissedEvent, FpReason } from "@/types/detection";
-import { FilterDropdown } from "@/components/shared/FilterDropdown";
-import { EmptyState } from "@/components/shared/EmptyState";
-import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter } from "@/components/shared/Modal";
+import { FilterDropdown } from "@accel/ui/components/shared/FilterDropdown";
+import { EmptyState } from "@accel/ui/components/shared/EmptyState";
+import { RestoreDismissedModal } from "./RestoreDismissedModal";
+import { ItemButton } from "@accel/ui/components/ui/item";
 
 /* ── Reason chip ─────────────────────────────────────────────────────────── */
 
 const REASON_STYLES: Record<FpReason, { chip: string; bar: string }> = {
-  "wrong-class":     { chip: "bg-sev-medium-soft text-sev-medium",  bar: "bg-sev-medium" },
-  "wrong-person":    { chip: "bg-sev-high-soft text-sev-high",      bar: "bg-sev-high" },
-  "known-exemption": { chip: "bg-success-soft text-success",        bar: "bg-success" },
-  "staged":          { chip: "bg-info-soft text-info",              bar: "bg-info" },
-  "threshold":       { chip: "bg-purple-soft text-purple",          bar: "bg-purple" },
+  "wrong-class":     { chip: "bg-severity-medium/15 text-severity-medium",  bar: "bg-severity-medium" },
+  "wrong-person":    { chip: "bg-severity-high/15 text-severity-high",      bar: "bg-severity-high" },
+  "known-exemption": { chip: "bg-success/15 text-success",        bar: "bg-success" },
+  "staged":          { chip: "bg-info/15 text-info",              bar: "bg-info" },
+  "threshold":       { chip: "bg-violet/15 text-violet",          bar: "bg-violet" },
   "other":           { chip: "bg-muted text-muted-foreground",      bar: "bg-muted-foreground" },
 };
 
@@ -61,12 +63,12 @@ const KPI_CONFIGS: {
   label: string;
   getValue: (items: DismissedEvent[]) => number;
   sub: string;
-  accent: KpiAccent;
+  accent: KpiTone;
 }[] = [
   { key: "all",             label: "Total Dismissed", getValue: (i) => i.length,                                                              sub: "Last 30 days",            accent: "primary" },
   { key: "known-exemption", label: "Known Exemptions",getValue: (i) => i.filter((d) => d.reason === "known-exemption").length,               sub: "Authorized activities",   accent: "success" },
-  { key: "wrong-class",     label: "Model Errors",    getValue: (i) => i.filter((d) => d.reason === "wrong-class" || d.reason === "wrong-person").length, sub: "Wrong class or person", accent: "sev-medium" },
-  { key: "threshold",       label: "Tuning Needed",   getValue: (i) => i.filter((d) => d.reason === "threshold").length,                     sub: "Threshold too sensitive", accent: "purple" },
+  { key: "wrong-class",     label: "Model Errors",    getValue: (i) => i.filter((d) => d.reason === "wrong-class" || d.reason === "wrong-person").length, sub: "Wrong class or person", accent: "severity-medium" },
+  { key: "threshold",       label: "Tuning Needed",   getValue: (i) => i.filter((d) => d.reason === "threshold").length,                     sub: "Threshold too sensitive", accent: "violet" },
   { key: "other",           label: "Others",          getValue: (i) => i.filter((d) => d.reason === "staged" || d.reason === "other").length, sub: "Staged events & other",  accent: "info" },
 ];
 
@@ -131,16 +133,17 @@ function FilterPanel({
   }
 
   return (
-    <div className="rounded-xl border border-border bg-card">
-      <button
+    <div data-slot="dismissed-events-filter-panel" className="rounded-xl border border-border bg-card">
+      <ItemButton
+        variant="plain"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left transition-colors hover:bg-muted/30"
+        className="justify-between gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-muted/30"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <SlidersHorizontal className="size-4 flex-shrink-0 text-muted-foreground" />
           <span className="text-base font-semibold text-foreground">Filters</span>
           {activeCount > 0 ? (
-            <span className="rounded-full bg-primary px-2 py-px text-xs font-semibold text-primary-foreground">
+            <span className="rounded-full bg-primary-fill px-2 py-px text-xs font-semibold text-primary-foreground">
               {activeCount} active
             </span>
           ) : (
@@ -159,10 +162,10 @@ function FilterPanel({
             : <ChevronDown className="size-4 text-muted-foreground" />
           }
         </div>
-      </button>
+      </ItemButton>
 
       {open && (
-        <div className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
+        <div data-slot="dismissed-events-filter-panel-body" className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
           {/* Search */}
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -233,26 +236,26 @@ function ActiveFilterBar({
   if (allActive.length === 0 && !search) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/20 bg-primary-muted px-3 py-2">
+    <div data-slot="dismissed-events-active-filters" className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/20 bg-primary/10 px-3 py-2">
       {search && (
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary-muted px-2.5 py-0.5 text-xs font-semibold text-primary">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary-ink">
           "{search}"
-          <button onClick={onClearSearch} className="flex size-4 items-center justify-center rounded-full bg-primary/20 text-primary hover:bg-primary hover:text-primary-foreground">
+          <Button variant="ghost" size="icon-xs" onClick={onClearSearch} className="size-4 rounded-full border-0 bg-primary/20 text-primary-ink hover:bg-primary-fill hover:text-primary-foreground dark:hover:bg-primary-fill">
             <X className="size-2.5" />
-          </button>
+          </Button>
         </span>
       )}
       {allActive.map(({ group, value, label }) => (
-        <span key={`${group}-${value}`} className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary-muted px-2.5 py-0.5 text-xs font-semibold text-primary">
+        <span key={`${group}-${value}`} className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary-ink">
           {label}
-          <button onClick={() => onRemove(group, value)} className="flex size-4 items-center justify-center rounded-full bg-primary/20 text-primary hover:bg-primary hover:text-primary-foreground">
+          <Button variant="ghost" size="icon-xs" onClick={() => onRemove(group, value)} className="size-4 rounded-full border-0 bg-primary/20 text-primary-ink hover:bg-primary-fill hover:text-primary-foreground dark:hover:bg-primary-fill">
             <X className="size-2.5" />
-          </button>
+          </Button>
         </span>
       ))}
-      <button onClick={onClearAll} className="ml-auto text-xs text-muted-foreground underline hover:text-primary">
+      <Button variant="link" onClick={onClearAll} className="ml-auto h-auto border-0 p-0 text-xs font-normal text-muted-foreground underline underline-offset-auto hover:text-primary-ink">
         Clear all
-      </button>
+      </Button>
     </div>
   );
 }
@@ -273,7 +276,7 @@ function DismissedRow({
   const { event } = item;
 
   return (
-    <div
+    <div data-slot="dismissed-row"
       onClick={() => onOpen(event.id)}
       className={cn(
         "relative grid cursor-pointer rounded-xl border border-l-[3px] bg-card p-3.5 transition-all hover:bg-muted/30 hover:opacity-100",
@@ -281,42 +284,44 @@ function DismissedRow({
         "grid-cols-[140px_1fr] gap-3",
         "sm:grid-cols-[140px_1fr_auto] sm:gap-4"
       )}
-      style={{ borderLeftColor: `var(--sev-${event.severity})` }}
+      style={{ borderLeftColor: `var(--severity-${event.severity})` }}
     >
       {/* Thumbnail with bounding boxes — same as Detection Feed */}
-      <div className="self-start">
+      <div data-slot="dismissed-row-thumb" className="self-start">
         <div className="relative h-[90px] w-[140px] flex-shrink-0 overflow-hidden rounded-md bg-camera-feed">
           {/* Select for bulk restore — same affordance as the Detection Feed. */}
-          <button
+          <Button
+            variant="ghost"
+            size="icon-xs"
             type="button"
             role="checkbox"
             aria-checked={selected}
             aria-label={`Select ${event.id} for restore`}
             onClick={(e) => { e.stopPropagation(); onToggle(event.id); }}
             className={cn(
-              "absolute left-1.5 top-1.5 z-10 flex size-4 items-center justify-center rounded border transition-colors",
-              selected ? "border-primary bg-primary" : "border-white/50 bg-black/50 hover:border-primary"
+              "absolute left-1.5 top-1.5 z-10 size-4 rounded border transition-colors active:not-aria-[haspopup]:translate-y-0",
+              selected ? "border-primary bg-primary hover:bg-primary dark:hover:bg-primary" : "border-media-foreground/50 bg-scrim/50 hover:border-primary hover:bg-scrim/50 dark:hover:bg-scrim/50"
             )}
           >
             {selected && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
-          </button>
+          </Button>
           {event.bboxes.map((box, i) => (
             <React.Fragment key={i}>
               <div
                 className={cn(
                   "absolute border-2",
                   box.variant === "person"  ? "border-info bg-info/10"
-                  : box.variant === "vehicle" ? "border-purple bg-purple/10"
+                  : box.variant === "vehicle" ? "border-violet bg-violet/10"
                   : "border-primary bg-primary/10"
                 )}
                 style={{ top: box.top, left: box.left, width: box.width, height: box.height }}
               />
               <span
                 className={cn(
-                  "absolute -translate-y-full rounded-sm px-0.5 py-px text-3xs font-semibold text-white",
+                  "absolute -translate-y-full rounded-sm px-0.5 py-px text-3xs font-semibold text-status-foreground",
                   box.variant === "person"  ? "bg-info"
-                  : box.variant === "vehicle" ? "bg-purple"
-                  : "bg-primary"
+                  : box.variant === "vehicle" ? "bg-violet"
+                  : "bg-primary-fill text-primary-foreground"
                 )}
                 style={{ top: box.top, left: box.left }}
               >
@@ -324,14 +329,14 @@ function DismissedRow({
               </span>
             </React.Fragment>
           ))}
-          <span className="absolute bottom-1.5 left-1.5 rounded bg-black/75 px-1 py-px font-mono text-2xs text-white">
+          <span className="absolute bottom-1.5 left-1.5 rounded bg-scrim/75 px-1 py-px font-mono text-2xs text-media-foreground">
             {event.time.slice(0, 5)}
           </span>
         </div>
       </div>
 
       {/* Body */}
-      <div className="min-w-0">
+      <div data-slot="dismissed-row-body" className="min-w-0">
         <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
           <SeverityBadge severity={event.severity} />
           <span className="text-base font-semibold text-foreground">{event.typeLabel}</span>
@@ -343,12 +348,12 @@ function DismissedRow({
           <ReasonChip reason={item.reason} />
           <span
             title={event.useCaseTitle}
-            className="cursor-help rounded border border-border bg-muted px-1.5 py-px font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary"
+            className="cursor-help rounded border border-border bg-muted px-1.5 py-px font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary-ink"
           >
             {event.useCaseId}
           </span>
-          <span className="inline-flex items-center gap-1 rounded border border-purple/20 bg-purple-soft px-1.5 py-px font-mono text-2xs text-muted-foreground hover:border-purple hover:text-purple">
-            <span className="size-1.5 rounded-full bg-purple" />
+          <span className="inline-flex items-center gap-1 rounded border border-violet/20 bg-violet/15 px-1.5 py-px font-mono text-2xs text-muted-foreground hover:border-violet hover:text-violet">
+            <span className="size-1.5 rounded-full bg-violet" />
             {event.model}
           </span>
         </div>
@@ -364,7 +369,7 @@ function DismissedRow({
       </div>
 
       {/* Right rail — dismissed by + when (no action buttons) */}
-      <div className="col-span-2 flex items-center justify-end gap-2 border-t border-border/40 pt-2 sm:col-span-1 sm:flex-col sm:items-end sm:self-start sm:border-t-0 sm:pt-0">
+      <div data-slot="dismissed-row-meta" className="col-span-2 flex items-center justify-end gap-2 border-t border-border/40 pt-2 sm:col-span-1 sm:flex-col sm:items-end sm:self-start sm:border-t-0 sm:pt-0">
         <div className="text-right">
           <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Dismissed by</p>
           <p className="mt-0.5 text-sm font-medium text-foreground">{item.dismissedBy}</p>
@@ -460,7 +465,7 @@ export default function DismissedEventsPage() {
   const hasFilters = !!(search || Object.values(filters).some((a) => a.length > 0));
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="dismissed-events-page" className="flex flex-col gap-4">
       {/* ── Header ───────────────────────────────────────────────────────── */}
       <PageHeader>
         <PageHeader.Content>
@@ -487,7 +492,7 @@ export default function DismissedEventsPage() {
             label={cfg.label}
             value={cfg.getValue(baseItems)}
             sub={cfg.sub}
-            accent={cfg.accent}
+            tone={cfg.accent}
             active={kpiFilter === cfg.key}
             onClick={() => handleKpiClick(cfg.key)}
           />
@@ -512,19 +517,19 @@ export default function DismissedEventsPage() {
       />
 
       {/* ── Results bar ──────────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between gap-3">
+      <div data-slot="dismissed-events-page-toolbar" className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <p className="text-base text-muted-foreground">
             <strong className="text-foreground">{visible.length}</strong> events
-            {hasFilters && <span className="ml-1 text-muted-foreground/70">match current filters</span>}
+            {hasFilters && <span className="ml-1 text-muted-foreground">match current filters</span>}
           </p>
           {restoredIds.size > 0 && (
             <span className="flex items-center gap-1.5 text-sm text-success">
               <RotateCcw className="size-3" />
               {restoredIds.size} restored
-              <button onClick={() => setRestoredIds(new Set())} className="text-success/60 hover:text-success">
+              <Button variant="link" onClick={() => setRestoredIds(new Set())} className="h-auto border-0 p-0 text-sm font-normal text-success/60 hover:text-success hover:no-underline">
                 (undo)
-              </button>
+              </Button>
             </span>
           )}
         </div>
@@ -560,7 +565,7 @@ export default function DismissedEventsPage() {
           }
         />
       ) : (
-        <div className="space-y-2">
+        <div data-slot="dismissed-events-page-list" className="space-y-2">
           {visible.map((item) => (
             <DismissedRow
               key={item.event.id}
@@ -575,9 +580,9 @@ export default function DismissedEventsPage() {
 
       {/* ── Bulk-restore selection bar ───────────────────────────────────── */}
       {selectedIds.size > 0 && (
-        <div className="fixed inset-x-6 bottom-6 z-[var(--z-sticky)] mx-auto flex max-w-3xl flex-wrap items-center gap-3 rounded-xl border border-primary bg-card px-4 py-3 shadow-2xl">
+        <div data-slot="dismissed-events-page-selection-bar" className="fixed inset-x-6 bottom-6 z-[var(--z-sticky)] mx-auto flex max-w-3xl flex-wrap items-center gap-3 rounded-xl border border-primary bg-card px-4 py-3 shadow-modal">
           <div className="flex items-center gap-2">
-            <div className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <div className="flex size-7 items-center justify-center rounded-lg bg-primary-fill text-primary-foreground">
               <CheckSquare className="size-3.5" />
             </div>
             <span className="text-base font-semibold text-foreground">
@@ -599,38 +604,12 @@ export default function DismissedEventsPage() {
       )}
 
       {/* ── Bulk-restore confirmation ────────────────────────────────────── */}
-      <Modal open={confirmOpen} onOpenChange={(v) => !v && setConfirmOpen(false)}>
-        <ModalContent size="sm">
-          <ModalHeader
-            title="Restore dismissed events?"
-            description={
-              <>
-                You&apos;re about to restore <strong className="text-foreground">{selectedIds.size}</strong>{" "}
-                event{selectedIds.size === 1 ? "" : "s"} back to the Detection Feed. They&apos;ll re-enter triage
-                and their false-positive feedback will be withdrawn from model retraining.
-              </>
-            }
-          />
-          <ModalBody className="max-h-[40vh] space-y-1.5">
-            {baseItems.filter((d) => selectedIds.has(d.event.id)).map((d) => (
-              <div key={d.event.id} className="flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm">
-                <span className="font-mono text-xs text-muted-foreground">{d.event.id}</span>
-                <span className="truncate font-semibold text-foreground">{d.event.typeLabel}</span>
-                <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">
-                  {d.event.siteDisplay} · {d.event.camera}
-                </span>
-              </div>
-            ))}
-          </ModalBody>
-          <ModalFooter>
-            <Button variant="ghost" size="sm" onClick={() => setConfirmOpen(false)}>Cancel</Button>
-            <Button size="sm" className="gap-1.5" onClick={confirmBulkRestore}>
-              <RotateCcw className="size-3.5" />
-              Restore {selectedIds.size}
-            </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+      <RestoreDismissedModal
+        open={confirmOpen}
+        items={baseItems.filter((d) => selectedIds.has(d.event.id))}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={confirmBulkRestore}
+      />
 
       {/* ── Dismissed event drawer ────────────────────────────────────────── */}
       <DismissedDrawer

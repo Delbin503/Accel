@@ -1,5 +1,5 @@
 import { FlaskConical } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
 import type { ForcedState } from "./shared";
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -17,27 +17,29 @@ const OPTIONS: { key: ForcedState; label: string }[] = [
 
 export function StateTester({ value, onChange }: { value: ForcedState; onChange: (s: ForcedState) => void }) {
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-dashed border-warning/50 bg-warning/[0.06] px-2.5 py-1.5">
-      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-warning">
+    <div data-slot="run-analysis-state-tester" className="flex items-center gap-2 rounded-lg border border-dashed border-warning/50 bg-warning/[0.06] px-2.5 py-1.5">
+      <span className="inline-flex items-center gap-1 text-2xs font-bold uppercase tracking-wider text-warning">
         <FlaskConical className="size-3" />
         Dev · State
       </span>
-      <div className="flex flex-wrap items-center gap-1">
+      <SegmentedControl
+        data-slot="run-analysis-state-tester-options"
+        type="single"
+        size="sm"
+        value={value}
+        onValueChange={(next) => next && onChange(next as typeof value)}
+        className="flex flex-wrap items-center gap-1 rounded-none bg-transparent p-0"
+      >
         {OPTIONS.map((o) => (
-          <button
+          <SegmentedControlItem
             key={o.key}
-            onClick={() => onChange(o.key)}
-            className={cn(
-              "rounded-md px-2 py-1 text-[11px] font-semibold transition-colors",
-              value === o.key
-                ? "bg-warning/20 text-warning"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            )}
+            value={o.key}
+            className="h-auto rounded-md px-2 py-1 font-semibold transition-colors text-muted-foreground hover:bg-muted hover:text-foreground data-[state=on]:bg-warning/20 data-[state=on]:text-warning data-[state=on]:shadow-none"
           >
             {o.label}
-          </button>
+          </SegmentedControlItem>
         ))}
-      </div>
+      </SegmentedControl>
     </div>
   );
 }

@@ -13,9 +13,9 @@ import {
   Copy,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { cn } from "@/lib/utils";
+import { Button } from "@accel/ui/components/ui/button";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { cn } from "@accel/ui/lib/utils";
 
 interface InfoItem {
   label: string;
@@ -112,12 +112,12 @@ function StatusBadge({ status }: { status: "operational" | "degraded" | "outage"
   const cfg = {
     operational: { bg: "bg-success/15 border-success/30",        text: "text-success",      label: "Operational" },
     degraded:    { bg: "bg-warning/15 border-warning/30",        text: "text-warning",      label: "Degraded"    },
-    outage:      { bg: "bg-sev-critical/15 border-sev-critical/30", text: "text-sev-critical", label: "Outage"      },
+    outage:      { bg: "bg-severity-critical/15 border-severity-critical/30", text: "text-severity-critical", label: "Outage"      },
   }[status];
   return (
     <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-bold uppercase tracking-wider", cfg.bg, cfg.text)}>
       <span className={cn("size-1.5 rounded-full",
-        status === "operational" ? "animate-pulse bg-success" : status === "degraded" ? "bg-warning" : "bg-sev-critical")} />
+        status === "operational" ? "animate-pulse bg-success" : status === "degraded" ? "bg-warning" : "bg-severity-critical")} />
       {cfg.label}
     </span>
   );
@@ -127,17 +127,17 @@ function SectionCard({ title, icon: Icon, children, action }: {
   title: string; icon: React.ElementType; children: React.ReactNode; action?: React.ReactNode;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
-      <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+    <div data-slot="system-info-section-card" className="overflow-hidden rounded-xl border border-border bg-card">
+      <div data-slot="system-info-section-card-header" className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
         <div className="flex items-center gap-2.5">
           <div className="flex size-7 items-center justify-center rounded-lg bg-primary/10">
-            <Icon className="size-3.5 text-primary" />
+            <Icon className="size-3.5 text-primary-ink" />
           </div>
           <h2 className="text-md font-bold text-foreground">{title}</h2>
         </div>
         {action}
       </div>
-      <div className="px-5 py-4">{children}</div>
+      <div data-slot="system-info-section-card-content" className="px-5 py-4">{children}</div>
     </div>
   );
 }
@@ -151,7 +151,7 @@ function copy(value: string) {
 
 export default function SystemInfoPage() {
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="system-info-page" className="flex flex-col gap-4">
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>System Info</PageHeader.Title>
@@ -174,9 +174,9 @@ export default function SystemInfoPage() {
           <span className="font-semibold text-success">All systems operational</span>
           <span className="text-muted-foreground">· Updated just now</span>
         </p>
-        <div className="space-y-1.5">
+        <div data-slot="system-info-page-services" className="space-y-1.5">
           {SYSTEM_STATUS.map((s) => (
-            <div key={s.label} className="flex items-center gap-3 rounded-lg border border-border bg-background px-3.5 py-2.5">
+            <div data-slot="system-info-page-service-row" key={s.label} className="flex items-center gap-3 rounded-lg border border-border bg-background px-3.5 py-2.5">
               <div className="min-w-0 flex-1">
                 <p className="text-base font-semibold text-foreground">{s.label}</p>
                 <p className="text-xs text-muted-foreground">Uptime · {s.uptime} over 30 days</p>
@@ -187,7 +187,7 @@ export default function SystemInfoPage() {
         </div>
       </SectionCard>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div data-slot="system-info-page-details-grid" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {INFO_GROUPS.map((group) => (
           <SectionCard key={group.title} title={group.title} icon={group.icon}>
             <dl className="grid grid-cols-[140px_1fr] gap-x-3 gap-y-2.5">
@@ -197,10 +197,10 @@ export default function SystemInfoPage() {
                   <dd className="flex items-center gap-1.5 text-sm text-foreground">
                     <span className={cn(item.mono && "font-mono text-xs")}>{item.value}</span>
                     {item.copy && (
-                      <button onClick={() => copy(item.value)}
-                        className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+                      <Button variant="ghost" size="icon-xs" onClick={() => copy(item.value)}
+                        className="size-auto border-0 dark:hover:bg-muted rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground">
                         <Copy className="size-3" />
-                      </button>
+                      </Button>
                     )}
                   </dd>
                 </React.Fragment>

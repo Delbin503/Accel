@@ -6,13 +6,24 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "eslint .",
+    "typecheck:prototypes": "tsc -p tsconfig.protocheck.json",
+    "lint": "node scripts/check-tokens.mjs && node scripts/check-slots.mjs && node scripts/check-components.mjs && eslint .",
+    "lint:tokens": "node scripts/check-tokens.mjs",
+    "lint:slots": "node scripts/check-slots.mjs",
+    "lint:components": "node scripts/check-components.mjs",
+    "lint:prune": "eslint . --prune-suppressions",
     "preview": "vite preview",
     "prototype": "vite --config prototypes/vite.config.ts",
     "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build"
+    "build-storybook": "storybook build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:a11y": "storybook build --quiet && node scripts/check-a11y.mjs",
+    "lint:changelog": "node scripts/check-changelog.mjs",
+    "chromatic": "chromatic --exit-zero-on-changes --project-token \"$CHROMATIC_PROJECT_TOKEN\""
   },
   "dependencies": {
+    "@accel/ui": "1.0.0",
     "@base-ui/react": "^1.5.0",
     "@fontsource-variable/geist": "^5.2.9",
     "@radix-ui/react-slot": "^1.2.4",
@@ -40,17 +51,28 @@
     "@storybook/addon-a11y": "^10.4.2",
     "@storybook/addon-docs": "^10.4.2",
     "@storybook/react-vite": "^10.4.2",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.10",
     "@types/node": "^24.12.3",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
+    "axe-core": "^4.12.0",
+    "chromatic": "^18.14.4",
     "eslint": "^10.3.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.6.0",
+    "jsdom": "^31.0.1",
+    "puppeteer-core": "^23.11.1",
     "storybook": "^10.4.2",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.59.2",
-    "vite": "^8.0.12"
-  }
+    "vite": "^8.0.12",
+    "vitest": "^5.1.0"
+  },
+  "workspaces": [
+    "packages/*"
+  ]
 }

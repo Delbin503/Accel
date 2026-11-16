@@ -1,9 +1,17 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { X, MapPin, Clock, Shield, Cpu, Sparkles, Check, ChevronDown, Info, GitMerge } from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import {
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerDescription,
+  DetailDrawerHeader,
+  DetailDrawerSection,
+  DetailDrawerTitle,
+} from "@accel/ui/components/shared/DetailDrawer";
+import { DescriptionItem, DescriptionList } from "@accel/ui/components/shared/DescriptionList";
+import { Button } from "@accel/ui/components/ui/button";
+import { cn } from "@accel/ui/lib/utils";
 import type { AnyEntity, PersonEntity, AssetEntity, VehicleEntity, EntityTimelineEntry, PossibleIdentityMatch } from "@/types/entities";
 import type { Severity } from "@/types/detection";
 
@@ -43,8 +51,8 @@ const SEV_LABEL: Record<Severity, string> = {
 function SeverityChip({ severity }: { severity: Severity }) {
   return (
     <span
-      className="inline-flex items-center rounded px-1.5 py-px text-2xs font-bold uppercase tracking-wider text-white"
-      style={{ background: `var(--sev-${severity})` }}
+      className="inline-flex items-center rounded px-1.5 py-px text-2xs font-bold uppercase tracking-wider text-status-foreground"
+      style={{ background: `var(--severity-${severity})` }}
     >
       {SEV_LABEL[severity]}
     </span>
@@ -53,15 +61,16 @@ function SeverityChip({ severity }: { severity: Severity }) {
 
 /* ── KPI card ────────────────────────────────────────────────────────────── */
 
-import { KpiCard as SharedKpiCard, type KpiAccent } from "@/components/shared/KpiCard";
+import { KpiCard as SharedKpiCard, type KpiTone } from "@accel/ui/components/shared/KpiCard";
+import { ItemButton } from "@accel/ui/components/ui/item";
 
 /* ── Timeline entry row ──────────────────────────────────────────────────── */
 
 function TimelineRow({ entry }: { entry: EntityTimelineEntry }) {
   return (
-    <div
+    <div data-slot="entity-timeline-row"
       className="grid grid-cols-[1fr_auto] gap-2 rounded-lg border border-border bg-card p-3 transition-colors hover:bg-muted/30"
-      style={{ borderLeftWidth: 3, borderLeftColor: `var(--sev-${entry.severity})` }}
+      style={{ borderLeftWidth: 3, borderLeftColor: `var(--severity-${entry.severity})` }}
     >
       <div className="min-w-0">
         <div className="mb-1 flex flex-wrap items-center gap-1.5">
@@ -111,8 +120,8 @@ const STATUS_LABEL: Record<string, string> = {
 
 const STATUS_DOT: Record<string, string> = {
   open: "bg-info",
-  "in-review": "bg-sev-medium",
-  "action-taken": "bg-purple",
+  "in-review": "bg-severity-medium",
+  "action-taken": "bg-violet",
   closed: "bg-success",
 };
 
@@ -132,9 +141,9 @@ function LinkedCaseCard({
   eventCount: number;
 }) {
   return (
-    <div
+    <div data-slot="entity-linked-case-card"
       className="rounded-xl border bg-card p-4"
-      style={{ borderLeftWidth: 3, borderLeftColor: `var(--sev-${severity})` }}
+      style={{ borderLeftWidth: 3, borderLeftColor: `var(--severity-${severity})` }}
     >
       <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
         <SeverityChip severity={severity} />
@@ -171,26 +180,26 @@ function EntityKpiRow({
   reIdConfidence: number | null;
   priorIncidents: number;
 }) {
-  const reidAccent: KpiAccent =
-    reIdConfidence == null ? "muted" : reIdConfidence >= 85 ? "success" : "sev-medium";
+  const reidAccent: KpiTone =
+    reIdConfidence == null ? "muted" : reIdConfidence >= 85 ? "success" : "severity-medium";
   const reidLabel =
     reIdConfidence == null ? "Not available" :
     reIdConfidence >= 85 ? "High confidence" :
     reIdConfidence >= 70 ? "Medium confidence" :
     "Low confidence";
   return (
-    <div className="grid grid-cols-3 gap-2.5">
+    <div data-slot="entity-drawer-kpis" className="grid grid-cols-3 gap-2.5">
       <SharedKpiCard compact
         label="Total Detections"
         value={totalDetections}
         sub={totalDetections === 0 ? "No events recorded" : totalDetections === 1 ? "1 event recorded" : "Recorded events"}
-        accent={totalDetections > 0 ? "sev-critical" : "muted"}
+        tone={totalDetections > 0 ? "severity-critical" : "muted"}
       />
       <SharedKpiCard compact
         label="RE-ID Confidence"
         value={reIdConfidence != null ? (reIdConfidence / 100).toFixed(3) : "—"}
         sub={reidLabel}
-        accent={reidAccent}
+        tone={reidAccent}
       />
       {(() => {
         // If the entity has been seen multiple times, the implicit prior count is N-1.
@@ -202,7 +211,7 @@ function EntityKpiRow({
             label="Prior Incidents"
             value={prior}
             sub={prior === 0 ? "Clean history" : prior === 1 ? "1 prior case" : `${prior} prior cases`}
-            accent={prior > 0 ? "sev-medium" : "muted"}
+            tone={prior > 0 ? "severity-medium" : "muted"}
           />
         );
       })()}
@@ -214,12 +223,7 @@ function EntityKpiRow({
 
 function DetectedTimeline({ entries }: { entries: EntityTimelineEntry[] }) {
   return (
-    <div>
-      <div className="mb-2.5">
-        <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-          Detected Timeline
-        </span>
-      </div>
+    <DetailDrawerSection data-slot="entity-drawer-timeline" title="Detected Timeline">
       {entries.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border py-8 text-center text-base text-muted-foreground">
           No detections recorded.
@@ -231,7 +235,7 @@ function DetectedTimeline({ entries }: { entries: EntityTimelineEntry[] }) {
           ))}
         </div>
       )}
-    </div>
+    </DetailDrawerSection>
   );
 }
 
@@ -255,7 +259,7 @@ function PossibleMatchCard({
   const scoreBg = match.similarity >= 80 ? "bg-success/15 border-success/40" : match.similarity >= 65 ? "bg-warning/15 border-warning/40" : "bg-muted border-border";
 
   return (
-    <div className={cn(
+    <div data-slot="possible-match-card" className={cn(
       "overflow-hidden rounded-lg border bg-card transition-colors",
       isApproved ? "border-success/50 bg-success/[0.04]" :
       isRejected ? "border-border opacity-50" :
@@ -290,7 +294,7 @@ function PossibleMatchCard({
               </span>
             )}
             {isRejected && (
-              <span className="inline-flex items-center gap-0.5 rounded-full border border-sev-critical/30 bg-sev-critical/15 px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wider text-sev-critical">
+              <span className="inline-flex items-center gap-0.5 rounded-full border border-severity-critical/30 bg-severity-critical/15 px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wider text-severity-critical">
                 <X className="size-2.5" strokeWidth={3} />
                 Rejected
               </span>
@@ -299,7 +303,7 @@ function PossibleMatchCard({
           <p className="mt-0.5 text-xs text-muted-foreground">
             {match.candidateLabel} · {match.reasonLabel}
           </p>
-          <p className="mt-0.5 text-2xs text-muted-foreground/80">
+          <p className="mt-0.5 text-2xs text-muted-foreground">
             {match.candidateDetections} prior detection{match.candidateDetections === 1 ? "" : "s"} · last seen {match.candidateLastSeen}
           </p>
         </div>
@@ -308,7 +312,7 @@ function PossibleMatchCard({
         {verdict === "pending" && (
           <div className="flex flex-shrink-0 items-center gap-1.5">
             <Button variant="outline" onClick={onReject}
-              className="gap-1.5 border-sev-critical/30 text-sev-critical hover:bg-sev-critical/10">
+              className="gap-1.5 border-severity-critical/30 text-severity-critical hover:bg-severity-critical/10">
               <X className="size-3" />
               Reject
             </Button>
@@ -321,11 +325,11 @@ function PossibleMatchCard({
       </div>
 
       {/* Expandable detail */}
-      <button onClick={() => setExpanded((v) => !v)}
-        className="flex w-full items-center justify-between gap-2 border-t border-border/40 px-3.5 py-1.5 text-2xs text-muted-foreground hover:bg-muted/30">
+      <ItemButton variant="plain" onClick={() => setExpanded((v) => !v)}
+        className="justify-between gap-2 border-t border-border/40 px-3.5 py-1.5 text-2xs text-muted-foreground hover:bg-muted/30">
         <span>{expanded ? "Hide" : "Show"} similarity breakdown</span>
         <ChevronDown className={cn("size-3 transition-transform", expanded && "rotate-180")} />
-      </button>
+      </ItemButton>
       {expanded && (
         <div className="space-y-1.5 border-t border-border/40 px-3.5 py-3">
           <p className="mb-1 text-2xs font-semibold uppercase tracking-widest text-muted-foreground">
@@ -386,9 +390,10 @@ function PossibleMatchesSection({ entity, matches }: { entity: PersonEntity; mat
   const rejectedCount = matches.filter((m) => verdicts[m.candidateId] === "rejected").length;
 
   return (
-    <div>
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+    <DetailDrawerSection
+      data-slot="entity-drawer-possible-matches"
+      title={
+        <span className="inline-flex items-center gap-1.5">
           <Sparkles className="size-3 text-info" />
           Possible Identity Matches
           {pending > 0 && (
@@ -397,18 +402,21 @@ function PossibleMatchesSection({ entity, matches }: { entity: PersonEntity; mat
             </span>
           )}
         </span>
-        <button onClick={() => setShowInfo((v) => !v)}
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground underline hover:text-primary">
+      }
+      action={
+        <Button variant="link" onClick={() => setShowInfo((v) => !v)}
+          className="h-auto gap-1 border-0 p-0 text-xs font-normal text-muted-foreground underline underline-offset-auto hover:text-primary-ink">
           <Info className="size-3" />
           {showInfo ? "Hide" : "How does this work?"}
-        </button>
-      </div>
+        </Button>
+      }
+    >
 
       {/* Merge confirmation banner — auto-dismisses after 10s */}
       {approvedMatch && mergeBannerVisible && (
         <div className="mb-3 flex items-start gap-2.5 rounded-lg border border-success/40 bg-success/[0.08] px-3.5 py-2.5">
           <div className="mt-px flex size-5 flex-shrink-0 items-center justify-center rounded-full bg-success">
-            <GitMerge className="size-3 text-white" strokeWidth={3} />
+            <GitMerge className="size-3 text-media-foreground" strokeWidth={3} />
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-foreground">
@@ -451,7 +459,7 @@ function PossibleMatchesSection({ entity, matches }: { entity: PersonEntity; mat
             onReject={() => reject(m)} />
         ))}
       </div>
-    </div>
+    </DetailDrawerSection>
   );
 }
 
@@ -460,16 +468,13 @@ function PossibleMatchesSection({ entity, matches }: { entity: PersonEntity; mat
 function LinkedCasesSection({ linkedCases }: { linkedCases: import("@/types/entities").EntityLinkedCase[] }) {
   if (linkedCases.length === 0) return null;
   return (
-    <div>
-      <div className="mb-2.5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-        Linked Cases
-      </div>
+    <DetailDrawerSection data-slot="entity-drawer-linked-cases" title="Linked Cases">
       <div className="space-y-2">
         {linkedCases.map((c) => (
           <LinkedCaseCard key={c.id} {...c} />
         ))}
       </div>
-    </div>
+    </DetailDrawerSection>
   );
 }
 
@@ -485,28 +490,18 @@ function PersonBody({ entity }: { entity: PersonEntity }) {
       />
 
       {/* Meta grid — First Seen removed */}
-      <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border border-border bg-card p-4">
-        {(
-          [
-            ["Person ID", <span className="font-mono text-xs text-info">{entity.id}</span>],
-            ["Last Seen", `${entity.lastSeen} (${entity.lastSeenAgo})`],
-            [
-              "Sites Observed",
-              <span className="flex flex-wrap gap-1">
-                {entity.sitesObserved.map((s) => (
-                  <span key={s} className="rounded bg-muted px-1.5 py-px text-xs text-muted-foreground">{s}</span>
-                ))}
-              </span>,
-            ],
-            ["Identification", entity.identified ? "Identified" : "Unidentified"],
-          ] as [string, React.ReactNode][]
-        ).map(([label, value]) => (
-          <div key={label as string} className="flex flex-col gap-0.5">
-            <span className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">{label}</span>
-            <span className="text-base font-medium text-foreground">{value}</span>
-          </div>
-        ))}
-      </div>
+      <DescriptionList data-slot="entity-drawer-details" columns={2} variant="card">
+        <DescriptionItem label="Person ID" mono><span className="text-info">{entity.id}</span></DescriptionItem>
+        <DescriptionItem label="Last Seen">{`${entity.lastSeen} (${entity.lastSeenAgo})`}</DescriptionItem>
+        <DescriptionItem label="Sites Observed">
+          <span className="flex flex-wrap gap-1">
+            {entity.sitesObserved.map((s) => (
+              <span key={s} className="rounded bg-muted px-1.5 py-px text-xs text-muted-foreground">{s}</span>
+            ))}
+          </span>
+        </DescriptionItem>
+        <DescriptionItem label="Identification">{entity.identified ? "Identified" : "Unidentified"}</DescriptionItem>
+      </DescriptionList>
 
       {entity.possibleMatches && entity.possibleMatches.length > 0 && (
         <PossibleMatchesSection entity={entity} matches={entity.possibleMatches} />
@@ -529,30 +524,20 @@ function AssetBody({ entity }: { entity: AssetEntity }) {
         priorIncidents={entity.priorEventCount ?? 0}
       />
 
-      <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border border-border bg-card p-4">
-        {(
-          [
-            ["Asset ID",       <span className="font-mono text-xs text-primary">{entity.id}</span>],
-            ["Asset Title",    entity.type || "Unidentified Object"],
-            ["Asset Type",     deriveAssetType(entity)],
-            [
-              "Sites Observed",
-              <span className="flex flex-wrap gap-1">
-                {entity.sitesObserved.map((s) => (
-                  <span key={s} className="rounded bg-muted px-1.5 py-px text-xs text-muted-foreground">{s}</span>
-                ))}
-              </span>,
-            ],
-            ["Last Seen",      deriveLastSeen(entity.timeline)],
-            ["Identification", entity.identified ? "Identified" : "Unidentified"],
-          ] as [string, React.ReactNode][]
-        ).map(([label, value]) => (
-          <div key={label as string} className="flex flex-col gap-0.5">
-            <span className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">{label}</span>
-            <span className="text-base font-medium text-foreground">{value}</span>
-          </div>
-        ))}
-      </div>
+      <DescriptionList data-slot="entity-drawer-details" columns={2} variant="card">
+        <DescriptionItem label="Asset ID" mono><span className="text-primary-ink">{entity.id}</span></DescriptionItem>
+        <DescriptionItem label="Asset Title">{entity.type || "Unidentified Object"}</DescriptionItem>
+        <DescriptionItem label="Asset Type">{deriveAssetType(entity)}</DescriptionItem>
+        <DescriptionItem label="Sites Observed">
+          <span className="flex flex-wrap gap-1">
+            {entity.sitesObserved.map((s) => (
+              <span key={s} className="rounded bg-muted px-1.5 py-px text-xs text-muted-foreground">{s}</span>
+            ))}
+          </span>
+        </DescriptionItem>
+        <DescriptionItem label="Last Seen">{deriveLastSeen(entity.timeline)}</DescriptionItem>
+        <DescriptionItem label="Identification">{entity.identified ? "Identified" : "Unidentified"}</DescriptionItem>
+      </DescriptionList>
 
       <DetectedTimeline entries={entity.timeline} />
       <LinkedCasesSection linkedCases={entity.linkedCases} />
@@ -571,30 +556,20 @@ function VehicleBody({ entity }: { entity: VehicleEntity }) {
         priorIncidents={entity.priorEventCount ?? 0}
       />
 
-      <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border border-border bg-card p-4">
-        {(
-          [
-            ["Asset ID",       <span className="font-mono text-xs text-success">{entity.id}</span>],
-            ["Asset Title",    deriveVehicleTitle(entity)],
-            ["Asset Type",     "Vehicle"],
-            [
-              "Sites Observed",
-              <span className="flex flex-wrap gap-1">
-                {entity.sitesObserved.map((s) => (
-                  <span key={s} className="rounded bg-muted px-1.5 py-px text-xs text-muted-foreground">{s}</span>
-                ))}
-              </span>,
-            ],
-            ["Last Seen",      deriveLastSeen(entity.timeline)],
-            ["Identification", entity.identified ? "Identified" : "Unidentified"],
-          ] as [string, React.ReactNode][]
-        ).map(([label, value]) => (
-          <div key={label as string} className="flex flex-col gap-0.5">
-            <span className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">{label}</span>
-            <span className="text-base font-medium text-foreground">{value}</span>
-          </div>
-        ))}
-      </div>
+      <DescriptionList data-slot="entity-drawer-details" columns={2} variant="card">
+        <DescriptionItem label="Asset ID" mono><span className="text-success">{entity.id}</span></DescriptionItem>
+        <DescriptionItem label="Asset Title">{deriveVehicleTitle(entity)}</DescriptionItem>
+        <DescriptionItem label="Asset Type">Vehicle</DescriptionItem>
+        <DescriptionItem label="Sites Observed">
+          <span className="flex flex-wrap gap-1">
+            {entity.sitesObserved.map((s) => (
+              <span key={s} className="rounded bg-muted px-1.5 py-px text-xs text-muted-foreground">{s}</span>
+            ))}
+          </span>
+        </DescriptionItem>
+        <DescriptionItem label="Last Seen">{deriveLastSeen(entity.timeline)}</DescriptionItem>
+        <DescriptionItem label="Identification">{entity.identified ? "Identified" : "Unidentified"}</DescriptionItem>
+      </DescriptionList>
 
       <DetectedTimeline entries={entity.timeline} />
       <LinkedCasesSection linkedCases={entity.linkedCases} />
@@ -622,7 +597,7 @@ const KIND_BADGE: Record<
   asset: {
     label: "Asset",
     className:
-      "inline-flex items-center gap-1 rounded border border-primary/30 bg-primary/10 px-2 py-px text-2xs font-bold uppercase tracking-wider text-primary",
+      "inline-flex items-center gap-1 rounded border border-primary/30 bg-primary/10 px-2 py-px text-2xs font-bold uppercase tracking-wider text-primary-ink",
   },
   vehicle: {
     label: "Vehicle",
@@ -645,72 +620,53 @@ export function EntityDrawer({ entity, open, onClose }: EntityDrawerProps) {
   const badge = entity ? KIND_BADGE[entity.kind] : null;
 
   return (
-    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-      <SheetContent
-        side="right"
-        showCloseButton={false}
-        className="flex w-[min(680px,48vw)] max-w-[95vw] flex-col gap-0 p-0"
-      >
-        {/* Header */}
-        <SheetHeader className="border-b border-border bg-card px-5 py-4">
-          {entity ? (
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-                  {badge && (
-                    <span className={badge.className}>
-                      <Shield className="size-2.5" />
-                      {badge.label}
-                    </span>
-                  )}
-                  {entity.identified ? (
-                    <span className="rounded border border-success/20 bg-success-soft px-1.5 py-px text-2xs font-semibold text-success">
-                      Identified
-                    </span>
-                  ) : (
-                    <span className="rounded border border-border bg-muted px-1.5 py-px text-2xs font-semibold text-muted-foreground">
-                      Unidentified
-                    </span>
-                  )}
-                </div>
-                <SheetTitle className="font-mono text-lg font-bold leading-snug">
-                  {entity.id}
-                </SheetTitle>
-                <p className="mt-0.5 text-base text-muted-foreground">{entitySubtitle(entity)}</p>
-              </div>
-              <button
-                onClick={onClose}
-                className="mt-0.5 flex size-7 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between">
-              <SheetTitle className="text-md text-muted-foreground">Entity not found</SheetTitle>
-              <button
-                onClick={onClose}
-                className="flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-          )}
-        </SheetHeader>
-
-        {/* Body */}
-        {entity && (
-          <div className="flex-1 space-y-5 overflow-y-auto p-5">
-            {entity.kind === "person" ? (
-              <PersonBody entity={entity as PersonEntity} />
-            ) : entity.kind === "vehicle" ? (
-              <VehicleBody entity={entity as VehicleEntity} />
+    <DetailDrawer
+      open={open}
+      onOpenChange={(v) => !v && onClose()}
+      size="md"
+      className="w-[min(680px,48vw)]"
+    >
+      {/* Header */}
+      {entity ? (
+        <DetailDrawerHeader data-slot="entity-drawer-header">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {badge && (
+              <span className={badge.className}>
+                <Shield className="size-2.5" />
+                {badge.label}
+              </span>
+            )}
+            {entity.identified ? (
+              <span className="rounded border border-success/20 bg-success/15 px-1.5 py-px text-2xs font-semibold text-success">
+                Identified
+              </span>
             ) : (
-              <AssetBody entity={entity as AssetEntity} />
+              <span className="rounded border border-border bg-muted px-1.5 py-px text-2xs font-semibold text-muted-foreground">
+                Unidentified
+              </span>
             )}
           </div>
-        )}
-      </SheetContent>
-    </Sheet>
+          <DetailDrawerTitle className="font-mono leading-snug">{entity.id}</DetailDrawerTitle>
+          <DetailDrawerDescription className="text-base">{entitySubtitle(entity)}</DetailDrawerDescription>
+        </DetailDrawerHeader>
+      ) : (
+        <DetailDrawerHeader>
+          <DetailDrawerTitle className="text-md font-normal text-muted-foreground">Entity not found</DetailDrawerTitle>
+        </DetailDrawerHeader>
+      )}
+
+      {/* Body */}
+      {entity && (
+        <DetailDrawerBody data-slot="entity-drawer-body">
+          {entity.kind === "person" ? (
+            <PersonBody entity={entity as PersonEntity} />
+          ) : entity.kind === "vehicle" ? (
+            <VehicleBody entity={entity as VehicleEntity} />
+          ) : (
+            <AssetBody entity={entity as AssetEntity} />
+          )}
+        </DetailDrawerBody>
+      )}
+    </DetailDrawer>
   );
 }

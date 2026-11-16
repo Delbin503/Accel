@@ -1,13 +1,16 @@
 import * as React from "react";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
+import { ItemButton } from "@accel/ui/components/ui/item";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { Crop, Download, Pencil, RotateCcw, Sparkles, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SectionCard } from "@/components/shared/SectionCard";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { cn } from "@/lib/utils";
+import { Button } from "@accel/ui/components/ui/button";
+import { Slider } from "@accel/ui/components/ui/slider";
+import { Switch } from "@accel/ui/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
+import { SectionCard } from "@accel/ui/components/shared/SectionCard";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { cn } from "@accel/ui/lib/utils";
 import { ALL_RECORDINGS, cameraDayFiles } from "@/mocks/dayRecordings";
 import { useNvrDefaultsStore } from "@/stores/useNvrDefaultsStore";
 import { cameraFrame } from "@/mocks/cameraFrames";
@@ -55,9 +58,9 @@ interface CropDraft {
   editingId: string | null;
 }
 
-/* ── Slider ──────────────────────────────────────────────────────────────── */
+/* ── Adjustment slider ──────────────────────────────────────────────────────────────── */
 
-function Slider({
+function AdjustmentSlider({
   label,
   value,
   min,
@@ -89,27 +92,26 @@ function Slider({
             {suffix}
           </span>
           {changed && (
-            <button
+            <Button variant="link"
               type="button"
               onClick={() => onChange(neutral)}
               title={`Reset ${label}`}
               aria-label={`Reset ${label}`}
-              className="text-3xs text-muted-foreground underline hover:text-foreground"
+              className="h-auto border-0 p-0 text-3xs font-normal text-muted-foreground underline hover:text-foreground"
             >
               reset
-            </button>
+            </Button>
           )}
         </div>
       </div>
-      <input
-        type="range"
+      <Slider
         min={min}
         max={max}
         step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
+        value={[value]}
+        onValueChange={([n]) => onChange(n)}
         aria-label={label}
-        className="w-full accent-primary"
+        className="w-full"
       />
     </div>
   );
@@ -129,10 +131,10 @@ function ClipFrame({ src, filter }: { src: string | undefined; filter: string })
     );
   }
   return (
-    <div className="absolute inset-0 bg-gradient-to-br from-neutral-700 via-neutral-800 to-neutral-950" style={{ filter }}>
-      <div className="absolute left-[12%] top-[22%] size-24 rounded-full bg-neutral-500/40 blur-xl" />
-      <div className="absolute right-[18%] bottom-[18%] h-28 w-40 rounded-lg bg-neutral-400/25" />
-      <div className="absolute inset-x-0 top-1/2 h-px bg-neutral-500/40" />
+    <div className="absolute inset-0 bg-camera-feed" style={{ filter }}>
+      <div className="absolute left-[12%] top-[22%] size-24 rounded-full bg-media-foreground/15 blur-xl" />
+      <div className="absolute right-[18%] bottom-[18%] h-28 w-40 rounded-lg bg-media-foreground/10" />
+      <div className="absolute inset-x-0 top-1/2 h-px bg-media-foreground/15" />
     </div>
   );
 }
@@ -295,7 +297,7 @@ export function VideoEnhancement() {
   const draftRatio = draft ? ASPECTS.find((a) => a.id === draft.aspect)?.ratio ?? null : null;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="video-enhancement-page" className="flex flex-col gap-4">
       {/* The sharpen kernel lives once, off-screen, and is referenced by filter url(). */}
       <svg width="0" height="0" className="absolute" aria-hidden="true">
         <defs>
@@ -334,10 +336,10 @@ export function VideoEnhancement() {
         </PageHeader.Actions>
       </PageHeader>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[1fr_320px]">
+      <div data-slot="video-enhancement-page-workspace" className="grid items-start gap-4 lg:grid-cols-[1fr_320px]">
         {/* ── Viewer ── */}
-        <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+        <div data-slot="video-enhancement-page-viewer" className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
+          <div data-slot="video-enhancement-page-viewer-header" className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
             <p className="text-base font-semibold text-foreground">{recording.cameraName}</p>
 
             <Select value={recordingId} onValueChange={pickRecording}>
@@ -359,29 +361,34 @@ export function VideoEnhancement() {
 
           {/* Crop mode toolbar — shape, then cancel or save */}
           {draft && (
-            <div className="flex flex-wrap items-center gap-2 border-b border-border bg-primary/5 px-4 py-2">
-              <Crop className="size-4 text-primary" />
+            <div data-slot="video-enhancement-page-crop-toolbar" className="flex flex-wrap items-center gap-2 border-b border-border bg-primary/5 px-4 py-2">
+              <Crop className="size-4 text-primary-ink" />
               <span className="text-sm font-semibold text-foreground">
                 {draft.editingId ? `Editing ${savedCrops.find((c) => c.id === draft.editingId)?.name}` : "Crop mode"}
               </span>
               <span className="text-xs text-muted-foreground">Drag the box to move it, its handles to resize.</span>
               <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                <SegmentedControl
+                  type="single"
+                  variant="outline"
+                  size="sm"
+                  value={draft.aspect}
+                  onValueChange={(next) => next && pickAspect(next as AspectId)}
+                >
                 {ASPECTS.map((a) => (
-                  <button
+                  <SegmentedControlItem value={a.id}
                     key={a.id}
-                    type="button"
-                    onClick={() => pickAspect(a.id)}
-                    aria-pressed={draft.aspect === a.id}
                     className={cn(
-                      "rounded-md border px-2 py-0.5 text-xs font-medium transition-colors duration-[var(--duration-fast)] ease-standard",
+                      "h-auto rounded-md border px-2 py-0.5 text-xs font-medium transition-colors duration-[var(--duration-fast)] ease-standard",
                       draft.aspect === a.id
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "border-border text-muted-foreground hover:text-foreground"
+                        ? "data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary-ink"
+                        : "border-border bg-transparent text-muted-foreground hover:bg-transparent hover:text-foreground"
                     )}
                   >
                     {a.label}
-                  </button>
+                  </SegmentedControlItem>
                 ))}
+                </SegmentedControl>
                 <div className="mx-1 h-4 w-px bg-border" />
                 <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>Cancel</Button>
                 <Button size="sm" onClick={saveCrop}>{draft.editingId ? "Save changes" : "Save crop"}</Button>
@@ -389,7 +396,7 @@ export function VideoEnhancement() {
             </div>
           )}
 
-          <div className="bg-black p-4">
+          <div data-slot="video-enhancement-page-stage" className="bg-media p-4">
             <div className="relative mx-auto aspect-video w-full overflow-hidden rounded-lg">
               {/* Drawing shows the whole frame; otherwise a crop that is on shows only what it keeps. */}
               {activeCrop && !draft ? (
@@ -402,12 +409,12 @@ export function VideoEnhancement() {
 
               {/* Hidden while drawing so it never sits under the box's size label. */}
               {!draft && (
-                <span className="pointer-events-none absolute left-2 top-2 rounded bg-black/70 px-1.5 py-px text-2xs text-white">
+                <span className="pointer-events-none absolute left-2 top-2 rounded bg-scrim/70 px-1.5 py-px text-2xs text-media-foreground">
                   {file.id} · {recording.cameraName}
                 </span>
               )}
               {activeCrop && !draft && (
-                <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded bg-primary px-1.5 py-px text-2xs font-bold text-primary-foreground">
+                <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded bg-primary-fill px-1.5 py-px text-2xs font-bold text-primary-foreground">
                   <Crop className="size-3" />
                   {activeCrop.name}
                 </span>
@@ -416,7 +423,7 @@ export function VideoEnhancement() {
           </div>
 
           {/* Resolved settings — legible in review without opening devtools */}
-          <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-border px-4 py-2.5 font-mono text-2xs text-muted-foreground">
+          <div data-slot="video-enhancement-page-settings-readout" className="flex flex-wrap gap-x-5 gap-y-1 border-t border-border px-4 py-2.5 font-mono text-2xs text-muted-foreground">
             <span>brightness: <span className="text-foreground">{enh.brightness}%</span></span>
             <span>contrast: <span className="text-foreground">{enh.contrast}%</span></span>
             <span>sharpness: <span className="text-foreground">{enh.sharpness}</span></span>
@@ -428,10 +435,10 @@ export function VideoEnhancement() {
 
 
         {/* ── Controls ── */}
-        <div className="flex flex-col gap-4">
+        <div data-slot="video-enhancement-page-controls" className="flex flex-col gap-4">
           <SectionCard collapsible size="sm" title="Image" description="Applied on playback and on export.">
-            <div className="space-y-4">
-              <Slider
+            <div data-slot="video-enhancement-page-image-controls" className="space-y-4">
+              <AdjustmentSlider
                 label="Brightness"
                 value={enh.brightness}
                 min={50}
@@ -440,7 +447,7 @@ export function VideoEnhancement() {
                 neutral={100}
                 onChange={(v) => patch({ brightness: v })}
               />
-              <Slider
+              <AdjustmentSlider
                 label="Contrast"
                 value={enh.contrast}
                 min={50}
@@ -449,7 +456,7 @@ export function VideoEnhancement() {
                 neutral={100}
                 onChange={(v) => patch({ contrast: v })}
               />
-              <Slider
+              <AdjustmentSlider
                 label="Sharpness"
                 value={enh.sharpness}
                 min={0}
@@ -462,7 +469,7 @@ export function VideoEnhancement() {
           </SectionCard>
 
           <SectionCard collapsible size="sm" title="Crop" description="Draw it on the video, save, switch on.">
-            <div className="space-y-3">
+            <div data-slot="video-enhancement-page-crop-controls" className="space-y-3">
               <Button
                 variant={draft && !draft.editingId ? "default" : "outline"}
                 size="sm"
@@ -484,7 +491,7 @@ export function VideoEnhancement() {
                     return (
                       <li key={c.id} className={cn("flex items-center gap-2 px-3 py-2", on && "bg-primary/5")}>
                         <div className="min-w-0 flex-1">
-                          <p className={cn("truncate text-sm font-semibold", on ? "text-primary" : "text-foreground")}>{c.name}</p>
+                          <p className={cn("truncate text-sm font-semibold", on ? "text-primary-ink" : "text-foreground")}>{c.name}</p>
                           <p className="font-mono text-2xs text-muted-foreground">{describeRect(c.rect)}</p>
                         </div>
                         <Button
@@ -527,24 +534,24 @@ export function VideoEnhancement() {
               description={`${files.length} files · enhancements apply to all`}
               flushBody
             >
-              <ul className="max-h-96 divide-y divide-border/60 overflow-y-auto">
+              <ul data-slot="video-enhancement-page-files-list" className="max-h-96 divide-y divide-border/60 overflow-y-auto">
                 {files.map((f) => {
                   const active = f.id === file.id;
                   return (
                     <li key={f.id}>
-                      <button
+                      <ItemButton variant="plain"
                         type="button"
                         onClick={() => pickFile(f.id)}
                         aria-current={active ? "true" : undefined}
                         className={cn(
-                          "flex w-full items-center gap-3 py-2 pr-4 text-left transition-colors duration-[var(--duration-fast)] ease-standard",
+                          "gap-3 py-2 pr-4 transition-colors duration-[var(--duration-fast)] ease-standard",
                           active ? "bg-primary/10" : "hover:bg-muted/50",
                           // Motion clips sit under their standby.
                           f.type === "motion" ? "pl-8" : "pl-4"
                         )}
                       >
                         <div className="min-w-0 flex-1">
-                          <p className={cn("truncate font-mono text-sm", active ? "font-semibold text-primary" : "text-foreground")}>
+                          <p className={cn("truncate font-mono text-sm", active ? "font-semibold text-primary-ink" : "text-foreground")}>
                             {f.id}
                           </p>
                           <p className="mt-0.5 whitespace-nowrap font-mono text-2xs text-muted-foreground">
@@ -552,7 +559,7 @@ export function VideoEnhancement() {
                           </p>
                         </div>
                         <TypeChip rec={f} />
-                      </button>
+                      </ItemButton>
                     </li>
                   );
                 })}
@@ -560,9 +567,9 @@ export function VideoEnhancement() {
             </SectionCard>
           )}
 
-          <div className="rounded-xl border border-border bg-card p-3">
+          <div data-slot="video-enhancement-page-hint" className="rounded-xl border border-border bg-card p-3">
             <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-              <Sparkles className="mt-0.5 size-3 flex-shrink-0 text-primary" />
+              <Sparkles className="mt-0.5 size-3 flex-shrink-0 text-primary-ink" />
               Enhancements are non-destructive — they are stored alongside the clip and applied
               on playback or when exporting. The original recording is untouched.
             </p>

@@ -1,10 +1,11 @@
 import * as React from "react";
+import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
+import { ItemButton } from "@accel/ui/components/ui/item";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import {
   MapPin,
   Plus,
-  Search,
   Image as ImageIcon,
   MoreHorizontal,
   Trash2,
@@ -17,12 +18,11 @@ import {
   ChevronUp,
   Check,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
+import { Button } from "@accel/ui/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { Tooltip, TooltipTrigger, TooltipContent } from "@accel/ui/components/ui/tooltip";
+import { cn } from "@accel/ui/lib/utils";
 import { useSitesStore } from "@/stores/useSitesStore";
 import { useCamerasStore } from "@/stores/useCamerasStore";
 import { CreateSiteWizard } from "./CreateSiteWizard";
@@ -31,13 +31,14 @@ import { SITE_ACCENT_COLORS } from "@/mocks/sites";
 import { PLANS, ACCOUNT_SUBSCRIPTION } from "@/mocks/licenses";
 import type { SiteData } from "@/types/sites";
 import type { CameraData } from "@/types/cameras";
-import { KpiCard, KpiGrid } from "@/components/shared/KpiCard";
-import { TruncatedText } from "@/components/shared/TruncatedText";
+import { KpiCard, KpiGrid } from "@accel/ui/components/shared/KpiCard";
+import { ToolbarSearch } from "@accel/ui/components/shared/Toolbar";
+import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
 
 function SiteMiniThumb({ site }: { site: SiteData }) {
   if (site.floorPlan?.imageUrl) {
     return (
-      <div className="relative size-10 flex-shrink-0 overflow-hidden rounded-md border border-border bg-neutral-950">
+      <div className="relative size-10 flex-shrink-0 overflow-hidden rounded-md border border-border bg-media">
         <img src={site.floorPlan.imageUrl} alt="" className="absolute inset-0 size-full object-cover opacity-80" />
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full">
           {site.areas.filter((a) => a.points.length >= 3).map((a) => (
@@ -61,18 +62,18 @@ function CameraHealthCell({ cameras }: { cameras: CameraData[] }) {
   const total   = cameras.length;
   const offline = total - online;
   if (total === 0) {
-    return <span className="text-sm text-muted-foreground/60">—</span>;
+    return <span className="text-sm text-muted-foreground">—</span>;
   }
   const allOnline = offline === 0;
   return (
     <div className="flex items-center gap-2">
       <Video className={cn("size-3", allOnline ? "text-success" : "text-muted-foreground")} />
       <span className="font-mono text-sm font-semibold text-foreground">
-        {online}<span className="text-muted-foreground/60">/{total}</span>
+        {online}<span className="text-muted-foreground">/{total}</span>
       </span>
       {offline > 0 && (
-        <span className="inline-flex items-center gap-1 rounded-full border border-sev-critical/30 bg-sev-critical/10 px-1.5 py-0.5 text-2xs font-semibold text-sev-critical">
-          <span className="size-1 rounded-full bg-sev-critical" />
+        <span className="inline-flex items-center gap-1 rounded-full border border-severity-critical/30 bg-severity-critical/10 px-1.5 py-0.5 text-2xs font-semibold text-severity-critical">
+          <span className="size-1 rounded-full bg-severity-critical" />
           {offline} offline
         </span>
       )}
@@ -128,25 +129,25 @@ function FilterDropdown({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
+        <ItemButton variant="plain"
           className={cn(
-            "flex w-full items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-base transition-colors hover:border-primary",
+            "justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-base transition-colors hover:border-primary",
             open ? "border-primary" : "border-border",
-            hasValue ? "text-primary" : "text-muted-foreground"
+            hasValue ? "text-primary-ink" : "text-muted-foreground"
           )}
         >
           <TruncatedText text={displayLabel} className="font-medium" />
           <ChevronDown className={cn("size-3.5 flex-shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
-        </button>
+        </ItemButton>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-52 p-1.5">
         {options.map((opt) => {
           const checked = selected.includes(opt.value);
           return (
-            <button
+            <ItemButton variant="plain"
               key={opt.value}
               onClick={() => toggle(opt.value)}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="gap-2 rounded px-2 py-1.5 text-base text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <div
                 className={cn(
@@ -157,7 +158,7 @@ function FilterDropdown({
                 {checked && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
               </div>
               {opt.label}
-            </button>
+            </ItemButton>
           );
         })}
       </PopoverContent>
@@ -185,15 +186,15 @@ function FilterPanel({
   }
 
   return (
-    <div className="rounded-xl border border-border bg-card">
+    <div data-slot="site-overview-filter-panel" className="rounded-xl border border-border bg-card">
       <div
         className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left transition-colors hover:bg-muted/30"
       >
-        <button type="button" onClick={() => setOpen((v) => !v)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+        <ItemButton variant="plain" type="button" onClick={() => setOpen((v) => !v)} className="w-auto flex-1 gap-2.5">
           <SlidersHorizontal className="size-4 flex-shrink-0 text-muted-foreground" />
           <span className="text-base font-semibold text-foreground">Filters</span>
           {activeCount > 0 ? (
-            <span className="rounded-full bg-primary px-2 py-px text-xs font-semibold text-primary-foreground">
+            <span className="rounded-full bg-primary-fill px-2 py-px text-xs font-semibold text-primary-foreground">
               {activeCount} active
             </span>
           ) : (
@@ -208,29 +209,21 @@ function FilterPanel({
               ))}
             </div>
           )}
-        </button>
+        </ItemButton>
         <div className="flex items-center gap-3">
-          <button type="button" aria-label={open ? "Collapse filters" : "Expand filters"} onClick={() => setOpen((v) => !v)}>
+          <Button variant="ghost" size="icon-xs" className="size-auto rounded-none p-0 hover:bg-transparent dark:hover:bg-transparent" type="button" aria-label={open ? "Collapse filters" : "Expand filters"} onClick={() => setOpen((v) => !v)}>
             {open ? (
               <ChevronUp className="size-4 text-muted-foreground" />
             ) : (
               <ChevronDown className="size-4 text-muted-foreground" />
             )}
-          </button>
+          </Button>
         </div>
       </div>
 
       {open && (
-        <div className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search sites by name, address or description…"
-              className="h-9 w-full pl-9 text-base"
-            />
-          </div>
+        <div data-slot="site-overview-filter-panel-body" className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
+          <ToolbarSearch value={search} onChange={onSearchChange} placeholder="Search sites by name, address or description…" className="sm:w-full" />
           <div className="grid grid-cols-2 gap-3">
             {[
               { key: "status" as const, label: "Status", opts: SITE_STATUS_OPTS },
@@ -271,14 +264,16 @@ export default function SiteOverviewPage({
   const [search, setSearch] = React.useState("");
   const [filters, setFilters] = React.useState<SiteFilters>(EMPTY_FILTERS);
   const [wizardOpen, setWizardOpen] = React.useState(false);
-  const [drawerSiteId, setDrawerSiteId] = React.useState<string | null>(null);
+  const [drawerSiteId, setDrawerSiteId] = React.useState<string | null>(params.siteId ?? null);
   const [editFromMenu, setEditFromMenu] = React.useState(false);
 
   // Sync deep-link route /site/:siteId
-  React.useEffect(() => {
-    if (params.siteId) setDrawerSiteId(params.siteId);
-    else setDrawerSiteId(null);
-  }, [params.siteId, location.pathname]);
+  const routeKey = `${params.siteId ?? ""}|${location.pathname}`;
+  const [prevRouteKey, setPrevRouteKey] = React.useState(routeKey);
+  if (routeKey !== prevRouteKey) {
+    setPrevRouteKey(routeKey);
+    setDrawerSiteId(params.siteId ?? null);
+  }
 
   const filtered = sites.filter((s) => {
     if (filters.status.length > 0 && !filters.status.includes(s.status)) return false;
@@ -330,8 +325,121 @@ export default function SiteOverviewPage({
     }
   }
 
+  const siteColumns: DataTableColumn<SiteData>[] = [
+    {
+      key: "id",
+      header: "SITE ID",
+      cell: (site) => (
+        <span className="font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary-ink">
+          {site.id}
+        </span>
+      ),
+    },
+    {
+      key: "site",
+      header: "SITE",
+      cell: (site) => (
+        <div className="flex items-center gap-2.5">
+          <SiteMiniThumb site={site} />
+          <div className="min-w-0">
+            <TruncatedText
+              text={site.name}
+              className="font-semibold text-foreground transition-colors group-hover:text-primary-ink"
+            />
+            <TruncatedText
+              title={site.address || "No address yet"}
+              className="text-xs text-muted-foreground"
+            >
+              <MapPin className="mr-0.5 inline size-2.5" />
+              {site.address || "No address yet"}
+            </TruncatedText>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "floorPlan",
+      header: "FLOOR PLAN",
+      cell: (site) =>
+        site.floorPlan ? (
+          <span className="inline-flex items-center gap-1 text-sm font-semibold text-success">
+            <ImageIcon className="size-3" />
+            Ready
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-md border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wider text-warning">
+            Missing
+          </span>
+        ),
+    },
+    {
+      key: "areas",
+      header: "AREAS",
+      cell: (site) => (
+        <span className="inline-flex items-center gap-1.5 font-mono text-sm font-semibold text-foreground">
+          <Shapes className="size-3 text-muted-foreground" />
+          {site.areas.length}
+        </span>
+      ),
+    },
+    {
+      key: "cameras",
+      header: "CAMERAS",
+      cell: (site) => <CameraHealthCell cameras={cameras.filter((c) => c.siteId === site.id)} />,
+    },
+    {
+      key: "operating",
+      header: "OPERATING",
+      className: "font-mono text-sm text-muted-foreground",
+      headClassName: "",
+      cell: (site) =>
+        site.operatingHours
+          ? <>{site.operatingHours.from}<span className="text-muted-foreground"> – </span>{site.operatingHours.to}</>
+          : <span className="text-muted-foreground">—</span>,
+    },
+    {
+      key: "created",
+      header: "CREATED",
+      className: "text-sm text-muted-foreground",
+      headClassName: "",
+      cell: (site) => site.createdAtDisplay,
+    },
+    {
+      key: "action",
+      header: "ACTION",
+      stopRowClick: true,
+      cell: (site) => (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="icon-sm" className="size-7 rounded border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground dark:hover:bg-muted">
+              <MoreHorizontal className="size-4" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-44 p-1" align="end">
+            <ItemButton variant="plain" onClick={() => openSite(site.id)}
+              className="gap-2 rounded px-2 py-1.5 text-sm text-foreground hover:bg-muted">
+              <ArrowUpRight className="size-3.5 text-muted-foreground" />
+              Open Site
+            </ItemButton>
+            <ItemButton variant="plain" onClick={() => editSite(site.id)}
+              className="gap-2 rounded px-2 py-1.5 text-sm text-foreground hover:bg-muted">
+              <Edit3 className="size-3.5 text-muted-foreground" />
+              Edit Site
+            </ItemButton>
+            <div className="my-1 border-t border-border" />
+            <ItemButton variant="plain" onClick={() => openSite(site.id)}
+              className="gap-2 rounded px-2 py-1.5 text-sm text-severity-critical hover:bg-severity-critical/10">
+              <Trash2 className="size-3.5" />
+              Delete Site
+            </ItemButton>
+          </PopoverContent>
+        </Popover>
+      ),
+    },
+  ];
+
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="site-overview-page" className="flex flex-col gap-4">
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>Site Management</PageHeader.Title>
@@ -343,7 +451,7 @@ export default function SiteOverviewPage({
                 className={cn(
                   "inline-flex cursor-default items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm",
                   atSiteLimit
-                    ? "border-sev-critical/30 bg-sev-critical/10 text-sev-critical"
+                    ? "border-severity-critical/30 bg-severity-critical/10 text-severity-critical"
                     : "border-border bg-card text-muted-foreground"
                 )}
               >
@@ -353,7 +461,7 @@ export default function SiteOverviewPage({
                   </>
                 ) : (
                   <>
-                    <strong className={cn(atSiteLimit ? "text-sev-critical" : "text-foreground")}>
+                    <strong className={cn(atSiteLimit ? "text-severity-critical" : "text-foreground")}>
                       {sitesRemaining}
                     </strong>{" "}
                     of {siteLimit} sites left
@@ -374,10 +482,10 @@ export default function SiteOverviewPage({
       </PageHeader>
 
       <KpiGrid cols={4}>
-        <KpiCard label="Total Sites"      value={totalSites}    sub="All locations"                              accent="primary" />
-        <KpiCard label="With Floor Plans" value={sitesWithPlan} sub={`${totalSites - sitesWithPlan} pending upload`} accent="success" />
-        <KpiCard label="Areas Defined"    value={totalAreas}    sub="Across all sites"                           accent="info" />
-        <KpiCard label="Cameras"          value={totalCameras}  sub={`${onlineCameras} online`}                  accent="secondary" />
+        <KpiCard label="Total Sites"      value={totalSites}    sub="All locations"                              tone="primary" />
+        <KpiCard label="With Floor Plans" value={sitesWithPlan} sub={`${totalSites - sitesWithPlan} pending upload`} tone="success" />
+        <KpiCard label="Areas Defined"    value={totalAreas}    sub="Across all sites"                           tone="info" />
+        <KpiCard label="Cameras"          value={totalCameras}  sub={`${onlineCameras} online`}                  tone="secondary" />
       </KpiGrid>
 
       <FilterPanel
@@ -387,21 +495,21 @@ export default function SiteOverviewPage({
         onSearchChange={setSearch}
       />
 
-      <p className="text-base text-muted-foreground">
+      <p data-slot="site-overview-page-results" className="text-base text-muted-foreground">
         <strong className="text-foreground">{filtered.length}</strong>{" "}
         {filtered.length === 1 ? "site" : "sites"} match current filters
         {hasFilters && (
-          <button
+          <Button variant="link"
             onClick={() => { setSearch(""); setFilters(EMPTY_FILTERS); }}
-            className="ml-2 text-muted-foreground underline hover:text-primary"
+            className="ml-2 h-auto border-0 p-0 text-base font-normal text-muted-foreground underline hover:text-primary-ink"
           >
             Clear all
-          </button>
+          </Button>
         )}
       </p>
 
       {filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
+        <div data-slot="site-overview-page-empty" className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
           <MapPin className="size-10 opacity-20" />
           {sites.length === 0 ? (
             <>
@@ -423,109 +531,15 @@ export default function SiteOverviewPage({
           )}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-muted/30">
-                <tr className="border-b border-border text-left">
-                  {["SITE ID", "SITE", "FLOOR PLAN", "AREAS", "CAMERAS", "OPERATING", "CREATED", "ACTION"].map((h) => (
-                    <th key={h}
-                      className="px-4 py-2.5 font-mono text-2xs uppercase tracking-[0.15em] text-muted-foreground/60">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {filtered.map((site) => {
-                  const siteCams = cameras.filter((c) => c.siteId === site.id);
-                  return (
-                    <tr key={site.id}
-                      onClick={() => openSite(site.id)}
-                      className="group cursor-pointer text-base transition-colors hover:bg-muted/20">
-                      <td className="px-4 py-3">
-                        <span className="font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary">
-                          {site.id}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2.5">
-                          <SiteMiniThumb site={site} />
-                          <div className="min-w-0">
-                            <TruncatedText
-                              text={site.name}
-                              className="font-semibold text-foreground transition-colors group-hover:text-primary"
-                            />
-                            <TruncatedText
-                              title={site.address || "No address yet"}
-                              className="text-xs text-muted-foreground"
-                            >
-                              <MapPin className="mr-0.5 inline size-2.5" />
-                              {site.address || "No address yet"}
-                            </TruncatedText>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        {site.floorPlan ? (
-                          <span className="inline-flex items-center gap-1 text-sm font-semibold text-success">
-                            <ImageIcon className="size-3" />
-                            Ready
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wider text-warning">
-                            Missing
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="inline-flex items-center gap-1.5 font-mono text-sm font-semibold text-foreground">
-                          <Shapes className="size-3 text-muted-foreground" />
-                          {site.areas.length}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <CameraHealthCell cameras={siteCams} />
-                      </td>
-                      <td className="px-4 py-3 font-mono text-sm text-muted-foreground">
-                        {site.operatingHours
-                          ? <>{site.operatingHours.from}<span className="text-muted-foreground/50"> – </span>{site.operatingHours.to}</>
-                          : <span className="text-muted-foreground/50">—</span>}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-muted-foreground">{site.createdAtDisplay}</td>
-                      <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                        <Popover>
-                          <PopoverTrigger asChild>
-                            <button className="flex size-7 items-center justify-center rounded border border-transparent text-muted-foreground/50 transition-colors hover:border-border hover:bg-muted hover:text-foreground">
-                              <MoreHorizontal className="size-4" />
-                            </button>
-                          </PopoverTrigger>
-                          <PopoverContent className="w-44 p-1" align="end">
-                            <button onClick={() => openSite(site.id)}
-                              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted">
-                              <ArrowUpRight className="size-3.5 text-muted-foreground" />
-                              Open Site
-                            </button>
-                            <button onClick={() => editSite(site.id)}
-                              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted">
-                              <Edit3 className="size-3.5 text-muted-foreground" />
-                              Edit Site
-                            </button>
-                            <div className="my-1 border-t border-border" />
-                            <button onClick={() => openSite(site.id)}
-                              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-sev-critical hover:bg-sev-critical/10">
-                              <Trash2 className="size-3.5" />
-                              Delete Site
-                            </button>
-                          </PopoverContent>
-                        </Popover>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+        <div data-slot="site-overview-page-table" className="overflow-hidden rounded-xl border border-border bg-card">
+          <DataTable
+            variant="list"
+            columns={siteColumns}
+            data={filtered}
+            getRowId={(site) => site.id}
+            onRowClick={(site) => openSite(site.id)}
+            getRowClassName={() => "transition-colors"}
+          />
         </div>
       )}
 

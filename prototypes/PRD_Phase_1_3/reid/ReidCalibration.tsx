@@ -1,11 +1,19 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { Check, CircleCheck, Layers, LoaderCircle, Map as MapIcon, Pencil, Rocket, ScanLine, VideoOff, Wand2, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { cn } from "@/lib/utils";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
+import {
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerDescription,
+  DetailDrawerFooter,
+  DetailDrawerFooterStart,
+  DetailDrawerHeader,
+  DetailDrawerTitle,
+} from "@accel/ui/components/shared/DetailDrawer";
+import { cn } from "@accel/ui/lib/utils";
 import type { BoundaryZone, CameraData } from "@/types/cameras";
 import type { ModelData } from "./reidModels";
 import {
@@ -22,6 +30,7 @@ import {
 } from "./calibrationGeometry";
 import { ReidSiteMapModal } from "./ReidSiteMap";
 import { useReidMapsStore } from "./reidMaps";
+import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
 
 /* Re-ID deployment — calibration drawer.
 
@@ -49,13 +58,13 @@ const ALL = "__all__";
 const VERDICT: Record<Verdict, { label: string; box: string; text: string }> = {
   good: { label: "good", box: "border-success/40 bg-success/[0.06]", text: "text-success" },
   usable: { label: "usable", box: "border-warning/40 bg-warning/[0.06]", text: "text-warning" },
-  poor: { label: "poor", box: "border-sev-critical/40 bg-sev-critical/[0.06]", text: "text-sev-critical" },
+  poor: { label: "poor", box: "border-severity-critical/40 bg-severity-critical/[0.06]", text: "text-severity-critical" },
 };
 
 const VERDICT_FILL: Record<Verdict, string> = {
   good: "fill-success",
   usable: "fill-warning",
-  poor: "fill-sev-critical",
+  poor: "fill-severity-critical",
 };
 
 /* ── Camera frame ─────────────────────────────────────────────────────── */
@@ -67,8 +76,8 @@ function Marker({ m, state }: { m: SceneMarker; state: "idle" | "used" | "droppe
   return (
     <g transform={`translate(${m.u * VB_W} ${m.v * VB_H}) rotate(${m.rot})`}>
       {/* White sheet, black border, 4×4 bit field — a printed ArUco tag. */}
-      <rect x={-s * 0.75} y={-s * 0.75} width={s * 1.5} height={s * 1.5} className="fill-neutral-100" />
-      <rect x={-s / 2} y={-s / 2} width={s} height={s} className="fill-neutral-950" />
+      <rect x={-s * 0.75} y={-s * 0.75} width={s * 1.5} height={s * 1.5} className="fill-media-foreground/95" />
+      <rect x={-s / 2} y={-s / 2} width={s} height={s} className="fill-media" />
       {m.bits.map((on, i) =>
         on ? (
           <rect
@@ -77,7 +86,7 @@ function Marker({ m, state }: { m: SceneMarker; state: "idle" | "used" | "droppe
             y={-inner / 2 + Math.floor(i / 4) * cell}
             width={cell}
             height={cell}
-            className="fill-neutral-100"
+            className="fill-media-foreground/95"
           />
         ) : null
       )}
@@ -89,14 +98,14 @@ function Marker({ m, state }: { m: SceneMarker; state: "idle" | "used" | "droppe
           height={s * 1.9}
           fill="none"
           strokeWidth={4}
-          className={state === "used" ? "stroke-success" : "stroke-sev-critical"}
+          className={state === "used" ? "stroke-success" : "stroke-severity-critical"}
         />
       )}
       {state === "dropped" && (
         <path
           d={`M${-s * 0.95} ${-s * 0.95} L${s * 0.95} ${s * 0.95} M${s * 0.95} ${-s * 0.95} L${-s * 0.95} ${s * 0.95}`}
           strokeWidth={4}
-          className="stroke-sev-critical"
+          className="stroke-severity-critical"
         />
       )}
     </g>
@@ -108,12 +117,12 @@ function MarkerLabel({ m, error }: { m: SceneMarker; error?: number }) {
     <text
       x={m.u * VB_W + m.size * 1.15}
       y={m.v * VB_H - m.size * 0.35}
-      className="fill-purple font-mono"
+      className="fill-violet font-mono"
       fontSize={20}
       fontWeight={700}
     >
       {m.id}
-      <tspan className="fill-purple/80" fontWeight={500} fontSize={16}>
+      <tspan className="fill-violet/80" fontWeight={500} fontSize={16}>
         {error === undefined ? ` (${m.x.toFixed(2)}, ${m.y.toFixed(2)} m)` : ` ${error.toFixed(1)} cm`}
       </tspan>
     </text>
@@ -145,10 +154,10 @@ function CameraFrame({
       className="block h-auto w-full"
     >
       {/* Room: back wall, floor in perspective, a few desks — enough to read as a CCTV frame. */}
-      <rect width={VB_W} height={VB_H} className="fill-neutral-900" />
-      <rect width={VB_W} height={300} className="fill-neutral-800" />
-      <path d={`M0 ${VB_H} L${VB_W} ${VB_H} L1250 300 L350 300 Z`} className="fill-neutral-700" />
-      <g className="stroke-neutral-600" strokeWidth={2} opacity={0.5}>
+      <rect width={VB_W} height={VB_H} className="fill-media-raised" />
+      <rect width={VB_W} height={300} className="fill-media-foreground/10" />
+      <path d={`M0 ${VB_H} L${VB_W} ${VB_H} L1250 300 L350 300 Z`} className="fill-media-foreground/20" />
+      <g className="stroke-media-foreground/30" strokeWidth={2} opacity={0.5}>
         {Array.from({ length: 9 }, (_, i) => {
           const x = 350 + (i * 900) / 8;
           return <line key={`r${i}`} x1={x} y1={300} x2={(i * VB_W) / 8} y2={VB_H} />;
@@ -158,11 +167,11 @@ function CameraFrame({
           return <line key={`h${y}`} x1={350 - 350 * t} y1={y} x2={1250 + 350 * t} y2={y} />;
         })}
       </g>
-      <g className="fill-neutral-600">
+      <g className="fill-media-foreground/30">
         <path d="M0 330 L230 300 L250 520 L0 600 Z" />
         <path d="M1600 320 L1370 300 L1350 500 L1600 570 Z" />
-        <rect x={620} y={210} width={140} height={90} rx={4} className="fill-neutral-700" />
-        <rect x={860} y={225} width={180} height={75} rx={4} className="fill-neutral-700" />
+        <rect x={620} y={210} width={140} height={90} rx={4} className="fill-media-foreground/20" />
+        <rect x={860} y={225} width={180} height={75} rx={4} className="fill-media-foreground/20" />
       </g>
 
       {/* Zone — the used markers joined into the camera's floor boundary. */}
@@ -187,10 +196,10 @@ function CameraFrame({
       ))}
 
       {/* CCTV burn-in */}
-      <text x={40} y={70} className="fill-neutral-100 font-mono" fontSize={40} fontWeight={600}>
+      <text x={40} y={70} className="fill-media-foreground/95 font-mono" fontSize={40} fontWeight={600}>
         09-29-2026 Tue 17:16:{seconds}
       </text>
-      <text x={VB_W - 40} y={VB_H - 40} textAnchor="end" className="fill-neutral-100 font-mono" fontSize={38} fontWeight={600}>
+      <text x={VB_W - 40} y={VB_H - 40} textAnchor="end" className="fill-media-foreground/95 font-mono" fontSize={38} fontWeight={600}>
         {camera.name}
       </text>
       {placement && (
@@ -202,8 +211,8 @@ function CameraFrame({
 
       {placing && (
         <g>
-          <rect width={VB_W} height={VB_H} className="fill-neutral-950/40" />
-          <text x={VB_W / 2} y={VB_H / 2} textAnchor="middle" className="fill-neutral-100" fontSize={40} fontWeight={600}>
+          <rect width={VB_W} height={VB_H} className="fill-media/40" />
+          <text x={VB_W / 2} y={VB_H / 2} textAnchor="middle" className="fill-media-foreground/95" fontSize={40} fontWeight={600}>
             {placingLabel}
           </text>
         </g>
@@ -288,9 +297,60 @@ function MarkerTable({
     />
   );
 
+  const HEAD = "bg-muted/40 px-3 py-2 text-2xs uppercase tracking-wider";
+  const columns: DataTableColumn<SceneMarker>[] = [
+    {
+      key: "marker", header: "Marker", className: "px-3 py-2 font-mono font-semibold text-foreground", headClassName: HEAD,
+      cell: (m) => (
+        <>
+          {m.id}
+          {placement.edited?.includes(m.id) && (
+            <span className="ml-1.5 font-sans text-2xs font-medium text-info">edited</span>
+          )}
+        </>
+      ),
+    },
+    {
+      key: "x", header: "Floor x (m)", align: "right", className: "px-3 py-2 font-mono", headClassName: HEAD,
+      cell: (m) => (editing ? cellInput(m.id, "x", "floor x") : markerPosition(m, placement).x.toFixed(3)),
+    },
+    {
+      key: "y", header: "Floor y (m)", align: "right", className: "px-3 py-2 font-mono", headClassName: HEAD,
+      cell: (m) => (editing ? cellInput(m.id, "y", "floor y") : markerPosition(m, placement).y.toFixed(3)),
+    },
+    {
+      key: "error", header: `Fit error${editing ? " (cm)" : ""}`, align: "right", className: "px-3 py-2 font-mono", headClassName: HEAD,
+      cell: (m) =>
+        editing ? cellInput(m.id, "error", "fit error") : (
+          <span className={cn(placement.dropped.includes(m.id) && "text-severity-critical")}>{`${placement.errors[m.id].toFixed(1)} cm`}</span>
+        ),
+    },
+    {
+      key: "inMap", header: "In this map", className: "px-3 py-2", headClassName: HEAD,
+      cell: (m) => {
+        const onBoundary = placement.boundary.includes(m.id);
+        const dropped = placement.dropped.includes(m.id);
+        return (
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-semibold",
+              onBoundary
+                ? "border-success/40 bg-success/10 text-success"
+                : dropped
+                  ? "border-severity-critical/40 bg-severity-critical/10 text-severity-critical"
+                  : "border-border bg-muted text-muted-foreground"
+            )}
+          >
+            {onBoundary ? "On boundary" : dropped ? "Dropped · outlier" : "Inside zone"}
+          </span>
+        );
+      },
+    },
+  ];
+
   return (
-    <div>
-      <div className="mb-2 flex flex-wrap items-center gap-2">
+    <div data-slot="marker-table">
+      <div data-slot="marker-table-toolbar" className="mb-2 flex flex-wrap items-center gap-2">
         <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           <CircleCheck className="size-3.5" />
           Markers intersected · {placement.boundary.length} on the boundary,{" "}
@@ -314,54 +374,14 @@ function MarkerTable({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-border">
-        <table className="w-full text-sm">
-          <thead className="bg-muted/40">
-            <tr className="text-left text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-              <th className="px-3 py-2">Marker</th>
-              <th className="px-3 py-2 text-right">Floor x (m)</th>
-              <th className="px-3 py-2 text-right">Floor y (m)</th>
-              <th className="px-3 py-2 text-right">Fit error{editing ? " (cm)" : ""}</th>
-              <th className="px-3 py-2">In this map</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {rows.map((m) => {
-              const onBoundary = placement.boundary.includes(m.id);
-              const dropped = placement.dropped.includes(m.id);
-              const pos = markerPosition(m, placement);
-              return (
-                <tr key={m.id} className={cn(dropped && !editing && "text-muted-foreground")}>
-                  <td className="px-3 py-2 font-mono font-semibold text-foreground">
-                    {m.id}
-                    {placement.edited?.includes(m.id) && (
-                      <span className="ml-1.5 font-sans text-2xs font-medium text-info">edited</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-right font-mono">{editing ? cellInput(m.id, "x", "floor x") : pos.x.toFixed(3)}</td>
-                  <td className="px-3 py-2 text-right font-mono">{editing ? cellInput(m.id, "y", "floor y") : pos.y.toFixed(3)}</td>
-                  <td className={cn("px-3 py-2 text-right font-mono", dropped && !editing && "text-sev-critical")}>
-                    {editing ? cellInput(m.id, "error", "fit error") : `${placement.errors[m.id].toFixed(1)} cm`}
-                  </td>
-                  <td className="px-3 py-2">
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-semibold",
-                        onBoundary
-                          ? "border-success/40 bg-success/10 text-success"
-                          : dropped
-                            ? "border-sev-critical/40 bg-sev-critical/10 text-sev-critical"
-                            : "border-border bg-muted text-muted-foreground"
-                      )}
-                    >
-                      {onBoundary ? "On boundary" : dropped ? "Dropped · outlier" : "Inside zone"}
-                    </span>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div data-slot="marker-table-table" className="overflow-hidden rounded-lg border border-border">
+        <DataTable
+          className="w-full text-sm"
+          columns={columns}
+          data={rows}
+          getRowId={(m) => m.id}
+          getRowClassName={(m) => cn(placement.dropped.includes(m.id) && !editing && "text-muted-foreground")}
+        />
       </div>
       {editing && (
         <p className="mt-2 text-xs text-muted-foreground">
@@ -553,149 +573,138 @@ export function ReidCalibrationDrawer({
 
   return (
     <>
-      <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-        <SheetContent
-          side="right"
-          showCloseButton={false}
-          className="flex w-[min(860px,58vw)] max-w-[95vw] flex-col gap-0 p-0"
-        >
-          {/* Header */}
-          <SheetHeader className="border-b border-border bg-card px-5 py-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <SheetTitle className="text-lg font-bold">Calibrate cameras</SheetTitle>
-                <SheetDescription className="mt-0.5 text-sm">
-                  {model?.name} · {siteName} — auto-place the markers on each camera and confirm its calibration. Save &amp;
-                  Deploy once every camera is calibrated.
-                </SheetDescription>
+      <DetailDrawer open={open} onOpenChange={(o) => !o && onClose()} size="lg">
+        {/* Header */}
+        <DetailDrawerHeader data-slot="reid-calibration-drawer-header">
+          <DetailDrawerTitle>Calibrate cameras</DetailDrawerTitle>
+          <DetailDrawerDescription>
+            {model?.name} · {siteName} — auto-place the markers on each camera and confirm its calibration. Save &amp;
+            Deploy once every camera is calibrated.
+          </DetailDrawerDescription>
+        </DetailDrawerHeader>
+
+        {camera ? (
+          <>
+            {/* Camera picker */}
+            <div data-slot="reid-calibration-drawer-camera-picker" className="flex flex-wrap items-start gap-x-2 gap-y-2 border-b border-border bg-card px-5 py-3">
+              <span className="flex h-9 items-center text-sm font-semibold text-foreground">Camera</span>
+              <div className="flex flex-col gap-1">
+                <Select value={camera.id} onValueChange={setCameraId}>
+                  <SelectTrigger className="h-9 w-72 text-sm" aria-label="Camera">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {cameras.map((c) => {
+                      const st = STATE_LABEL[stateOf(c)];
+                      return (
+                        <SelectItem key={c.id} value={c.id}>
+                          <span className="flex items-center gap-2">
+                            {c.name}
+                            <span className={cn("text-2xs", st.text)}>· {st.label}</span>
+                          </span>
+                        </SelectItem>
+                      );
+                    })}
+                  </SelectContent>
+                </Select>
+                <span className="text-xs text-muted-foreground">
+                  <strong className={cn(canDeploy ? "text-success" : "text-foreground")}>{savedCameras.length}</strong> of{" "}
+                  {calibratable.length} camera{calibratable.length === 1 ? "" : "s"} calibrated
+                </span>
               </div>
-              <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close" className="-mr-1 size-8">
-                <X className="size-4" />
+              <span className="flex h-9 items-center font-mono text-2xs text-muted-foreground">
+                {camera.id} · {markers.length} markers in view
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setMapMode("view")}
+                disabled={savedCameras.length === 0}
+                title={savedCameras.length === 0 ? "Calibrate a camera to see it on the map" : "See every calibrated zone on one floor plan"}
+                className="ml-auto mt-1 gap-1.5"
+              >
+                <MapIcon className="size-3.5" /> View Map
               </Button>
             </div>
-          </SheetHeader>
 
-          {camera ? (
-            <>
-              {/* Camera picker */}
-              <div className="flex flex-wrap items-start gap-x-2 gap-y-2 border-b border-border bg-card px-5 py-3">
-                <span className="flex h-9 items-center text-sm font-semibold text-foreground">Camera</span>
-                <div className="flex flex-col gap-1">
-                  <Select value={camera.id} onValueChange={setCameraId}>
-                    <SelectTrigger className="h-9 w-72 text-sm" aria-label="Camera">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {cameras.map((c) => {
-                        const st = STATE_LABEL[stateOf(c)];
-                        return (
-                          <SelectItem key={c.id} value={c.id}>
-                            <span className="flex items-center gap-2">
-                              {c.name}
-                              <span className={cn("text-2xs", st.text)}>· {st.label}</span>
-                            </span>
-                          </SelectItem>
-                        );
-                      })}
-                    </SelectContent>
-                  </Select>
-                  <span className="text-xs text-muted-foreground">
-                    <strong className={cn(canDeploy ? "text-success" : "text-foreground")}>{savedCameras.length}</strong> of{" "}
-                    {calibratable.length} camera{calibratable.length === 1 ? "" : "s"} calibrated
-                  </span>
-                </div>
-                <span className="flex h-9 items-center font-mono text-2xs text-muted-foreground">
-                  {camera.id} · {markers.length} markers in view
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setMapMode("view")}
-                  disabled={savedCameras.length === 0}
-                  title={savedCameras.length === 0 ? "Calibrate a camera to see it on the map" : "See every calibrated zone on one floor plan"}
-                  className="ml-auto mt-1 gap-1.5"
-                >
-                  <MapIcon className="size-3.5" /> View Map
-                </Button>
+            {/* Body */}
+            <DetailDrawerBody data-slot="reid-calibration-drawer-body" className="gap-0 p-0">
+              <div className="bg-media p-3">
+                {offline ? (
+                  <div className="flex aspect-video flex-col items-center justify-center gap-2 text-media-foreground/60">
+                    <VideoOff className="size-6" />
+                    <p className="text-sm">{camera.name} is offline — it calibrates when it reconnects.</p>
+                  </div>
+                ) : (
+                  <CameraFrame
+                    camera={camera}
+                    markers={markers}
+                    placement={placement}
+                    placing={placingId === camera.id || placingId === ALL}
+                    placingLabel={placingId === ALL ? `Calibrating all ${calibratable.length} cameras…` : undefined}
+                  />
+                )}
               </div>
 
-              {/* Body */}
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                <div className="bg-neutral-950 p-3">
-                  {offline ? (
-                    <div className="flex aspect-video flex-col items-center justify-center gap-2 text-neutral-400">
-                      <VideoOff className="size-6" />
-                      <p className="text-sm">{camera.name} is offline — it calibrates when it reconnects.</p>
+              <div className="space-y-3 px-5 py-4">
+                {offline ? null : !placement ? (
+                  <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <ScanLine className="size-4" />
+                    {markers.length} markers in view. Press Auto-Place Markers to fit them to the floor and draw the zone.
+                  </p>
+                ) : (
+                  <>
+                    <div className={cn("rounded-lg border px-3 py-2.5 text-sm", v?.box)}>
+                      <span className={cn("font-bold", v?.text)}>{v?.label}</span>
+                      <span className="text-foreground">
+                        {" "}— RMSE {placement.rmse.toFixed(1)} cm, worst marker {placement.worst.toFixed(1)} cm,{" "}
+                        {placement.used.length} markers
+                        {placement.dropped.length > 0
+                          ? `, dropped ${placement.dropped.join(", ")} (outliers, excluded)`
+                          : ", none dropped"}
+                        .
+                      </span>
+                      <span className="ml-1 text-xs text-muted-foreground">
+                        Run {placement.run}
+                        {placement.edited?.length ? ` · ${placement.edited.length} edited by hand` : ""}
+                        {placement.verdict === "poor"
+                          ? " · re-run or edit to get a usable zone"
+                          : currentSaved
+                            ? " · saved"
+                            : saved[camera.id]
+                              ? " · a saved calibration exists — confirm to replace it"
+                              : ""}
+                      </span>
                     </div>
-                  ) : (
-                    <CameraFrame
-                      camera={camera}
+
+                    <MarkerTable
+                      key={`${camera.id}:${placement.run}`}
                       markers={markers}
                       placement={placement}
-                      placing={placingId === camera.id || placingId === ALL}
-                      placingLabel={placingId === ALL ? `Calibrating all ${calibratable.length} cameras…` : undefined}
+                      disabled={!!placingId}
+                      onSave={saveEdits}
                     />
-                  )}
-                </div>
-
-                <div className="space-y-3 px-5 py-4">
-                  {offline ? null : !placement ? (
-                    <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <ScanLine className="size-4" />
-                      {markers.length} markers in view. Press Auto-Place Markers to fit them to the floor and draw the zone.
-                    </p>
-                  ) : (
-                    <>
-                      <div className={cn("rounded-lg border px-3 py-2.5 text-sm", v?.box)}>
-                        <span className={cn("font-bold", v?.text)}>{v?.label}</span>
-                        <span className="text-foreground">
-                          {" "}— RMSE {placement.rmse.toFixed(1)} cm, worst marker {placement.worst.toFixed(1)} cm,{" "}
-                          {placement.used.length} markers
-                          {placement.dropped.length > 0
-                            ? `, dropped ${placement.dropped.join(", ")} (outliers, excluded)`
-                            : ", none dropped"}
-                          .
-                        </span>
-                        <span className="ml-1 text-xs text-muted-foreground">
-                          Run {placement.run}
-                          {placement.edited?.length ? ` · ${placement.edited.length} edited by hand` : ""}
-                          {placement.verdict === "poor"
-                            ? " · re-run or edit to get a usable zone"
-                            : currentSaved
-                              ? " · saved"
-                              : saved[camera.id]
-                                ? " · a saved calibration exists — confirm to replace it"
-                                : ""}
-                        </span>
-                      </div>
-
-                      <MarkerTable
-                        key={`${camera.id}:${placement.run}`}
-                        markers={markers}
-                        placement={placement}
-                        disabled={!!placingId}
-                        onSave={saveEdits}
-                      />
-                    </>
-                  )}
-                  {cameras.length > calibratable.length && (
-                    <p className="text-xs text-muted-foreground">
-                      {cameras.length - calibratable.length} offline camera
-                      {cameras.length - calibratable.length === 1 ? "" : "s"} will calibrate on reconnect and aren't needed
-                      to deploy.
-                    </p>
-                  )}
-                </div>
+                  </>
+                )}
+                {cameras.length > calibratable.length && (
+                  <p className="text-xs text-muted-foreground">
+                    {cameras.length - calibratable.length} offline camera
+                    {cameras.length - calibratable.length === 1 ? "" : "s"} will calibrate on reconnect and aren't needed
+                    to deploy.
+                  </p>
+                )}
               </div>
+            </DetailDrawerBody>
 
-              {/* Footer */}
-              <div className="flex flex-wrap items-center gap-2 border-t border-border bg-card px-5 py-3.5">
+            {/* Footer */}
+            <DetailDrawerFooter data-slot="reid-calibration-drawer-footer" className="flex-wrap gap-2">
+              <DetailDrawerFooterStart className="gap-2">
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={runAutoPlace}
                   disabled={offline || !!placingId}
-                  className="gap-1.5 border-primary/50 bg-primary/10 text-primary hover:border-primary hover:bg-primary/20 hover:text-primary"
+                  className="gap-1.5 border-primary/50 bg-primary/10 text-primary-ink hover:border-primary hover:bg-primary/20 hover:text-primary-ink"
                 >
                   {placingId === camera.id ? <LoaderCircle className="size-3.5 animate-spin" /> : <Wand2 className="size-3.5" />}
                   Auto-Place Markers
@@ -703,27 +712,27 @@ export function ReidCalibrationDrawer({
                 <Button variant="outline" size="sm" onClick={confirmCalibration} disabled={!canConfirm} className="gap-1.5">
                   <Check className="size-3.5" /> {currentSaved ? "Calibration saved" : "Confirm Calibration"}
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={calibrateAll}
-                  disabled={!!placingId || calibratable.length === 0}
-                  title="Auto-place every camera that isn't calibrated yet and merge them into one zone map"
-                  className="ml-auto gap-1.5"
-                >
-                  {placingId === ALL ? <LoaderCircle className="size-3.5 animate-spin" /> : <Layers className="size-3.5" />}
-                  Calibrate All Cameras
-                </Button>
-                <Button size="sm" onClick={() => setMapOpen(true)} disabled={!canDeploy} className="gap-1.5">
-                  <Rocket className="size-3.5" /> Save &amp; Deploy
-                </Button>
-              </div>
-            </>
-          ) : (
-            <p className="px-5 py-10 text-center text-sm text-muted-foreground">No cameras selected.</p>
-          )}
-        </SheetContent>
-      </Sheet>
+              </DetailDrawerFooterStart>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={calibrateAll}
+                disabled={!!placingId || calibratable.length === 0}
+                title="Auto-place every camera that isn't calibrated yet and merge them into one zone map"
+                className="gap-1.5"
+              >
+                {placingId === ALL ? <LoaderCircle className="size-3.5 animate-spin" /> : <Layers className="size-3.5" />}
+                Calibrate All Cameras
+              </Button>
+              <Button size="sm" onClick={() => setMapOpen(true)} disabled={!canDeploy} className="gap-1.5">
+                <Rocket className="size-3.5" /> Save &amp; Deploy
+              </Button>
+            </DetailDrawerFooter>
+          </>
+        ) : (
+          <p className="px-5 py-10 text-center text-sm text-muted-foreground">No cameras selected.</p>
+        )}
+      </DetailDrawer>
 
       <ReidSiteMapModal
         open={mapMode !== null}

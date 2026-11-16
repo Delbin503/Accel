@@ -1,7 +1,6 @@
 import * as React from "react";
 import { toast } from "sonner";
 import {
-  X,
   MapPin,
   Link2,
   UserCog,
@@ -14,7 +13,17 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerDescription,
+  DetailDrawerFooter,
+  DetailDrawerFooterStart,
+  DetailDrawerHeader,
+  DetailDrawerSection,
+  DetailDrawerTitle,
+} from "@accel/ui/components/shared/DetailDrawer";
+import { DescriptionItem, DescriptionList } from "@accel/ui/components/shared/DescriptionList";
 import {
   Modal,
   ModalContent,
@@ -22,25 +31,27 @@ import {
   ModalSubheader,
   ModalBody,
   ModalFooter,
-} from "@/components/shared/Modal";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+} from "@accel/ui/components/shared/Modal";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { Skeleton } from "@/components/ui/skeleton";
-import { ListErrorState } from "@/components/shared/PageStates";
-import { cn } from "@/lib/utils";
+} from "@accel/ui/components/ui/select";
+import { Textarea } from "@accel/ui/components/ui/textarea";
+import { Skeleton } from "@accel/ui/components/ui/skeleton";
+import { ListErrorState } from "@accel/ui/components/shared/PageStates";
+import { cn } from "@accel/ui/lib/utils";
 import { eventImage } from "@/mocks/detectionImages";
-import { SeverityBadge, parseEventText } from "@/pages/detection-feed/shared";
+import { SeverityBadge } from "@/pages/detection-feed/shared";
+import { parseEventText } from "@/pages/detection-feed/shared-utils";
 import { EventDrawer } from "@/pages/detection-feed/EventDrawer";
-import { CaseStatusBadge, STATUS_CONFIG } from "@/pages/incident-cases/shared";
+import { CaseStatusBadge } from "@/pages/incident-cases/shared";
+import { STATUS_CONFIG } from "@/pages/incident-cases/shared-data";
 import { useIncidentCasesStore } from "@/stores/useIncidentCasesStore";
 import { MOCK_EVENTS } from "@/mocks/detectionFeed";
 import { ASSIGNEES } from "@/mocks/incidentCases";
@@ -49,26 +60,10 @@ import type { DetectionEvent, Severity } from "@/types/detection";
 import type { AnyEntity } from "@/types/entities";
 import { EntityDrawer } from "@/pages/incident-cases/EntityDrawer";
 import { ENTITY_PROFILES } from "@/mocks/entities";
-import { TruncatedText } from "@/components/shared/TruncatedText";
-
-/* ── Section heading ─────────────────────────────────────────────────────── */
-
-function SectionTitle({
-  children,
-  aside,
-}: {
-  children: React.ReactNode;
-  aside?: React.ReactNode;
-}) {
-  return (
-    <div className="mb-2.5 flex items-center justify-between">
-      <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-        {children}
-      </span>
-      {aside}
-    </div>
-  );
-}
+import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
+import { PRINT_CALLOUT, PRINT_NEUTRAL, PRINT_SEVERITY, PRINT_TONE, type PrintTone } from "@accel/ui/lib/tokens";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
 
 /* ── Linked incident thumbnail ───────────────────────────────────────────── */
 
@@ -97,8 +92,8 @@ function LinkedThumb({ event }: { event: DetectionEvent }) {
           />
           <span
             className={cn(
-              "absolute -translate-y-full rounded-sm px-0.5 py-px text-3xs font-semibold text-white",
-              box.variant === "person" ? "bg-info" : "bg-primary"
+              "absolute -translate-y-full rounded-sm px-0.5 py-px text-3xs font-semibold text-status-foreground",
+              box.variant === "person" ? "bg-info" : "bg-primary-fill text-primary-foreground"
             )}
             style={{ top: box.top, left: box.left }}
           >
@@ -106,7 +101,7 @@ function LinkedThumb({ event }: { event: DetectionEvent }) {
           </span>
         </React.Fragment>
       ))}
-      <span className="absolute bottom-1.5 left-1.5 rounded bg-black/75 px-1 py-px font-mono text-2xs text-white">
+      <span className="absolute bottom-1.5 left-1.5 rounded bg-scrim/75 px-1 py-px font-mono text-2xs text-media-foreground">
         {event.time.slice(0, 5)}
       </span>
     </div>
@@ -124,10 +119,10 @@ function LinkedEventCard({
   onView: () => void;
 }) {
   return (
-    <div
+    <div data-slot="linked-event-card"
       onClick={onView}
       className="grid cursor-pointer grid-cols-[140px_1fr] gap-3 rounded-xl border border-l-[3px] bg-card p-3.5 transition-all hover:bg-muted/30 hover:-translate-y-px"
-      style={{ borderLeftColor: `var(--sev-${event.severity})` }}
+      style={{ borderLeftColor: `var(--severity-${event.severity})` }}
     >
       <LinkedThumb event={event} />
 
@@ -137,12 +132,12 @@ function LinkedEventCard({
           <span className="text-base font-semibold text-foreground">{event.typeLabel}</span>
           <span
             title={event.useCaseTitle}
-            className="cursor-help rounded border border-border bg-muted px-1.5 py-px font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary"
+            className="cursor-help rounded border border-border bg-muted px-1.5 py-px font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary-ink"
           >
             {event.useCaseId}
           </span>
-          <span className="inline-flex items-center gap-1 rounded border border-purple/20 bg-purple-soft px-1.5 py-px font-mono text-2xs text-muted-foreground">
-            <span className="size-1.5 rounded-full bg-purple" />
+          <span className="inline-flex items-center gap-1 rounded border border-violet/20 bg-violet/15 px-1.5 py-px font-mono text-2xs text-muted-foreground">
+            <span className="size-1.5 rounded-full bg-violet" />
             {event.model}
           </span>
         </div>
@@ -182,9 +177,13 @@ export function ChangeStatusModal({
 }) {
   const [picked, setPicked] = React.useState<CaseStatus>(currentStatus);
 
-  React.useEffect(() => {
+  // Re-sync the pick when the modal opens or the case status changes
+  // (adjusted during render rather than in an effect).
+  const [prevSync, setPrevSync] = React.useState({ open, currentStatus });
+  if (prevSync.open !== open || prevSync.currentStatus !== currentStatus) {
+    setPrevSync({ open, currentStatus });
     if (open) setPicked(currentStatus);
-  }, [open, currentStatus]);
+  }
 
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
@@ -198,13 +197,15 @@ export function ChangeStatusModal({
           {STATUS_OPTIONS.map((opt) => {
             const s = STATUS_CONFIG[opt.value];
             return (
-              <button
+              <ItemButton
+                variant="plain"
+                selected={picked === opt.value}
                 key={opt.value}
                 onClick={() => setPicked(opt.value)}
                 className={cn(
-                  "flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors",
+                  "gap-3 rounded-lg border px-4 py-3 transition-colors",
                   picked === opt.value
-                    ? "border-primary bg-primary-muted"
+                    ? "border-primary bg-primary/10"
                     : "border-border bg-muted/30 hover:border-primary"
                 )}
               >
@@ -231,15 +232,12 @@ export function ChangeStatusModal({
                   </div>
                   <p className="mt-0.5 text-xs text-muted-foreground">{opt.desc}</p>
                 </div>
-              </button>
+              </ItemButton>
             );
           })}
         </ModalBody>
 
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
           <Button size="sm" disabled={picked === currentStatus} onClick={() => onConfirm(picked)}>
             Update Status
           </Button>
@@ -272,9 +270,13 @@ export function ReassignModal({
   const [search, setSearch] = React.useState("");
   const [roleFilter, setRoleFilter] = React.useState<"all" | "owner" | "admin" | "user">("all");
 
-  React.useEffect(() => {
+  // Reset the picker when the modal opens or the current assignee changes
+  // (adjusted during render rather than in an effect).
+  const [prevSync, setPrevSync] = React.useState({ open, current });
+  if (prevSync.open !== open || prevSync.current !== current) {
+    setPrevSync({ open, current });
     if (open) { setPicked(current); setSearch(""); setRoleFilter("all"); }
-  }, [open, current]);
+  }
 
   const filtered = React.useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -313,24 +315,31 @@ export function ReassignModal({
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Role</span>
-            {ROLE_PILLS.map((p) => {
-              const active = roleFilter === p.key;
-              const count = p.key === "all" ? ASSIGNEES.length : ASSIGNEES.filter((a) => a.role === p.key).length;
-              return (
-                <button
-                  key={p.key}
-                  onClick={() => setRoleFilter(p.key)}
-                  className={cn(
-                    "rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors",
-                    active
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-border text-muted-foreground hover:border-primary/30 hover:text-foreground"
-                  )}
-                >
-                  {p.label} <span className="font-mono opacity-70">({count})</span>
-                </button>
-              );
-            })}
+            <SegmentedControl
+              type="single"
+              value={roleFilter}
+              onValueChange={(next) => next && setRoleFilter(next as typeof roleFilter)}
+              className="contents"
+            >
+              {ROLE_PILLS.map((p) => {
+                const active = roleFilter === p.key;
+                const count = p.key === "all" ? ASSIGNEES.length : ASSIGNEES.filter((a) => a.role === p.key).length;
+                return (
+                  <SegmentedControlItem
+                    key={p.key}
+                    value={p.key}
+                    className={cn(
+                      "h-auto gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors data-[state=on]:shadow-none",
+                      active
+                        ? "border-primary text-primary-ink hover:text-primary-ink data-[state=on]:bg-primary/10 data-[state=on]:text-primary-ink"
+                        : "border-border text-muted-foreground hover:border-primary/30 hover:text-foreground"
+                    )}
+                  >
+                    {p.label} <span className="font-mono opacity-70">({count})</span>
+                  </SegmentedControlItem>
+                );
+              })}
+            </SegmentedControl>
           </div>
         </ModalSubheader>
 
@@ -342,17 +351,19 @@ export function ReassignModal({
           ) : filtered.map((a) => {
             const role = a.role ? ROLE_STYLES[a.role] : null;
             return (
-              <button
+              <ItemButton
+                variant="plain"
+                selected={picked.id === a.id}
                 key={a.id}
                 onClick={() => setPicked(a)}
                 className={cn(
-                  "flex w-full items-center gap-3 rounded-lg border px-4 py-2.5 text-left transition-colors",
+                  "gap-3 rounded-lg border px-4 py-2.5 transition-colors",
                   picked.id === a.id
-                    ? "border-primary bg-primary-muted"
+                    ? "border-primary bg-primary/10"
                     : "border-border bg-muted/30 hover:border-primary"
                 )}
               >
-                <div className="flex size-8 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
+                <div className="flex size-8 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary-ink">
                   {a.name.charAt(0)}
                 </div>
                 <div className="flex-1">
@@ -369,16 +380,13 @@ export function ReassignModal({
                   </div>
                   <div className="font-mono text-xs text-muted-foreground">{a.id}</div>
                 </div>
-                {picked.id === a.id && <Check className="size-4 text-primary" />}
-              </button>
+                {picked.id === a.id && <Check className="size-4 text-primary-ink" />}
+              </ItemButton>
             );
           })}
         </ModalBody>
 
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
           <Button size="sm" disabled={picked.id === current.id} onClick={() => onConfirm(picked)}>
             Reassign
           </Button>
@@ -408,14 +416,18 @@ export function LinkNewIncidentsModal({
   const [cameraFilter, setCameraFilter] = React.useState("all");
   const [search, setSearch] = React.useState("");
 
-  React.useEffect(() => {
+  // Reset the picker each time the modal opens (adjusted during render rather
+  // than in an effect).
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) {
       setSelectedIds(new Set());
       setAreaFilter("all");
       setCameraFilter("all");
       setSearch("");
     }
-  }, [open]);
+  }
 
   const candidates = React.useMemo(
     () =>
@@ -449,7 +461,8 @@ export function LinkNewIncidentsModal({
   function toggle(id: string) {
     setSelectedIds((prev) => {
       const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   }
@@ -466,11 +479,11 @@ export function LinkNewIncidentsModal({
           <div className="grid grid-cols-3 gap-2">
             <div className="relative col-span-3 sm:col-span-1">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <input
+              <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search events..."
-                className="h-8 w-full rounded-md border border-input bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+                className="h-8 w-full rounded-md border border-input bg-background py-0 pl-8 pr-3 text-sm text-foreground shadow-none placeholder:text-muted-foreground focus:border-primary focus:outline-none focus-visible:border-primary focus-visible:ring-0 md:text-sm dark:bg-background"
               />
             </div>
             <Select value={areaFilter} onValueChange={(v) => setAreaFilter(v)}>
@@ -511,16 +524,18 @@ export function LinkNewIncidentsModal({
               {visible.map((e) => {
                 const sel = selectedIds.has(e.id);
                 return (
-                  <button
+                  <ItemButton
+                    variant="plain"
+                    selected={sel}
                     key={e.id}
                     onClick={() => toggle(e.id)}
                     className={cn(
-                      "flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors",
+                      "items-start gap-3 rounded-lg border px-3 py-2.5 transition-colors",
                       sel
-                        ? "border-primary bg-primary-muted"
+                        ? "border-primary bg-primary/10"
                         : "border-border bg-muted/20 hover:border-primary"
                     )}
-                    style={{ borderLeftWidth: 3, borderLeftColor: `var(--sev-${e.severity})` }}
+                    style={{ borderLeftWidth: 3, borderLeftColor: `var(--severity-${e.severity})` }}
                   >
                     <div
                       className={cn(
@@ -544,23 +559,20 @@ export function LinkNewIncidentsModal({
                         {e.areaDisplay} · {e.camera} · {e.dateDisplay}
                       </div>
                     </div>
-                  </button>
+                  </ItemButton>
                 );
               })}
             </div>
           )}
 
           {selectedIds.size > 0 && (
-            <p className="text-right text-sm font-semibold text-primary">
+            <p className="text-right text-sm font-semibold text-primary-ink">
               {selectedIds.size} incident{selectedIds.size > 1 ? "s" : ""} selected
             </p>
           )}
         </ModalBody>
 
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
           <Button
             size="sm"
             disabled={selectedIds.size === 0}
@@ -603,14 +615,23 @@ export function EditCaseModal({
   const [notes, setNotes] = React.useState(initialNotes);
   const [titleErr, setTitleErr] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
+  // Re-seed the form when the modal opens or the case values change
+  // (adjusted during render rather than in an effect).
+  const [prevSync, setPrevSync] = React.useState({ open, initialTitle, initialSeverity, initialNotes });
+  if (
+    prevSync.open !== open ||
+    prevSync.initialTitle !== initialTitle ||
+    prevSync.initialSeverity !== initialSeverity ||
+    prevSync.initialNotes !== initialNotes
+  ) {
+    setPrevSync({ open, initialTitle, initialSeverity, initialNotes });
     if (open) {
       setTitle(initialTitle);
       setSeverity(initialSeverity);
       setNotes(initialNotes);
       setTitleErr(null);
     }
-  }, [open, initialTitle, initialSeverity, initialNotes]);
+  }
 
   const unchanged =
     title.trim() === initialTitle && severity === initialSeverity && notes === initialNotes;
@@ -636,42 +657,47 @@ export function EditCaseModal({
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Case Title
             </label>
-            <input
+            <Input
               value={title}
               onChange={(e) => { setTitle(e.target.value); if (titleErr) setTitleErr(null); }}
               className={cn(
-                "h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none",
-                titleErr && "border-sev-critical"
+                "h-9 w-full rounded-md border border-input bg-background px-3 py-0 text-base text-foreground shadow-none placeholder:text-muted-foreground focus:border-primary focus:outline-none focus-visible:border-primary focus-visible:ring-0 md:text-base dark:bg-background",
+                titleErr && "border-severity-critical"
               )}
               placeholder="Case title..."
             />
-            {titleErr && <p className="mt-1 text-xs text-sev-critical">{titleErr}</p>}
+            {titleErr && <p className="mt-1 text-xs text-severity-critical">{titleErr}</p>}
           </div>
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Severity
             </label>
-            <div className="grid grid-cols-4 gap-2">
+            <SegmentedControl
+              type="single"
+              value={severity}
+              onValueChange={(next) => next && setSeverity(next as Severity)}
+              className="grid w-full grid-cols-4 items-stretch gap-2 rounded-none bg-transparent p-0"
+            >
               {SEVERITY_OPTIONS.map((opt) => (
-                <button
+                <SegmentedControlItem
                   key={opt.value}
-                  onClick={() => setSeverity(opt.value)}
+                  value={opt.value}
                   className={cn(
-                    "flex flex-col items-center gap-1.5 rounded-lg border py-2.5 text-xs font-semibold transition-colors",
+                    "h-auto flex-col gap-1.5 rounded-lg border px-0 py-2.5 text-xs font-semibold transition-colors data-[state=on]:shadow-none",
                     severity === opt.value
-                      ? "border-primary bg-primary-muted text-primary"
-                      : "border-border bg-muted/30 text-muted-foreground hover:border-primary"
+                      ? "border-primary text-primary-ink hover:text-primary-ink data-[state=on]:bg-primary/10 data-[state=on]:text-primary-ink"
+                      : "border-border bg-muted/30 text-muted-foreground hover:border-primary hover:text-muted-foreground"
                   )}
                 >
                   <span
                     className="size-2.5 rounded-full"
-                    style={{ background: `var(--sev-${opt.value})` }}
+                    style={{ background: `var(--severity-${opt.value})` }}
                   />
                   {opt.label}
-                </button>
+                </SegmentedControlItem>
               ))}
-            </div>
+            </SegmentedControl>
           </div>
 
           <div>
@@ -689,9 +715,6 @@ export function EditCaseModal({
         </ModalBody>
 
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
           <Button
             size="sm"
             disabled={unchanged}
@@ -709,7 +732,6 @@ export function EditCaseModal({
 
 export function DeleteCaseModal({
   open,
-  caseId,
   caseTitle,
   onClose,
   onConfirm,
@@ -722,45 +744,16 @@ export function DeleteCaseModal({
 }) {
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
-      <ModalContent size="lg">
-        <ModalHeader
-          title="Delete Case"
-          description="This action cannot be undone."
-          tone="destructive"
-        />
-
+      <ModalContent size="sm">
+        <ModalHeader title="Delete Case" />
         <ModalBody>
-          <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-4">
-            <div className="flex items-start gap-3">
-              <Trash2 className="mt-0.5 size-4 flex-shrink-0 text-destructive" />
-              <div>
-                <p className="text-base font-semibold text-foreground">
-                  You are about to permanently delete:
-                </p>
-                <p className="mt-1 font-mono text-sm text-muted-foreground">{caseId}</p>
-                <p className="mt-0.5 text-base text-muted-foreground">{caseTitle}</p>
-              </div>
-            </div>
-          </div>
-          <p className="mt-3 text-sm text-muted-foreground">
-            All linked incident associations will be removed. The original detection events will not
-            be affected.
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Are you sure you want to delete <strong className="text-foreground">{caseTitle}</strong>? Its incident links go too; detection
+            events stay.
           </p>
         </ModalBody>
-
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            size="sm"
-            variant="destructive"
-            className="gap-1.5"
-            onClick={onConfirm}
-          >
-            <Trash2 className="size-3.5" />
-            Delete Case
-          </Button>
+          <Button size="sm" variant="destructive" onClick={onConfirm}>Delete Case</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>
@@ -769,31 +762,24 @@ export function DeleteCaseModal({
 
 /* ── PDF export ──────────────────────────────────────────────────────────── */
 
-/** Print palette — the app's tokens resolved to fixed values for paper. */
-const PRINT_SEVERITY: Record<string, { fg: string; bg: string }> = {
-  critical: { fg: "#b91c1c", bg: "#fef2f2" },
-  high:     { fg: "#c2410c", bg: "#fff7ed" },
-  medium:   { fg: "#b45309", bg: "#fffbeb" },
-  low:      { fg: "#15803d", bg: "#f0fdf4" },
-};
-
-const PRINT_STATUS: Record<string, { fg: string; bg: string }> = {
-  open:           { fg: "#1d4ed8", bg: "#eff6ff" },
-  "in-review":    { fg: "#b45309", bg: "#fffbeb" },
-  "action-taken": { fg: "#6d28d9", bg: "#f5f3ff" },
-  closed:         { fg: "#15803d", bg: "#f0fdf4" },
+/** Print palette — paper-weight tokens from lib/tokens (screen vars can't reach a print window). */
+const PRINT_STATUS: Record<string, PrintTone> = {
+  open:           PRINT_TONE.info,
+  "in-review":    PRINT_TONE.warning,
+  "action-taken": PRINT_TONE.violet,
+  closed:         PRINT_TONE.success,
 };
 
 /** Timeline dot colour per activity kind — mirrors ACTIVITY_DOT on screen. */
 const PRINT_ACTIVITY: Record<ActivityType, string> = {
-  created:      "#6d28d9",
-  acknowledged: "#15803d",
-  status:       "#1d4ed8",
-  note:         "#b45309",
-  reassign:     "#6d28d9",
-  link:         "#1d4ed8",
-  sla:          "#b91c1c",
-  edit:         "#6b7280",
+  created:      PRINT_TONE.violet.fg,
+  acknowledged: PRINT_TONE.success.fg,
+  status:       PRINT_TONE.info.fg,
+  note:         PRINT_TONE.warning.fg,
+  reassign:     PRINT_TONE.violet.fg,
+  link:         PRINT_TONE.info.fg,
+  sla:          PRINT_TONE.danger.fg,
+  edit:         PRINT_NEUTRAL.muted,
 };
 
 /** Escapes case-authored text — notes and titles land in the report as markup. */
@@ -815,8 +801,8 @@ function handleExportPDF(
     return;
   }
 
-  const sev = PRINT_SEVERITY[c.severity] ?? { fg: "#111827", bg: "#f3f4f6" };
-  const status = PRINT_STATUS[c.status] ?? { fg: "#111827", bg: "#f3f4f6" };
+  const sev = PRINT_SEVERITY[c.severity] ?? PRINT_TONE.neutral;
+  const status = PRINT_STATUS[c.status] ?? PRINT_TONE.neutral;
   const statusLabel = STATUS_CONFIG[c.status].label;
 
   const exportedAt = new Date().toLocaleString("en-SG", {
@@ -835,7 +821,7 @@ function handleExportPDF(
 
   const evRows = events
     .map((e, i) => {
-      const c2 = PRINT_SEVERITY[e.severity] ?? { fg: "#111827", bg: "#f3f4f6" };
+      const c2 = PRINT_SEVERITY[e.severity] ?? PRINT_TONE.neutral;
       return `
       <tr>
         <td class="num">${i + 1}</td>
@@ -852,7 +838,7 @@ function handleExportPDF(
   const activityRows = c.activity
     .map(
       (a) => `
-      <li class="event" style="--dot:${PRINT_ACTIVITY[a.type] ?? "#6b7280"}">
+      <li class="event" style="--dot:${PRINT_ACTIVITY[a.type] ?? PRINT_NEUTRAL.muted}">
         <div class="event-meta">${esc(a.timestampDisplay)} · ${esc(a.elapsed)}</div>
         <div class="event-title">${esc(a.title)}</div>
         ${a.description ? `<div class="event-desc">${esc(a.description)}</div>` : ""}
@@ -860,7 +846,6 @@ function handleExportPDF(
     )
     .join("");
 
-  /* eslint-disable-next-line no-useless-concat */
   const styleOpen = "<" + "style>";
   const styleClose = "<" + "/style>";
   w.document.write(`<!DOCTYPE html>
@@ -872,7 +857,7 @@ function handleExportPDF(
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-      color: #111827; background: #fff;
+      color: ${PRINT_NEUTRAL.ink}; background: ${PRINT_NEUTRAL.paper};
       font-size: 12px; line-height: 1.55;
       padding: 40px 44px;
       -webkit-print-color-adjust: exact; print-color-adjust: exact;
@@ -880,15 +865,15 @@ function handleExportPDF(
 
     /* ── Masthead ── */
     .masthead { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px;
-      border-bottom: 3px solid #111827; padding-bottom: 14px; }
+      border-bottom: 3px solid ${PRINT_NEUTRAL.ink}; padding-bottom: 14px; }
     .brand { display: flex; align-items: center; gap: 9px; }
-    .brand svg { width: 26px; height: 26px; color: #ea580c; }
+    .brand svg { width: 26px; height: 26px; color: ${PRINT_NEUTRAL.brand}; }
     .brand-name { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
-    .brand-sub { font-size: 9px; text-transform: uppercase; letter-spacing: 0.16em; color: #6b7280; font-weight: 700; margin-top: 1px; }
+    .brand-sub { font-size: 9px; text-transform: uppercase; letter-spacing: 0.16em; color: ${PRINT_NEUTRAL.muted}; font-weight: 700; margin-top: 1px; }
     .doc-type { text-align: right; }
-    .doc-type .kind { font-size: 10px; text-transform: uppercase; letter-spacing: 0.14em; color: #6b7280; font-weight: 700; }
+    .doc-type .kind { font-size: 10px; text-transform: uppercase; letter-spacing: 0.14em; color: ${PRINT_NEUTRAL.muted}; font-weight: 700; }
     .doc-type .ref { font-family: ui-monospace, Menlo, monospace; font-size: 13px; font-weight: 700; margin-top: 2px; }
-    .doc-type .when { font-size: 10px; color: #9ca3af; margin-top: 2px; }
+    .doc-type .when { font-size: 10px; color: ${PRINT_NEUTRAL.faint}; margin-top: 2px; }
 
     /* ── Title block ── */
     .title-block { margin: 22px 0 18px; }
@@ -897,55 +882,55 @@ function handleExportPDF(
       font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em;
       white-space: nowrap; }
     h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; }
-    .subject { font-size: 11px; color: #6b7280; margin-top: 4px; }
+    .subject { font-size: 11px; color: ${PRINT_NEUTRAL.muted}; margin-top: 4px; }
 
     /* ── Summary table ── */
-    .facts { width: 100%; border: 1px solid #e5e7eb; border-radius: 6px; overflow: hidden; }
-    .facts tr + tr { border-top: 1px solid #e5e7eb; }
+    .facts { width: 100%; border: 1px solid ${PRINT_NEUTRAL.ruleSubtle}; border-radius: 6px; overflow: hidden; }
+    .facts tr + tr { border-top: 1px solid ${PRINT_NEUTRAL.ruleSubtle}; }
     .facts th, .facts td { padding: 8px 12px; text-align: left; vertical-align: top; font-size: 11px; }
-    .facts th { width: 122px; background: #f9fafb; border-right: 1px solid #e5e7eb;
-      font-size: 9px; text-transform: uppercase; letter-spacing: 0.07em; color: #6b7280; font-weight: 700; }
+    .facts th { width: 122px; background: ${PRINT_NEUTRAL.fillSubtle}; border-right: 1px solid ${PRINT_NEUTRAL.ruleSubtle};
+      font-size: 9px; text-transform: uppercase; letter-spacing: 0.07em; color: ${PRINT_NEUTRAL.muted}; font-weight: 700; }
 
     /* ── Sections ── */
-    h2 { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: #374151;
-      font-weight: 800; border-bottom: 1px solid #d1d5db; padding-bottom: 5px; margin: 26px 0 11px; }
-    h2 .count { color: #9ca3af; font-weight: 700; }
-    .notes { border-left: 3px solid #fbbf24; background: #fffbeb; padding: 11px 14px;
-      font-size: 11.5px; color: #78350f; white-space: pre-wrap; }
-    .empty { color: #9ca3af; font-style: italic; font-size: 11px; }
+    h2 { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: ${PRINT_NEUTRAL.inkStrong};
+      font-weight: 800; border-bottom: 1px solid ${PRINT_NEUTRAL.rule}; padding-bottom: 5px; margin: 26px 0 11px; }
+    h2 .count { color: ${PRINT_NEUTRAL.faint}; font-weight: 700; }
+    .notes { border-left: 3px solid ${PRINT_CALLOUT.rule}; background: ${PRINT_CALLOUT.bg}; padding: 11px 14px;
+      font-size: 11.5px; color: ${PRINT_CALLOUT.ink}; white-space: pre-wrap; }
+    .empty { color: ${PRINT_NEUTRAL.faint}; font-style: italic; font-size: 11px; }
 
     /* ── Incidents table ── */
     table.data { width: 100%; border-collapse: collapse; font-size: 10.5px; }
-    table.data th { text-align: left; padding: 7px 9px; background: #f3f4f6;
-      border-bottom: 1.5px solid #d1d5db; font-size: 9px; text-transform: uppercase;
-      letter-spacing: 0.06em; color: #4b5563; font-weight: 800; }
-    table.data td { padding: 7px 9px; border-bottom: 1px solid #f3f4f6; vertical-align: top;
+    table.data th { text-align: left; padding: 7px 9px; background: ${PRINT_NEUTRAL.fill};
+      border-bottom: 1.5px solid ${PRINT_NEUTRAL.rule}; font-size: 9px; text-transform: uppercase;
+      letter-spacing: 0.06em; color: ${PRINT_NEUTRAL.body}; font-weight: 800; }
+    table.data td { padding: 7px 9px; border-bottom: 1px solid ${PRINT_NEUTRAL.fill}; vertical-align: top;
       overflow-wrap: anywhere; }
-    table.data tr:last-child td { border-bottom: 1px solid #e5e7eb; }
-    .num { color: #9ca3af; width: 22px; }
+    table.data tr:last-child td { border-bottom: 1px solid ${PRINT_NEUTRAL.ruleSubtle}; }
+    .num { color: ${PRINT_NEUTRAL.faint}; width: 22px; }
     .mono { font-family: ui-monospace, Menlo, monospace; font-size: 10px; }
     .nowrap { white-space: nowrap; }
-    .tally { margin-top: 7px; font-size: 10px; color: #6b7280; }
+    .tally { margin-top: 7px; font-size: 10px; color: ${PRINT_NEUTRAL.muted}; }
 
     /* ── Activity timeline ── */
     ol.timeline { list-style: none; padding-left: 4px; }
-    li.event { position: relative; padding: 0 0 13px 19px; border-left: 1.5px solid #d1d5db; }
+    li.event { position: relative; padding: 0 0 13px 19px; border-left: 1.5px solid ${PRINT_NEUTRAL.rule}; }
     li.event:last-child { border-left-color: transparent; padding-bottom: 0; }
     li.event::before { content: ""; position: absolute; left: -5.5px; top: 3px;
-      width: 9px; height: 9px; border-radius: 50%; background: #fff;
+      width: 9px; height: 9px; border-radius: 50%; background: ${PRINT_NEUTRAL.paper};
       border: 2px solid var(--dot); }
-    .event-meta { font-size: 9.5px; color: #9ca3af; font-family: ui-monospace, Menlo, monospace; }
+    .event-meta { font-size: 9.5px; color: ${PRINT_NEUTRAL.faint}; font-family: ui-monospace, Menlo, monospace; }
     .event-title { font-size: 11.5px; font-weight: 700; margin-top: 1px; }
-    .event-desc { font-size: 10.5px; color: #4b5563; margin-top: 2px; }
+    .event-desc { font-size: 10.5px; color: ${PRINT_NEUTRAL.body}; margin-top: 2px; }
 
     /* ── Footer ── */
     .signoff { margin-top: 26px; display: flex; gap: 40px; }
     .sign { flex: 1; }
-    .sign .line { border-bottom: 1px solid #9ca3af; height: 30px; }
+    .sign .line { border-bottom: 1px solid ${PRINT_NEUTRAL.faint}; height: 30px; }
     .sign .label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em;
-      color: #6b7280; font-weight: 700; margin-top: 5px; }
-    footer { margin-top: 26px; padding-top: 10px; border-top: 1px solid #e5e7eb;
-      display: flex; justify-content: space-between; font-size: 9.5px; color: #9ca3af; }
+      color: ${PRINT_NEUTRAL.muted}; font-weight: 700; margin-top: 5px; }
+    footer { margin-top: 26px; padding-top: 10px; border-top: 1px solid ${PRINT_NEUTRAL.ruleSubtle};
+      display: flex; justify-content: space-between; font-size: 9.5px; color: ${PRINT_NEUTRAL.faint}; }
 
     /* Keep a section and its heading together across a page break. */
     h2, li.event, .signoff { break-inside: avoid; }
@@ -993,7 +978,7 @@ function handleExportPDF(
       <th>Status</th><td style="color:${status.fg};font-weight:700">${esc(statusLabel)}</td>
     </tr>
     <tr>
-      <th>Assigned To</th><td>${esc(c.assignedTo.name)} <span class="mono" style="color:#9ca3af">${esc(c.assignedTo.id)}</span></td>
+      <th>Assigned To</th><td>${esc(c.assignedTo.name)} <span class="mono" style="color:${PRINT_NEUTRAL.faint}">${esc(c.assignedTo.id)}</span></td>
       <th>Linked Incidents</th><td>${events.length}</td>
     </tr>
     <tr>
@@ -1064,9 +1049,9 @@ const ACTIVITY_DOT: Record<ActivityType, string> = {
   acknowledged: "border-success",
   status: "border-info",
   note: "border-warning",
-  reassign: "border-purple",
+  reassign: "border-violet",
   link: "border-info",
-  sla: "border-sev-critical",
+  sla: "border-severity-critical",
   edit: "border-muted-foreground",
 };
 
@@ -1101,7 +1086,7 @@ function ActivityItem({
         <p
           className={cn(
             "text-base font-semibold leading-snug",
-            isSla ? "text-sev-critical" : "text-foreground"
+            isSla ? "text-severity-critical" : "text-foreground"
           )}
         >
           {isSla && (
@@ -1128,7 +1113,7 @@ function CaseActivityTimeline({ activity }: { activity: CaseActivity[] }) {
     );
   }
   return (
-    <div>
+    <div data-slot="case-activity-timeline">
       {activity.map((entry, i) => (
         <ActivityItem key={entry.id} entry={entry} isLast={i === activity.length - 1} />
       ))}
@@ -1146,7 +1131,7 @@ const ENTITY_KIND_STYLE: Record<string, { borderColor: string; chipClass: string
   },
   asset: {
     borderColor: "var(--primary)",
-    chipClass: "border-primary/25 bg-primary/10 text-primary",
+    chipClass: "border-primary/25 bg-primary/10 text-primary-ink",
     label: "Asset",
   },
   vehicle: {
@@ -1204,11 +1189,11 @@ function EntityCard({
       return (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
-            <span className="font-semibold text-muted-foreground/70">RE-ID:</span>
+            <span className="font-semibold text-muted-foreground">RE-ID:</span>
             {(entity.reIdConfidence / 100).toFixed(3)}
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="font-semibold text-muted-foreground/70">Detections:</span>
+            <span className="font-semibold text-muted-foreground">Detections:</span>
             {entity.totalDetections}
           </span>
         </div>
@@ -1219,7 +1204,7 @@ function EntityCard({
       return (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
-            <span className="font-semibold text-muted-foreground/70">Registered:</span>
+            <span className="font-semibold text-muted-foreground">Registered:</span>
             {entity.registeredTo}
           </span>
         </div>
@@ -1229,7 +1214,7 @@ function EntityCard({
   }
 
   return (
-    <div
+    <div data-slot="case-entity-card"
       className="flex items-start justify-between gap-3 rounded-xl border bg-card p-3.5 transition-colors hover:bg-muted/20"
       style={{ borderLeftWidth: 3, borderLeftColor: style.borderColor }}
     >
@@ -1250,12 +1235,13 @@ function EntityCard({
       </div>
 
       {entity && onViewInfo && (
-        <button
+        <Button
+          variant="link"
           onClick={onViewInfo}
-          className="mt-0.5 flex-shrink-0 text-sm font-medium text-primary hover:underline"
+          className="mt-0.5 h-auto flex-shrink-0 border-0 p-0 text-sm font-medium text-primary-ink underline-offset-auto hover:underline"
         >
           View Info →
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -1290,7 +1276,8 @@ function UpdateCaseMenu({
     disabled = false
   ) {
     return (
-      <button
+      <ItemButton
+        variant="plain"
         onClick={() => {
           if (disabled) return;
           setOpen(false);
@@ -1298,7 +1285,7 @@ function UpdateCaseMenu({
         }}
         disabled={disabled}
         className={cn(
-          "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-base transition-colors",
+          "gap-2.5 rounded-md px-3 py-2 text-base transition-colors",
           danger
             ? "text-destructive hover:bg-destructive/10"
             : "text-foreground hover:bg-muted",
@@ -1307,7 +1294,7 @@ function UpdateCaseMenu({
       >
         {icon}
         {label}
-      </button>
+      </ItemButton>
     );
   }
 
@@ -1364,7 +1351,7 @@ interface CaseDrawerProps {
 /* Prototype-only loading skeleton for the drawer body. */
 function CaseDrawerSkeleton() {
   return (
-    <div className="flex-1 space-y-5 overflow-y-auto p-5">
+    <DetailDrawerBody data-slot="case-drawer-skeleton">
       <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border border-border bg-card p-4">
         {Array.from({ length: 8 }).map((_, i) => (
           <div key={i} className="flex flex-col gap-1.5">
@@ -1373,13 +1360,13 @@ function CaseDrawerSkeleton() {
           </div>
         ))}
       </div>
-      <Skeleton className="h-16 w-full rounded-lg" />
+      <Skeleton className="h-16 w-full shrink-0 rounded-lg" />
       <div className="space-y-2">
         {Array.from({ length: 3 }).map((_, i) => (
           <Skeleton key={i} className="h-20 w-full rounded-lg" />
         ))}
       </div>
-    </div>
+    </DetailDrawerBody>
   );
 }
 
@@ -1400,7 +1387,11 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
   const [viewEvent, setViewEvent] = React.useState<DetectionEvent | null>(null);
   const [viewEntity, setViewEntity] = React.useState<AnyEntity | null>(null);
 
-  React.useEffect(() => {
+  // Reset filters, modals and sub-drawers when a different case is shown
+  // (adjusted during render rather than in an effect).
+  const [prevCaseId, setPrevCaseId] = React.useState(caseId);
+  if (caseId !== prevCaseId) {
+    setPrevCaseId(caseId);
     setAreaFilter("all");
     setCameraFilter("all");
     setStatusModal(false);
@@ -1410,13 +1401,14 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
     setDeleteModal(false);
     setViewEvent(null);
     setViewEntity(null);
-  }, [caseId]);
+  }
 
   const isActive = caseData?.status === "open" || caseData?.status === "in-review";
 
-  const allLinkedEvents = caseData
-    ? MOCK_EVENTS.filter((e) => caseData.incidentIds.includes(e.id))
-    : [];
+  const allLinkedEvents = React.useMemo(
+    () => (caseData ? MOCK_EVENTS.filter((e) => caseData.incidentIds.includes(e.id)) : []),
+    [caseData]
+  );
 
   const linkedAreas = [...new Set(allLinkedEvents.map((e) => e.areaDisplay))];
   const linkedCameras = [...new Set(allLinkedEvents.map((e) => e.camera))];
@@ -1487,272 +1479,229 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
 
   return (
     <>
-      <Sheet open={caseId !== null} onOpenChange={(v) => !v && onClose()}>
-        <SheetContent
-          side="right"
-          showCloseButton={false}
-          className="flex w-[min(860px,58vw)] max-w-[95vw] flex-col gap-0 p-0"
-        >
-          {/* ── Header ─────────────────────────────────────────────────────── */}
-          <SheetHeader className="border-b border-border bg-card px-5 py-4">
-            {forcedState === "loading" || forcedState === "error" ? (
-              <div className="flex items-center justify-between">
-                <SheetTitle className="text-md text-muted-foreground">
-                  {forcedState === "loading" ? "Loading case…" : "Couldn't load case"}
-                </SheetTitle>
-                <button
-                  onClick={onClose}
-                  className="flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-            ) : caseData ? (
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-                    <SeverityBadge severity={caseData.severity} />
-                    <CaseStatusBadge status={caseData.status} />
-                  </div>
-                  <SheetTitle className="text-lg font-bold leading-snug">
-                    {caseData.title}
-                  </SheetTitle>
-                  <p className="mt-0.5 text-sm text-muted-foreground">
-                    {caseData.id} · {caseData.siteDisplay}
-                  </p>
-                </div>
-                <button
-                  onClick={onClose}
-                  className="mt-0.5 flex size-7 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between">
-                <SheetTitle className="text-md text-muted-foreground">
-                  Case not found
-                </SheetTitle>
-                <button
-                  onClick={onClose}
-                  className="flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-            )}
-          </SheetHeader>
-
-          {/* ── Body ───────────────────────────────────────────────────────── */}
-          {forcedState === "loading" ? (
-            <CaseDrawerSkeleton />
-          ) : forcedState === "error" ? (
-            <div className="flex flex-1 items-center justify-center p-5">
-              <ListErrorState onRetry={onRetry} title="Couldn't load this case" />
+      <DetailDrawer open={caseId !== null} onOpenChange={(v) => !v && onClose()} size="lg">
+        {/* ── Header ─────────────────────────────────────────────────────── */}
+        {forcedState === "loading" || forcedState === "error" ? (
+          <DetailDrawerHeader>
+            <DetailDrawerTitle className="text-md font-normal text-muted-foreground">
+              {forcedState === "loading" ? "Loading case…" : "Couldn't load case"}
+            </DetailDrawerTitle>
+          </DetailDrawerHeader>
+        ) : caseData ? (
+          <DetailDrawerHeader data-slot="case-drawer-header">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <SeverityBadge severity={caseData.severity} />
+              <CaseStatusBadge status={caseData.status} />
             </div>
-          ) : caseData ? (
-            <div className="flex-1 space-y-5 overflow-y-auto p-5">
-              {/* Case Details */}
-              <div>
-                <SectionTitle>Case Details</SectionTitle>
-                <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border border-border bg-card p-4">
-                  {(
-                    [
-                      [
-                        "Case ID",
-                        <span className="font-mono text-xs text-primary">{caseData.id}</span>,
-                      ],
-                      ["Site", caseData.siteDisplay],
-                      ["Status", <CaseStatusBadge status={caseData.status} />],
-                      ["Severity", <SeverityBadge severity={caseData.severity} />],
-                      [
-                        "Assigned To",
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="flex size-4 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-3xs font-bold text-primary">
-                            {caseData.assignedTo.name.charAt(0)}
-                          </span>
-                          <TruncatedText text={caseData.assignedTo.name} className="text-sm" />
-                          <span className="font-mono text-2xs text-muted-foreground">
-                            ({caseData.assignedTo.id})
-                          </span>
-                        </span>,
-                      ],
-                      [
-                        "Incidents",
-                        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-px text-sm font-bold text-foreground">
-                          {caseData.incidentIds.length}
-                        </span>,
-                      ],
-                      ["Created", caseData.createdAtDisplay],
-                      ["Updated", caseData.updatedAtDisplay],
-                    ] as [string, React.ReactNode][]
-                  ).map(([label, value]) => (
-                    <div key={label} className="flex flex-col gap-0.5">
-                      <span className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">
-                        {label}
-                      </span>
-                      <span className="text-base font-medium text-foreground">{value}</span>
-                    </div>
+            <DetailDrawerTitle className="leading-snug">{caseData.title}</DetailDrawerTitle>
+            <DetailDrawerDescription>
+              {caseData.id} · {caseData.siteDisplay}
+            </DetailDrawerDescription>
+          </DetailDrawerHeader>
+        ) : (
+          <DetailDrawerHeader>
+            <DetailDrawerTitle className="text-md font-normal text-muted-foreground">
+              Case not found
+            </DetailDrawerTitle>
+          </DetailDrawerHeader>
+        )}
+
+        {/* ── Body ───────────────────────────────────────────────────────── */}
+        {forcedState === "loading" ? (
+          <CaseDrawerSkeleton />
+        ) : forcedState === "error" ? (
+          <div data-slot="case-drawer-error" className="flex flex-1 items-center justify-center p-5">
+            <ListErrorState onRetry={onRetry} title="Couldn't load this case" />
+          </div>
+        ) : caseData ? (
+          <DetailDrawerBody data-slot="case-drawer-body">
+            {/* Case Details */}
+            <DetailDrawerSection data-slot="case-drawer-details" title="Case Details">
+              <DescriptionList columns={2} variant="card">
+                <DescriptionItem label="Case ID" mono>
+                  <span className="text-primary-ink">{caseData.id}</span>
+                </DescriptionItem>
+                <DescriptionItem label="Site">{caseData.siteDisplay}</DescriptionItem>
+                <DescriptionItem label="Status">
+                  <CaseStatusBadge status={caseData.status} />
+                </DescriptionItem>
+                <DescriptionItem label="Severity">
+                  <SeverityBadge severity={caseData.severity} />
+                </DescriptionItem>
+                <DescriptionItem label="Assigned To">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="flex size-4 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-3xs font-bold text-primary-ink">
+                      {caseData.assignedTo.name.charAt(0)}
+                    </span>
+                    <TruncatedText text={caseData.assignedTo.name} className="text-sm" />
+                    <span className="font-mono text-2xs text-muted-foreground">
+                      ({caseData.assignedTo.id})
+                    </span>
+                  </span>
+                </DescriptionItem>
+                <DescriptionItem label="Incidents">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-px text-sm font-bold text-foreground">
+                    {caseData.incidentIds.length}
+                  </span>
+                </DescriptionItem>
+                <DescriptionItem label="Created">{caseData.createdAtDisplay}</DescriptionItem>
+                <DescriptionItem label="Updated">{caseData.updatedAtDisplay}</DescriptionItem>
+              </DescriptionList>
+            </DetailDrawerSection>
+
+            {/* Case Notes */}
+            {caseData.notes && (
+              <DetailDrawerSection data-slot="case-drawer-notes" title="Case Notes">
+                <div className="rounded-lg border border-severity-medium/25 bg-severity-medium/15 p-3.5 text-base leading-relaxed text-foreground">
+                  {caseData.notes}
+                </div>
+              </DetailDrawerSection>
+            )}
+
+            {/* Entities Involved */}
+            {involvedEntities.length > 0 && (
+              <DetailDrawerSection
+                data-slot="case-drawer-entities"
+                title="Entities Involved"
+                action={
+                  <span className="rounded-full bg-muted px-2 py-px text-xs font-semibold text-muted-foreground">
+                    {involvedEntities.length}
+                  </span>
+                }
+              >
+                <div className="space-y-2">
+                  {involvedEntities.map(({ id, entity }) => (
+                    <EntityCard
+                      key={id}
+                      entityId={id}
+                      entity={entity}
+                      onViewInfo={entity ? () => setViewEntity(entity) : undefined}
+                    />
                   ))}
                 </div>
-              </div>
+              </DetailDrawerSection>
+            )}
 
-              {/* Case Notes */}
-              {caseData.notes && (
-                <div>
-                  <SectionTitle>Case Notes</SectionTitle>
-                  <div className="rounded-lg border border-sev-medium/25 bg-sev-medium-soft p-3.5 text-base leading-relaxed text-foreground">
-                    {caseData.notes}
-                  </div>
-                </div>
-              )}
-
-              {/* Entities Involved */}
-              {involvedEntities.length > 0 && (
-                <div>
-                  <SectionTitle
-                    aside={
-                      <span className="rounded-full bg-muted px-2 py-px text-xs font-semibold text-muted-foreground">
-                        {involvedEntities.length}
-                      </span>
-                    }
-                  >
-                    Entities Involved
-                  </SectionTitle>
-                  <div className="space-y-2">
-                    {involvedEntities.map(({ id, entity }) => (
-                      <EntityCard
-                        key={id}
-                        entityId={id}
-                        entity={entity}
-                        onViewInfo={entity ? () => setViewEntity(entity) : undefined}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Linked Incidents */}
-              <div>
-                <SectionTitle
-                  aside={
-                    <div className="flex items-center gap-1.5">
-                      {(areaFilter !== "all" || cameraFilter !== "all") && (
-                        <button
-                          onClick={() => {
-                            setAreaFilter("all");
-                            setCameraFilter("all");
-                          }}
-                          className="text-xs text-muted-foreground hover:text-primary"
-                        >
-                          Clear ×
-                        </button>
-                      )}
-                      <span className="rounded-full bg-muted px-2 py-px text-xs font-semibold text-muted-foreground">
-                        {filteredEvents.length}
-                        {filteredEvents.length !== allLinkedEvents.length
-                          ? ` / ${allLinkedEvents.length}`
-                          : ""}
-                      </span>
-                    </div>
-                  }
-                >
-                  Linked Incidents
-                </SectionTitle>
-
-                {allLinkedEvents.length > 0 && (
-                  <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <Select value={areaFilter} onValueChange={(v) => setAreaFilter(v)}>
-                      <SelectTrigger className="h-7 w-full text-xs">
-                        <SelectValue placeholder="All areas" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All areas</SelectItem>
-                        {linkedAreas.map((a) => (
-                          <SelectItem key={a} value={a}>
-                            {a}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Select value={cameraFilter} onValueChange={(v) => setCameraFilter(v)}>
-                      <SelectTrigger className="h-7 w-full text-xs">
-                        <SelectValue placeholder="All cameras" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All cameras</SelectItem>
-                        {linkedCameras.map((c) => (
-                          <SelectItem key={c} value={c}>
-                            {c}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <span className="text-xs text-muted-foreground">
-                      Click a card to view event details
-                    </span>
-                  </div>
-                )}
-
-                {allLinkedEvents.length === 0 ? (
-                  <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-10 text-muted-foreground">
-                    <Link2 className="size-7 opacity-20" />
-                    <p className="text-base">No incidents linked yet.</p>
-                    {isActive && (
-                      <Button variant="ghost" size="sm" onClick={() => setLinkModal(true)}>
-                        Link incidents
-                      </Button>
-                    )}
-                  </div>
-                ) : filteredEvents.length === 0 ? (
-                  <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-8 text-muted-foreground">
-                    <p className="text-base">No incidents match this filter.</p>
+            {/* Linked Incidents */}
+            <DetailDrawerSection
+              data-slot="case-drawer-linked-incidents"
+              title="Linked Incidents"
+              action={
+                <div className="flex items-center gap-1.5">
+                  {(areaFilter !== "all" || cameraFilter !== "all") && (
                     <Button
-                      variant="ghost"
-                      size="sm"
+                      variant="link"
                       onClick={() => {
                         setAreaFilter("all");
                         setCameraFilter("all");
                       }}
+                      className="h-auto border-0 p-0 text-xs font-normal text-muted-foreground hover:text-primary-ink hover:no-underline"
                     >
-                      Clear filters
+                      Clear ×
                     </Button>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {filteredEvents.map((e) => (
-                      <LinkedEventCard key={e.id} event={e} onView={() => setViewEvent(e)} />
-                    ))}
-                  </div>
-                )}
+                  )}
+                  <span className="rounded-full bg-muted px-2 py-px text-xs font-semibold text-muted-foreground">
+                    {filteredEvents.length}
+                    {filteredEvents.length !== allLinkedEvents.length
+                      ? ` / ${allLinkedEvents.length}`
+                      : ""}
+                  </span>
+                </div>
+              }
+            >
+              {allLinkedEvents.length > 0 && (
+                <div className="mb-3 flex flex-wrap items-center gap-2">
+                  <Select value={areaFilter} onValueChange={(v) => setAreaFilter(v)}>
+                    <SelectTrigger className="h-7 w-full text-xs">
+                      <SelectValue placeholder="All areas" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All areas</SelectItem>
+                      {linkedAreas.map((a) => (
+                        <SelectItem key={a} value={a}>
+                          {a}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select value={cameraFilter} onValueChange={(v) => setCameraFilter(v)}>
+                    <SelectTrigger className="h-7 w-full text-xs">
+                      <SelectValue placeholder="All cameras" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All cameras</SelectItem>
+                      {linkedCameras.map((c) => (
+                        <SelectItem key={c} value={c}>
+                          {c}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <span className="text-xs text-muted-foreground">
+                    Click a card to view event details
+                  </span>
+                </div>
+              )}
 
-                {unresolvedIds.length > 0 && (
-                  <div className="mt-2 rounded-lg border border-border bg-muted/30 px-3 py-2">
-                    <p className="text-xs text-muted-foreground">
-                      <strong className="text-foreground">{unresolvedIds.length}</strong> additional
-                      incident{unresolvedIds.length > 1 ? "s" : ""} linked (details pending sync):{" "}
-                      <span className="font-mono text-2xs">{unresolvedIds.join(", ")}</span>
-                    </p>
-                  </div>
-                )}
-              </div>
+              {allLinkedEvents.length === 0 ? (
+                <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-10 text-muted-foreground">
+                  <Link2 className="size-7 opacity-20" />
+                  <p className="text-base">No incidents linked yet.</p>
+                  {isActive && (
+                    <Button variant="ghost" size="sm" onClick={() => setLinkModal(true)}>
+                      Link incidents
+                    </Button>
+                  )}
+                </div>
+              ) : filteredEvents.length === 0 ? (
+                <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-8 text-muted-foreground">
+                  <p className="text-base">No incidents match this filter.</p>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setAreaFilter("all");
+                      setCameraFilter("all");
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {filteredEvents.map((e) => (
+                    <LinkedEventCard key={e.id} event={e} onView={() => setViewEvent(e)} />
+                  ))}
+                </div>
+              )}
 
-              {/* Case Activity */}
-              <div>
-                <SectionTitle>Case Activity</SectionTitle>
-                <CaseActivityTimeline activity={caseData.activity} />
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
-              <AlertTriangle className="size-8 opacity-20" />
-              <p className="text-sm">Case not found.</p>
-            </div>
-          )}
+              {unresolvedIds.length > 0 && (
+                <div className="mt-2 rounded-lg border border-border bg-muted/30 px-3 py-2">
+                  <p className="text-xs text-muted-foreground">
+                    <strong className="text-foreground">{unresolvedIds.length}</strong> additional
+                    incident{unresolvedIds.length > 1 ? "s" : ""} linked (details pending sync):{" "}
+                    <span className="font-mono text-2xs">{unresolvedIds.join(", ")}</span>
+                  </p>
+                </div>
+              )}
+            </DetailDrawerSection>
 
-          {/* ── Footer ─────────────────────────────────────────────────────── */}
-          {caseData && forcedState !== "loading" && forcedState !== "error" && (
-            <div className="flex items-center gap-2 border-t border-border bg-card px-5 py-3.5">
+            {/* Case Activity */}
+            <DetailDrawerSection data-slot="case-drawer-activity" title="Case Activity">
+              <CaseActivityTimeline activity={caseData.activity} />
+            </DetailDrawerSection>
+          </DetailDrawerBody>
+        ) : (
+          <div data-slot="case-drawer-empty" className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
+            <AlertTriangle className="size-8 opacity-20" />
+            <p className="text-sm">Case not found.</p>
+          </div>
+        )}
+
+        {/* ── Footer ─────────────────────────────────────────────────────── */}
+        {caseData && forcedState !== "loading" && forcedState !== "error" && (
+          <DetailDrawerFooter data-slot="case-drawer-footer">
+            <DetailDrawerFooterStart className="gap-2">
               <UpdateCaseMenu
                 isActive={!!isActive}
                 onChangeStatus={() => setStatusModal(true)}
@@ -1761,59 +1710,59 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
                 onEditCase={() => setEditModal(true)}
                 onDeleteCase={() => setDeleteModal(true)}
               />
-              <Button
-                variant="outline"
-                size="sm"
-                className="ml-auto gap-1.5 text-sm"
-                onClick={() => handleExportPDF(caseData, allLinkedEvents)}
-              >
-                <FileDown className="size-3.5" />
-                Export PDF
-              </Button>
-            </div>
-          )}
+            </DetailDrawerFooterStart>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5 text-sm"
+              onClick={() => handleExportPDF(caseData, allLinkedEvents)}
+            >
+              <FileDown className="size-3.5" />
+              Export PDF
+            </Button>
+          </DetailDrawerFooter>
+        )}
 
-          {/* ── Modals ─────────────────────────────────────────────────────── */}
-          {caseData && (
-            <>
-              <ChangeStatusModal
-                open={statusModal}
-                currentStatus={caseData.status}
-                onClose={() => setStatusModal(false)}
-                onConfirm={handleStatusConfirm}
-              />
-              <ReassignModal
-                open={reassignModal}
-                current={caseData.assignedTo}
-                onClose={() => setReassignModal(false)}
-                onConfirm={handleReassignConfirm}
-              />
-              <LinkNewIncidentsModal
-                open={linkModal}
-                caseSite={caseData.site}
-                alreadyLinked={caseData.incidentIds}
-                onClose={() => setLinkModal(false)}
-                onConfirm={handleLinkConfirm}
-              />
-              <EditCaseModal
-                open={editModal}
-                title={caseData.title}
-                severity={caseData.severity}
-                notes={caseData.notes}
-                onClose={() => setEditModal(false)}
-                onConfirm={handleEditConfirm}
-              />
-              <DeleteCaseModal
-                open={deleteModal}
-                caseId={caseData.id}
-                caseTitle={caseData.title}
-                onClose={() => setDeleteModal(false)}
-                onConfirm={handleDeleteConfirm}
-              />
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
+        {/* ── Modals ─────────────────────────────────────────────────────── */}
+        {caseData && (
+          <>
+            <ChangeStatusModal
+              open={statusModal}
+              currentStatus={caseData.status}
+              onClose={() => setStatusModal(false)}
+              onConfirm={handleStatusConfirm}
+            />
+            <ReassignModal
+              open={reassignModal}
+              current={caseData.assignedTo}
+              onClose={() => setReassignModal(false)}
+              onConfirm={handleReassignConfirm}
+            />
+            <LinkNewIncidentsModal
+              open={linkModal}
+              caseSite={caseData.site}
+              alreadyLinked={caseData.incidentIds}
+              onClose={() => setLinkModal(false)}
+              onConfirm={handleLinkConfirm}
+            />
+            <EditCaseModal
+              open={editModal}
+              title={caseData.title}
+              severity={caseData.severity}
+              notes={caseData.notes}
+              onClose={() => setEditModal(false)}
+              onConfirm={handleEditConfirm}
+            />
+            <DeleteCaseModal
+              open={deleteModal}
+              caseId={caseData.id}
+              caseTitle={caseData.title}
+              onClose={() => setDeleteModal(false)}
+              onConfirm={handleDeleteConfirm}
+            />
+          </>
+        )}
+      </DetailDrawer>
 
       {/* ── Nested event detail drawer ──────────────────────────────────── */}
       <EventDrawer

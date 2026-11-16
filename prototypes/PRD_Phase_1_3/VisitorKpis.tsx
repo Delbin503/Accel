@@ -1,32 +1,28 @@
 import * as React from "react";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
-import { BASELINE_INSIDE, type VisitorStats } from "./visitorStats";
+import { Button } from "@accel/ui/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@accel/ui/components/ui/tooltip";
+import { cn } from "@accel/ui/lib/utils";
+import { type VisitorStats } from "./visitorStats";
 
 /* A split count reads as a fraction inside a KPI card — "168 / 163" looks like
    168 out of 163, not two categories. These cards name each side, give it its
    own colour, and show the balance as a bar. */
 
-type StatTone = "primary" | "success" | "warning" | "info" | "purple" | "muted";
-
-const TONE_VALUE: Record<StatTone, string> = {
-  primary: "text-foreground",
-  success: "text-success",
-  warning: "text-warning",
-  info: "text-info",
-  purple: "text-purple",
-  muted: "text-muted-foreground",
-};
+type StatTone = "primary" | "success" | "warning" | "info" | "violet" | "muted";
 
 const TONE_BAR: Record<StatTone, string> = {
   primary: "bg-primary",
   success: "bg-success",
   warning: "bg-warning",
   info: "bg-info",
-  purple: "bg-purple",
+  violet: "bg-violet",
   muted: "bg-muted-foreground",
 };
 
+/* Same shell as the shared KpiCard (components/shared/KpiCard.tsx): accent dot
+   beside a sentence-case label, neutral values, no coloured top stroke. Fixed
+   height — tall enough for the four-part Race card, which was clipping its bar
+   at 152px — so all five cards and their bars line up across the strip. */
 const StatShell = React.forwardRef<HTMLDivElement, {
   label: string;
   meta?: React.ReactNode;
@@ -34,12 +30,14 @@ const StatShell = React.forwardRef<HTMLDivElement, {
   className?: string;
   children: React.ReactNode;
 }>(({ label, meta, accent, className, children }, ref) => {
+  /* "muted" means a card whose parts carry the colour themselves — the header
+     dot stays neutral rather than repeating the first part's colour. */
   return (
-    <div ref={ref} className={cn("relative flex min-h-[132px] flex-col overflow-hidden rounded-xl border border-border bg-card p-4", className)}>
-      <div className={cn("absolute inset-x-0 top-0 h-0.5", TONE_BAR[accent])} />
-      <div className="mb-2 flex items-baseline justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
-        {meta && <span className="shrink-0 font-mono text-2xs text-muted-foreground">{meta}</span>}
+    <div data-slot="stat-shell" ref={ref} className={cn("relative flex h-[172px] min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card p-4", className)}>
+      <div className="flex min-w-0 items-center gap-2">
+        <span className={cn("size-1.5 shrink-0 rounded-full", accent === "muted" ? "bg-muted-foreground/40" : TONE_BAR[accent])} />
+        <span className="min-w-0 flex-1 truncate text-base font-medium text-muted-foreground">{label}</span>
+        {meta && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{meta}</span>}
       </div>
       {children}
     </div>
@@ -48,12 +46,12 @@ const StatShell = React.forwardRef<HTMLDivElement, {
 StatShell.displayName = "StatShell";
 
 function SingleStat({ label, value, sub, accent }: {
-  label: string; value: number; sub: string; accent: StatTone;
+  label: string; value: number; sub?: string; accent: StatTone;
 }) {
   return (
     <StatShell label={label} accent={accent}>
-      <p className={cn("text-4xl font-bold leading-none", TONE_VALUE[accent])}>{value}</p>
-      <p className="mt-auto pt-2 text-xs leading-tight text-muted-foreground">{sub}</p>
+      <p className="mt-2 text-2xl font-semibold leading-tight tracking-tight tabular-nums text-foreground">{value}</p>
+      {sub && <p className="mt-auto pt-2 text-xs leading-tight text-muted-foreground">{sub}</p>}
     </StatShell>
   );
 }
@@ -89,28 +87,28 @@ function SplitStat({ label, parts, stacked, className }: { label: string; parts:
   }, [stacked, label]);
 
   return (
-    <StatShell ref={ref} label={label} accent={parts[0].tone} meta={showTotal ? `${total} total` : undefined} className={className}>
+    <StatShell ref={ref} label={label} accent="muted" meta={showTotal ? `${total} total` : undefined} className={className}>
       {stacked ? (
-        <ul className="mb-2.5 flex flex-col gap-1.5" title={`${total} total`}>
+        <ul className="mb-2.5 mt-2 flex flex-col gap-1.5" title={`${total} total`}>
           {parts.map((part) => (
             <li key={part.label} className="flex items-baseline gap-2">
-              <span className={cn("flex min-w-0 flex-1 items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider", TONE_VALUE[part.tone])}>
+              <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground">
                 <span className={cn("size-1.5 shrink-0 rounded-full", TONE_BAR[part.tone])} />
                 <span className="truncate">{part.label}</span>
               </span>
-              <span className={cn("text-md font-bold leading-none", TONE_VALUE[part.tone])}>{part.value}</span>
+              <span className="shrink-0 text-md font-semibold leading-none tabular-nums text-foreground">{part.value}</span>
             </li>
           ))}
         </ul>
       ) : (
-        <div className="flex items-stretch gap-3">
+        <div className="mt-2 flex items-stretch gap-3">
           {parts.map((part, i) => (
             <div key={part.label} className={cn("min-w-0 flex-1", i > 0 && "border-l border-border pl-3")}>
-              <p className={cn("flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider", TONE_VALUE[part.tone])}>
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <span className={cn("size-1.5 shrink-0 rounded-full", TONE_BAR[part.tone])} />
                 <span className="truncate">{part.label}</span>
               </p>
-              <p className={cn("mt-0.5 font-bold leading-none", many ? "text-xl" : "text-2xl", TONE_VALUE[part.tone])}>{part.value}</p>
+              <p className={cn("mt-1 font-semibold leading-tight tracking-tight tabular-nums text-foreground", many ? "text-xl" : "text-2xl")}>{part.value}</p>
               <p className="mt-1 text-2xs text-muted-foreground">{Math.round(share(part.value))}%</p>
             </div>
           ))}
@@ -124,10 +122,11 @@ function SplitStat({ label, parts, stacked, className }: { label: string; parts:
         {parts.map((part, i) => (
           <Tooltip key={part.label}>
             <TooltipTrigger asChild>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
                 aria-label={`${part.label}: ${part.value}, ${Math.round(share(part.value))}%`}
-                className="group/part flex h-3 min-w-0 items-center"
+                className="group/part flex h-3 min-w-0 items-center rounded-none border-0 p-0 hover:bg-transparent"
                 style={{ width: `${share(part.value)}%` }}
               >
                 <span className={cn(
@@ -136,7 +135,7 @@ function SplitStat({ label, parts, stacked, className }: { label: string; parts:
                   i === parts.length - 1 && "rounded-r-full",
                   TONE_BAR[part.tone]
                 )} />
-              </button>
+              </Button>
             </TooltipTrigger>
             <TooltipContent side="bottom">
               <span className="flex items-center gap-1.5">
@@ -173,14 +172,13 @@ export function VisitorKpis({
   const cards = [
     <SingleStat
       key="Visitors Inside"
-      label="Visitors Inside"
+      label="Visitors inside"
       value={stats.inside}
-      sub={`${BASELINE_INSIDE} at start-up + entries − exits`}
       accent="primary"
     />,
     <SplitStat
       key="Visitor Count"
-      label="Visitor Count"
+      label="Visitor count"
       stacked={statusColumns}
       parts={[
         { label: "Entries", value: stats.entries, tone: "success" },
@@ -193,17 +191,17 @@ export function VisitorKpis({
       stacked={statusColumns}
       parts={[
         { label: "Male", value: stats.male, tone: "info" },
-        { label: "Female", value: stats.female, tone: "purple" },
+        { label: "Female", value: stats.female, tone: "violet" },
       ]}
     />,
     <SplitStat
       key="Age Group"
-      label="Age Group"
+      label="Age group"
       stacked={statusColumns}
       parts={[
         { label: "Adult", value: stats.adult, tone: "warning" },
         { label: "Child", value: stats.child, tone: "info" },
-        { label: "Elderly", value: stats.elderly, tone: "purple" },
+        { label: "Elderly", value: stats.elderly, tone: "violet" },
       ]}
     />,
     <SplitStat
@@ -224,10 +222,10 @@ export function VisitorKpis({
 
   // Same flex and grids as the status strip, so the columns match exactly.
   return (
-    <div className="flex flex-col gap-4 @2xl:flex-row">
-      <div className="grid min-w-0 grid-cols-1 gap-3 @sm:grid-cols-3 @2xl:flex-[3_3_24px]">{cards.slice(0, 3)}</div>
+    <div data-slot="visitor-kpis" className="flex flex-col gap-4 @2xl:flex-row">
+      <div data-slot="visitor-kpis-primary" className="grid min-w-0 grid-cols-1 gap-3 @sm:grid-cols-3 @2xl:flex-[3_3_24px]">{cards.slice(0, 3)}</div>
       <div className="hidden w-px @2xl:block" />
-      <div className="grid min-w-0 grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:flex-[2_2_12px]">{cards.slice(3)}</div>
+      <div data-slot="visitor-kpis-secondary" className="grid min-w-0 grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:flex-[2_2_12px]">{cards.slice(3)}</div>
     </div>
   );
 }

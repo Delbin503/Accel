@@ -1,9 +1,11 @@
 import * as React from "react";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
+import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
 import { useNavigate, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import cameraLiveSample from "@/assets/camera-live-sample.webp";
 import {
-  Search,
   ChevronDown,
   ChevronUp,
   ChevronLeft,
@@ -21,7 +23,6 @@ import {
   Trash2,
   MoreHorizontal,
   Pencil,
-  Clock,
   Play,
   Link2,
   Radio,
@@ -33,33 +34,57 @@ import {
   EyeOff,
   Settings,
 } from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import {
   Modal,
   ModalContent,
   ModalHeader,
-  ModalSubheader,
   ModalBody,
   ModalFooter,
-} from "@/components/shared/Modal";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Checkbox } from "@/components/ui/checkbox";
-import { TimeSelect } from "@/components/shared/TimeSelect";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { cn } from "@/lib/utils";
+} from "@accel/ui/components/shared/Modal";
+import { ToolbarSearch } from "@accel/ui/components/shared/Toolbar";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
+import { Checkbox } from "@accel/ui/components/ui/checkbox";
+import { TimeSelect } from "@accel/ui/components/shared/TimeSelect";
+import {
+  CheckList,
+  CheckListEmpty,
+  CheckRow,
+  MODAL_NOTE,
+  ModalField,
+  ModalFieldPair,
+  ModalFormSection,
+  ModalPasswordInput,
+  ModalSearchInput,
+  ModalSelect,
+  ModalTextInput,
+  OptionChips,
+} from "@accel/ui/components/shared/ModalForm";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { cn } from "@accel/ui/lib/utils";
 import { CAMERA_SITES, CAMERA_AREAS } from "@/mocks/cameras";
 import { useCamerasStore } from "@/stores/useCamerasStore";
 import { MOCK_NVRS } from "@/mocks/nvr";
 import { MOCK_DEPLOYMENTS } from "@/mocks/deployments";
 import { getRecordingsForCamera } from "@/mocks/recordings";
 import type { CameraData, CameraStatus } from "@/types/cameras";
-import { KpiCard, KpiGrid, type KpiAccent } from "@/components/shared/KpiCard";
-import { TruncatedText } from "@/components/shared/TruncatedText";
-import { RecordingCard } from "@/components/shared/RecordingCard";
-import { SyncProgressModal } from "@/components/shared/SyncProgressModal";
+import { KpiCard, KpiGrid, type KpiTone } from "@accel/ui/components/shared/KpiCard";
+import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
+import {
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerDescription,
+  DetailDrawerFooter,
+  DetailDrawerFooterStart,
+  DetailDrawerHeader,
+  DetailDrawerSection,
+  DetailDrawerTitle,
+} from "@accel/ui/components/shared/DetailDrawer";
+import { DescriptionItem, DescriptionList } from "@accel/ui/components/shared/DescriptionList";
+import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
+import { RecordingCard } from "@/components/app/RecordingCard";
+import { SyncProgressModal } from "@/components/app/SyncProgressModal";
 import type { DeploymentData } from "@/types/deployments";
 
 /* ── Status pill ─────────────────────────────────────────────────────────── */
@@ -67,7 +92,7 @@ import type { DeploymentData } from "@/types/deployments";
 const STATUS_STYLES: Record<CameraStatus, { bg: string; text: string; dot: string; label: string }> = {
   online:              { bg: "bg-success/15 border-success/30",           text: "text-success",          dot: "bg-success",          label: "Online" },
   offline:             { bg: "bg-muted border-border",                    text: "text-muted-foreground", dot: "bg-muted-foreground", label: "Offline" },
-  "connection-failed": { bg: "bg-sev-critical/15 border-sev-critical/30", text: "text-sev-critical",     dot: "bg-sev-critical",     label: "Failed" },
+  "connection-failed": { bg: "bg-severity-critical/15 border-severity-critical/30", text: "text-severity-critical",     dot: "bg-severity-critical",     label: "Failed" },
 };
 
 /** Masked credential with a reveal toggle — kept hidden by default so the drawer
@@ -78,14 +103,14 @@ function RevealValue({ value }: { value: string }) {
   return (
     <span className="flex items-center gap-1.5">
       <span className="font-mono text-xs">{shown ? value : "•".repeat(Math.min(value.length, 12))}</span>
-      <button
+      <Button variant="ghost" size="icon-xs"
         type="button"
         onClick={() => setShown((v) => !v)}
         aria-label={shown ? "Hide password" : "Show password"}
-        className="text-muted-foreground transition-colors hover:text-foreground"
+        className="size-auto rounded-none p-0 text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
       >
         {shown ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-      </button>
+      </Button>
     </span>
   );
 }
@@ -124,13 +149,13 @@ const KPI_CONFIGS: {
   key: KpiFilter;
   label: string;
   sub: string;
-  accent: KpiAccent;
+  accent: KpiTone;
   getValue: (items: CameraData[]) => number;
 }[] = [
   { key: "all",               label: "Total Cameras",     sub: "Across all sites",        accent: "primary",      getValue: (i) => i.length },
   { key: "online",            label: "Online",            sub: "Streaming + healthy",     accent: "success",      getValue: (i) => i.filter((c) => c.status === "online").length },
   { key: "offline",           label: "Offline",           sub: "Last seen > threshold",   accent: "muted",        getValue: (i) => i.filter((c) => c.status === "offline").length },
-  { key: "connection-failed", label: "Connection Failed", sub: "RTSP unreachable",        accent: "sev-critical", getValue: (i) => i.filter((c) => c.status === "connection-failed").length },
+  { key: "connection-failed", label: "Connection Failed", sub: "RTSP unreachable",        accent: "severity-critical", getValue: (i) => i.filter((c) => c.status === "connection-failed").length },
   { key: "unlinked",          label: "Unlinked to NVR",   sub: "Events have no footage",  accent: "warning",      getValue: (i) => !i ? 0 : i.filter((c) => !c.nvrId).length },
 ];
 
@@ -164,27 +189,27 @@ function FilterDropdown({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
+        <ItemButton variant="plain"
           className={cn(
-            "flex w-full items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-base transition-colors hover:border-primary",
+            "justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-base transition-colors hover:border-primary",
             open ? "border-primary" : "border-border",
-            hasValue ? "text-primary" : "text-muted-foreground"
+            hasValue ? "text-primary-ink" : "text-muted-foreground"
           )}
         >
           <TruncatedText text={displayLabel} className="font-medium" />
           <ChevronDown
             className={cn("size-3.5 flex-shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
           />
-        </button>
+        </ItemButton>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-52 p-1.5">
         {options.map((opt) => {
           const checked = selected.includes(opt.value);
           return (
-            <button
+            <ItemButton variant="plain"
               key={opt.value}
               onClick={() => toggle(opt.value)}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="gap-2 rounded px-2 py-1.5 text-base text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <div
                 className={cn(
@@ -195,7 +220,7 @@ function FilterDropdown({
                 {checked && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
               </div>
               {opt.label}
-            </button>
+            </ItemButton>
           );
         })}
       </PopoverContent>
@@ -241,19 +266,19 @@ function FilterPanel({
   ];
 
   return (
-    <div className="rounded-xl border border-border bg-card">
+    <div data-slot="cameras-filter-panel" className="rounded-xl border border-border bg-card">
       <div
         className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left transition-colors hover:bg-muted/30"
       >
-        <button
+        <ItemButton variant="plain"
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+          className="w-auto flex-1 gap-2.5"
         >
           <SlidersHorizontal className="size-4 flex-shrink-0 text-muted-foreground" />
           <span className="text-base font-semibold text-foreground">Filters</span>
           {activeCount > 0 ? (
-            <span className="rounded-full bg-primary px-2 py-px text-xs font-semibold text-primary-foreground">
+            <span className="rounded-full bg-primary-fill px-2 py-px text-xs font-semibold text-primary-foreground">
               {activeCount} active
             </span>
           ) : (
@@ -268,9 +293,9 @@ function FilterPanel({
               ))}
             </div>
           )}
-        </button>
+        </ItemButton>
         <div className="flex items-center gap-3">
-          <button
+          <Button variant="ghost" size="icon-xs" className="size-auto rounded-none p-0 hover:bg-transparent dark:hover:bg-transparent"
             type="button"
             aria-label={open ? "Collapse filters" : "Expand filters"}
             onClick={() => setOpen((v) => !v)}
@@ -280,21 +305,13 @@ function FilterPanel({
             ) : (
               <ChevronDown className="size-4 text-muted-foreground" />
             )}
-          </button>
+          </Button>
         </div>
       </div>
 
       {open && (
-        <div className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search by ID, name, IP, or NVR…"
-              className="h-9 w-full pl-9 text-base"
-            />
-          </div>
+        <div data-slot="cameras-filter-panel-body" className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
+          <ToolbarSearch value={search} onChange={onSearchChange} placeholder="Search by ID, name, IP, or NVR…" className="sm:w-full" />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {[
               { key: "site"   as const, label: "Site",   opts: CAMERA_SITES },
@@ -322,17 +339,6 @@ function FilterPanel({
 
 /* ── Drawer sub-components ───────────────────────────────────────────────── */
 
-function SectionTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
-  return (
-    <div className="mb-2.5 flex items-center justify-between">
-      <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-        {children}
-      </span>
-      {aside}
-    </div>
-  );
-}
-
 // Unified compact StatCard — delegates to the shared KpiCard so accent bar + sizing match.
 function StatCard({
   label,
@@ -348,21 +354,21 @@ function StatCard({
   valueClass?: string;
   sub?: string;
 }) {
-  // Derive accent from valueClass (text-success / text-info / text-sev-critical / text-warning).
-  const accent: KpiAccent =
+  // Derive accent from valueClass (text-success / text-info / text-severity-critical / text-warning).
+  const accent: KpiTone =
     valueClass?.includes("text-success")      ? "success" :
     valueClass?.includes("text-info")         ? "info" :
-    valueClass?.includes("text-sev-critical") ? "sev-critical" :
+    valueClass?.includes("text-severity-critical") ? "severity-critical" :
     valueClass?.includes("text-warning")      ? "warning" :
-    valueClass?.includes("text-purple")       ? "purple" :
+    valueClass?.includes("text-violet")       ? "violet" :
     "primary";
-  return <KpiCard compact label={label} value={value} sub={sub} accent={accent} />;
+  return <KpiCard compact label={label} value={value} sub={sub} tone={accent} />;
 }
 
 /* ── Deployment status pill (mini, drawer-only) ──────────────────────────── */
 
 // Status colors mirror the Model Deployment History KPI cards exactly:
-//   active=success  paused=warning  pending=info  stopped=muted  failed=sev-critical
+//   active=success  paused=warning  pending=info  stopped=muted  failed=severity-critical
 /* ── Draw zone modal ─────────────────────────────────────────────────────── */
 
 /* ── Camera Drawer ───────────────────────────────────────────────────────── */
@@ -372,7 +378,7 @@ type DrawerTab = "overview" | "recordings";
 /* Drawer body — loading skeleton (mirrors the overview layout). */
 function CameraDrawerSkeleton() {
   return (
-    <div className="flex-1 space-y-5 overflow-y-auto p-5">
+    <div data-slot="camera-drawer-skeleton" className="flex-1 space-y-5 overflow-y-auto p-5">
       <div className="aspect-video w-full animate-pulse rounded-xl bg-muted" />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
@@ -394,8 +400,8 @@ function CameraDrawerSkeleton() {
 /* Drawer body — error state with retry. */
 function CameraDrawerError({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-5 text-muted-foreground">
-      <AlertTriangle className="size-8 text-sev-critical" />
+    <div data-slot="camera-drawer-error" className="flex flex-1 flex-col items-center justify-center gap-3 p-5 text-muted-foreground">
+      <AlertTriangle className="size-8 text-severity-critical" />
       <p className="text-sm text-foreground">Couldn't load camera details.</p>
       <p className="text-xs">The feed and configuration for this camera are unavailable.</p>
       <Button variant="outline" size="sm" className="mt-1 gap-1.5" onClick={onRetry}>
@@ -405,6 +411,9 @@ function CameraDrawerError({ onRetry }: { onRetry: () => void }) {
     </div>
   );
 }
+
+/** Stable empty list for the forced empty state (keeps memo deps stable). */
+const NO_CAMERAS: CameraData[] = [];
 
 const RECORDING_DATE_FILTERS: { key: string; label: string }[] = [
   { key: "all",       label: "All" },
@@ -428,9 +437,12 @@ export function LinkNvrModal({
   const [search, setSearch] = React.useState("");
   const [selection, setSelection] = React.useState<{ nvrId: string; channel: number } | null>(null);
 
-  React.useEffect(() => {
+  // Reset each time the modal opens.
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) { setSearch(""); setSelection(null); }
-  }, [open]);
+  }
 
   if (!camera) return null;
 
@@ -466,69 +478,54 @@ export function LinkNvrModal({
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
       <ModalContent size="lg">
-        <ModalHeader
-          title="Link NVR Channel"
-          description={<>Choose a channel for <span className="font-mono text-foreground">{camera.id}</span> · {camera.name}</>}
-        />
-        <ModalSubheader>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input value={search} onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by NVR name, model, IP or channel…" className="h-9 pl-9 text-base" />
-          </div>
-        </ModalSubheader>
-        <ModalBody>
-          {siteNvrs.length === 0 ? (
-            <p className="py-8 text-center text-sm italic text-muted-foreground">
-              No NVRs registered for this site yet.
-            </p>
-          ) : filtered.length === 0 ? (
-            <p className="py-8 text-center text-sm italic text-muted-foreground">No channels match "{search}".</p>
-          ) : (
-            <ul className="space-y-1">
-              {filtered.map((r) => {
-                const inUse = !!r.cameraId || r.nvrManaged;
-                const selected = selection?.nvrId === r.nvrId && selection?.channel === r.channel;
-                return (
-                  <li key={`${r.nvrId}-${r.channel}`}>
-                    <button
-                      disabled={inUse}
-                      onClick={() => setSelection({ nvrId: r.nvrId, channel: r.channel })}
-                      className={cn(
-                        "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors",
-                        inUse ? "cursor-not-allowed border-border bg-muted/30 opacity-60"
-                        : selected ? "border-primary bg-primary/10"
-                        : "border-border bg-card hover:border-primary/40 hover:bg-muted/30"
-                      )}
-                    >
-                      <div className="flex size-7 flex-shrink-0 items-center justify-center rounded-md bg-info/10 text-info">
-                        <HardDrive className="size-3.5" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                          <TruncatedText text={r.nvrName} />
-                          <span className="font-mono text-2xs text-muted-foreground">Ch {String(r.channel).padStart(2, "0")}</span>
-                        </p>
-                        <TruncatedText text={`${r.nvrModel} · ${r.nvrIp}`} className="mt-0.5 text-2xs text-muted-foreground" />
-                      </div>
-                      {inUse ? (
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-2xs font-semibold text-muted-foreground">{r.cameraId ? `In use · ${r.cameraId}` : "In use on NVR"}</span>
-                      ) : (
-                        <span className="rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-2xs font-semibold text-success">Available</span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+        <ModalHeader title="Link NVR Channel" description={`Choose a channel for ${camera.id} · ${camera.name}`} />
+        <ModalBody className="space-y-4">
+          <p className={MODAL_NOTE}>
+            Pick a free channel for <strong>{camera.id} · {camera.name}</strong>. Only NVRs at the same site are listed.
+          </p>
+          <ModalSearchInput value={search} onChange={setSearch} placeholder="Search by NVR, model, IP or channel…" />
+          <CheckList
+            empty={
+              siteNvrs.length === 0 ? (
+                <CheckListEmpty>No NVRs at this site yet.</CheckListEmpty>
+              ) : filtered.length === 0 ? (
+                <CheckListEmpty>No channels match &ldquo;{search}&rdquo;.</CheckListEmpty>
+              ) : undefined
+            }
+          >
+            {filtered.map((r) => {
+              const inUse = !!r.cameraId || r.nvrManaged;
+              const selected = selection?.nvrId === r.nvrId && selection?.channel === r.channel;
+              const meta = `${r.nvrModel} · ${r.nvrIp}`;
+              return (
+                <CheckRow
+                  key={`${r.nvrId}-${r.channel}`}
+                  checked={selected}
+                  disabled={inUse}
+                  // One channel per camera: ticking a row unticks the others.
+                  onToggle={() => setSelection(selected ? null : { nvrId: r.nvrId, channel: r.channel })}
+                  label={`${r.nvrName} channel ${r.channel}`}
+                  title={
+                    <>
+                      {r.nvrName} <span className="font-mono text-muted-foreground">· Ch {String(r.channel).padStart(2, "0")}</span>
+                    </>
+                  }
+                  // The badge uppercases its text, so the camera ID goes in the meta line.
+                  meta={r.cameraId ? `${meta} · used by ${r.cameraId}` : meta}
+                  aside={
+                    inUse ? (
+                      <StatusBadge tone="neutral" dot={false}>In use</StatusBadge>
+                    ) : (
+                      <StatusBadge tone="success">Available</StatusBadge>
+                    )
+                  }
+                />
+              );
+            })}
+          </CheckList>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button onClick={commit} disabled={!selection} className="gap-1.5">
-            <Link2 className="size-3.5" />
-            Link Channel
-          </Button>
+          <Button size="sm" onClick={commit} disabled={!selection}>Link Channel</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>
@@ -579,7 +576,11 @@ export function CameraDrawer({
   const [retried, setRetried] = React.useState(false);
   const phase: DrawerAsync = retried ? "idle" : asyncState;
 
-  React.useEffect(() => {
+  // Reset the drawer whenever it opens or switches to another camera.
+  const cameraId = camera?.id;
+  const [prevReset, setPrevReset] = React.useState({ open, cameraId });
+  if (prevReset.open !== open || prevReset.cameraId !== cameraId) {
+    setPrevReset({ open, cameraId });
     if (open) {
       setTab("overview");
       setRecordingSearch("");
@@ -589,7 +590,7 @@ export function CameraDrawer({
       setSelectedRecordingIds(new Set());
       setRetried(false);
     }
-  }, [open, camera?.id]);
+  }
 
   const recordings = React.useMemo(
     () => (camera ? getRecordingsForCamera(camera.id) : []),
@@ -622,82 +623,61 @@ export function CameraDrawer({
   });
 
   return (
-    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-      <SheetContent
-        side="right"
-        showCloseButton={false}
-        className="flex w-[min(860px,58vw)] max-w-[95vw] flex-col gap-0 p-0"
-      >
-        {/* Header */}
-        <SheetHeader className="border-b border-border bg-card px-5 py-4">
-          {camera ? (
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-                  <StatusPill status={camera.status} />
-                </div>
-                <div className="mb-1 flex items-center gap-2">
-                  <SheetTitle className="min-w-0 text-lg font-bold"><TruncatedText text={camera.name} /></SheetTitle>
-                  <span className="rounded border border-border bg-muted px-1.5 py-px font-mono text-2xs text-muted-foreground">
-                    {camera.id}
-                  </span>
-                </div>
-                <p className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                  <MapPin className="size-3" />
-                  {camera.siteName} · {camera.areaName}
-                </p>
-              </div>
-              <button
-                onClick={onClose}
-                className="mt-0.5 flex size-7 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
+    <DetailDrawer open={open} onOpenChange={(v) => !v && onClose()} size="lg">
+      {/* Header */}
+      <DetailDrawerHeader data-slot="camera-drawer-header">
+        {camera ? (
+          <>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <StatusPill status={camera.status} />
             </div>
-          ) : (
-            <div className="flex items-center justify-between">
-              <SheetTitle className="text-md text-muted-foreground">Camera not found</SheetTitle>
-              <button
-                onClick={onClose}
-                className="flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
+            <div className="flex min-w-0 items-center gap-2">
+              <DetailDrawerTitle><TruncatedText text={camera.name} /></DetailDrawerTitle>
+              <span className="rounded border border-border bg-muted px-1.5 py-px font-mono text-2xs text-muted-foreground">
+                {camera.id}
+              </span>
             </div>
-          )}
+            <DetailDrawerDescription className="gap-x-1.5">
+              <MapPin />
+              {camera.siteName} · {camera.areaName}
+            </DetailDrawerDescription>
+          </>
+        ) : (
+          <DetailDrawerTitle className="text-md font-normal text-muted-foreground">Camera not found</DetailDrawerTitle>
+        )}
 
-          {/* Tabs */}
-          {camera && (
-            <div className="mt-3 flex items-center gap-1 border-b border-transparent">
-              {[
-                { key: "overview" as const,   label: "Overview",   icon: Layers },
-                { key: "recordings" as const, label: "Recordings", icon: FileVideo, badge: recordings.length },
-              ].map(({ key, label, icon: Icon, badge }) => (
-                <button
-                  key={key}
-                  onClick={() => setTab(key)}
-                  className={cn(
-                    "relative flex items-center gap-1.5 px-3 py-2 text-base font-semibold transition-colors",
-                    tab === key
-                      ? "text-primary"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  <Icon className="size-3.5" />
-                  {label}
-                  {badge != null && badge > 0 && (
-                    <span className="ml-0.5 rounded-full bg-muted px-1.5 py-px text-2xs font-semibold text-muted-foreground">
-                      {badge}
-                    </span>
-                  )}
-                  {tab === key && (
-                    <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-primary" />
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
-        </SheetHeader>
+        {/* Tabs */}
+        {camera && (
+          <div data-slot="camera-drawer-tabs" className="mt-1.5 flex items-center gap-1 border-b border-transparent">
+            {[
+              { key: "overview" as const,   label: "Overview",   icon: Layers },
+              { key: "recordings" as const, label: "Recordings", icon: FileVideo, badge: recordings.length },
+            ].map(({ key, label, icon: Icon, badge }) => (
+              <ItemButton variant="plain" selected={tab === key}
+                key={key}
+                onClick={() => setTab(key)}
+                className={cn(
+                  "relative w-auto gap-1.5 px-3 py-2 text-base font-semibold transition-colors",
+                  tab === key
+                    ? "text-primary-ink"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <Icon className="size-3.5" />
+                {label}
+                {badge != null && badge > 0 && (
+                  <span className="ml-0.5 rounded-full bg-muted px-1.5 py-px text-2xs font-semibold text-muted-foreground">
+                    {badge}
+                  </span>
+                )}
+                {tab === key && (
+                  <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-primary" />
+                )}
+              </ItemButton>
+            ))}
+          </div>
+        )}
+      </DetailDrawerHeader>
 
         {/* Detail-fetch states */}
         {camera && phase === "loading" && <CameraDrawerSkeleton />}
@@ -707,10 +687,10 @@ export function CameraDrawer({
 
         {/* Body */}
         {camera && phase === "idle" && tab === "overview" && (
-          <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          <DetailDrawerBody data-slot="camera-drawer-body">
             {/* Live feed */}
-            <div className="overflow-hidden rounded-xl border border-border bg-card">
-              <div className="relative aspect-video w-full overflow-hidden bg-neutral-900">
+            <div data-slot="camera-drawer-live-feed" className="overflow-hidden rounded-xl border border-border bg-card">
+              <div className="relative aspect-video w-full overflow-hidden bg-media-raised">
                 {camera.status === "online" ? (
                   <>
                     <img
@@ -718,7 +698,7 @@ export function CameraDrawer({
                       alt={`Live feed — ${camera.siteName} / ${camera.areaName}`}
                       className="absolute inset-0 size-full object-cover"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/50" />
+                    <div className="absolute inset-0 bg-gradient-to-b from-scrim/40 via-transparent to-scrim/50" />
                   </>
                 ) : (
                   <div
@@ -731,8 +711,8 @@ export function CameraDrawer({
                 )}
                 {camera.status === "online" ? (
                   <div className="absolute inset-0 flex items-center justify-center">
-                    <div className="flex size-12 items-center justify-center rounded-full bg-black/40 backdrop-blur-sm">
-                      <Play className="size-5 text-white" />
+                    <div className="flex size-12 items-center justify-center rounded-full bg-scrim/40 backdrop-blur-sm">
+                      <Play className="size-5 text-media-foreground" />
                     </div>
                   </div>
                 ) : (
@@ -741,22 +721,22 @@ export function CameraDrawer({
                     <p className="text-xs">Feed unavailable</p>
                   </div>
                 )}
-                <div className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/50 px-2 py-0.5 text-2xs font-bold uppercase tracking-widest text-white backdrop-blur-sm">
-                  <span className="size-1.5 animate-pulse rounded-full bg-sev-critical" />
+                <div className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-scrim/50 px-2 py-0.5 text-2xs font-bold uppercase tracking-widest text-media-foreground backdrop-blur-sm">
+                  <span className="size-1.5 animate-pulse rounded-full bg-severity-critical" />
                   Live
                 </div>
-                <div className="absolute bottom-3 left-3 rounded bg-black/60 px-2 py-0.5 font-mono text-2xs text-white/80 backdrop-blur-sm">
+                <div className="absolute bottom-3 left-3 rounded bg-scrim/60 px-2 py-0.5 font-mono text-2xs text-media-foreground/80 backdrop-blur-sm">
                   {camera.siteName} / {camera.areaName}
                 </div>
               </div>
             </div>
 
             {/* 3-up stat strip */}
-            <div className="grid grid-cols-3 gap-3">
+            <div data-slot="camera-drawer-stats" className="grid grid-cols-3 gap-3">
               <StatCard
                 label="Recordings"
                 value={recordings.length}
-                icon={<FileVideo className="size-3 text-primary" />}
+                icon={<FileVideo className="size-3 text-primary-ink" />}
                 sub="Last 14 days"
               />
               <StatCard
@@ -764,13 +744,13 @@ export function CameraDrawer({
                 value={camera.status === "offline" ? "—" : `${networkSignalPercent(camera.id, camera.status)}%`}
                 valueClass={
                   camera.status === "online" ? "text-success"
-                  : camera.status === "connection-failed" ? "text-sev-critical"
+                  : camera.status === "connection-failed" ? "text-severity-critical"
                   : "text-muted-foreground"
                 }
                 icon={<Radio className={cn(
                   "size-3",
                   camera.status === "online" ? "text-success"
-                  : camera.status === "connection-failed" ? "text-sev-critical"
+                  : camera.status === "connection-failed" ? "text-severity-critical"
                   : "text-muted-foreground"
                 )} />}
                 sub={camera.lastSeenDisplay}
@@ -796,79 +776,56 @@ export function CameraDrawer({
             </div>
 
             {/* Device Info — full KV grid */}
-            <div>
-              <SectionTitle>Device Info</SectionTitle>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border border-border bg-card p-4">
-                {(
-                  [
-                    ["Camera Name",     camera.name],
-                    ["Camera ID",       <span className="font-mono text-xs text-primary">{camera.id}</span>],
-                    ["Status",          <StatusPill status={camera.status} />],
-                    ["Last Activity",   camera.lastSeenDisplay],
-                    ["Site Location",   camera.siteName],
-                    ["Area Name",       camera.areaName],
-                    ["IP Address",      <span className="font-mono text-xs">{camera.ipAddress}</span>],
-                    ["RTSP Port",       <span className="font-mono text-xs">{camera.rtspPort}</span>],
-                    ["Username",        <span className="font-mono text-xs">{camera.username || "—"}</span>],
-                    ["Password",        <RevealValue value={camera.password} />],
-                    ["Active Since",    camera.activeAtDisplay],
-                    ["Events (24h)",    <span className="font-semibold">{camera.recentEventCount}</span>],
-                    ["Active Models",   <span className="font-semibold">{deployments.filter((d) => d.status === "active").length}</span>],
-                    ["Retention",       `${camera.recording.retentionDays} days`],
-                  ] as [string, React.ReactNode][]
-                ).map(([label, value]) => (
-                  <div key={label as string} className="flex flex-col gap-0.5">
-                    <span className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">
-                      {label}
-                    </span>
-                    <span className="text-base font-medium text-foreground">{value}</span>
-                  </div>
-                ))}
+            <DetailDrawerSection data-slot="camera-drawer-device-info" title="Device Info">
+              <DescriptionList columns={2} variant="card">
+                <DescriptionItem label="Camera Name">{camera.name}</DescriptionItem>
+                <DescriptionItem label="Camera ID" mono><span className="text-primary-ink">{camera.id}</span></DescriptionItem>
+                <DescriptionItem label="Status"><StatusPill status={camera.status} /></DescriptionItem>
+                <DescriptionItem label="Last Activity">{camera.lastSeenDisplay}</DescriptionItem>
+                <DescriptionItem label="Site Location">{camera.siteName}</DescriptionItem>
+                <DescriptionItem label="Area Name">{camera.areaName}</DescriptionItem>
+                <DescriptionItem label="IP Address" mono>{camera.ipAddress}</DescriptionItem>
+                <DescriptionItem label="RTSP Port" mono>{camera.rtspPort}</DescriptionItem>
+                <DescriptionItem label="Username" mono>{camera.username || "—"}</DescriptionItem>
+                <DescriptionItem label="Password"><RevealValue value={camera.password} /></DescriptionItem>
+                <DescriptionItem label="Active Since">{camera.activeAtDisplay}</DescriptionItem>
+                <DescriptionItem label="Events (24h)"><span className="font-semibold">{camera.recentEventCount}</span></DescriptionItem>
+                <DescriptionItem label="Active Models"><span className="font-semibold">{deployments.filter((d) => d.status === "active").length}</span></DescriptionItem>
+                <DescriptionItem label="Retention">{`${camera.recording.retentionDays} days`}</DescriptionItem>
                 {extraFields.map((field) =>
                   field.drawerCell ? (
-                    <div key={field.header} className="col-span-2 flex flex-col gap-1.5 border-t border-border pt-2.5">
-                      <span className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">
-                        {field.drawerLabel ?? field.header}
-                      </span>
+                    <DescriptionItem
+                      key={field.header}
+                      wide
+                      label={field.drawerLabel ?? field.header}
+                      className="gap-1.5 border-t border-border pt-2.5"
+                    >
                       {field.drawerCell(camera)}
-                    </div>
+                    </DescriptionItem>
                   ) : null
                 )}
-              </div>
-            </div>
+              </DescriptionList>
+            </DetailDrawerSection>
 
             {/* Stream + Video Specs */}
-            <div>
-              <SectionTitle>Stream Specifications</SectionTitle>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border border-border bg-card p-4">
-                {(
-                  [
-                    ["Codec",         camera.stream.codec.toUpperCase()],
-                    ["Resolution",    <span className="font-mono text-xs">{camera.stream.resolution}</span>],
-                    ["Frame Rate",    `${camera.stream.frameRate} fps`],
-                    ["Bitrate",       <span className="font-mono text-xs">{camera.recording.bitrateKbps} kbps</span>],
-                    ["Schedule",      <span className="capitalize">{camera.recording.schedule.replace(/-/g, " ")}</span>],
-                    ["RTSP URL",      <span className="break-all font-mono text-xs text-foreground">{camera.rtspUrl}</span>],
-                  ] as [string, React.ReactNode][]
-                ).map(([label, value]) => (
-                  <div key={label as string} className={cn("flex flex-col gap-0.5", label === "RTSP URL" && "col-span-2")}>
-                    <span className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">
-                      {label}
-                    </span>
-                    <span className="text-base font-medium text-foreground">{value}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <DetailDrawerSection data-slot="camera-drawer-stream" title="Stream Specifications">
+              <DescriptionList columns={2} variant="card">
+                <DescriptionItem label="Codec">{camera.stream.codec.toUpperCase()}</DescriptionItem>
+                <DescriptionItem label="Resolution" mono>{camera.stream.resolution}</DescriptionItem>
+                <DescriptionItem label="Frame Rate">{`${camera.stream.frameRate} fps`}</DescriptionItem>
+                <DescriptionItem label="Bitrate" mono>{camera.recording.bitrateKbps} kbps</DescriptionItem>
+                <DescriptionItem label="Schedule"><span className="capitalize">{camera.recording.schedule.replace(/-/g, " ")}</span></DescriptionItem>
+                <DescriptionItem label="RTSP URL" mono wide><span className="break-all">{camera.rtspUrl}</span></DescriptionItem>
+              </DescriptionList>
+            </DetailDrawerSection>
 
             {/* NVR Storage */}
-            <div>
-              <SectionTitle>NVR Storage</SectionTitle>
+            <DetailDrawerSection data-slot="camera-drawer-storage" title="NVR Storage">
               {nvr && camera.nvrId && camera.nvrName ? (
                 <div className="flex items-center gap-3 rounded-lg border border-border bg-card px-3.5 py-3">
-                  <button
+                  <ItemButton variant="plain"
                     onClick={() => onOpenNvr(camera.nvrId!)}
-                    className="group flex min-w-0 flex-1 items-center gap-3 text-left transition-colors"
+                    className="group w-auto flex-1 gap-3 transition-colors"
                   >
                     <div className="flex size-9 flex-shrink-0 items-center justify-center rounded-lg border border-info/30 bg-info/10">
                       <HardDrive className="size-4 text-info" />
@@ -876,7 +833,7 @@ export function CameraDrawer({
                     <div className="min-w-0 flex-1">
                       <TruncatedText
                         text={camera.nvrName}
-                        className="text-base font-semibold text-foreground transition-colors group-hover:text-primary"
+                        className="text-base font-semibold text-foreground transition-colors group-hover:text-primary-ink"
                       />
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {nvr.model} · {camera.nvrId} · Channel {camera.channel} · IP {nvr.ipAddress}
@@ -885,15 +842,15 @@ export function CameraDrawer({
                         Used: <span className="font-semibold text-foreground">{nvr.usedStorageGb.toFixed(1)}</span> / {nvr.totalStorageGb.toFixed(1)} TB
                       </p>
                     </div>
-                  </button>
-                  <button
+                  </ItemButton>
+                  <Button variant="outline" size="xs"
                     onClick={() => onUnlinkNvr(camera.id)}
                     title="Unlink NVR"
-                    className="inline-flex items-center gap-1.5 rounded-md border border-sev-critical/30 px-2.5 py-1 text-xs font-semibold text-sev-critical transition-colors hover:bg-sev-critical/10"
+                    className="h-auto gap-1.5 rounded-md border border-severity-critical/30 bg-transparent px-2.5 py-1 text-xs font-semibold text-severity-critical transition-colors hover:bg-severity-critical/10 hover:text-severity-critical dark:border-severity-critical/30 dark:bg-transparent dark:hover:bg-severity-critical/10"
                   >
                     <Unlink className="size-3" />
                     Unlink
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 <div className="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/[0.06] px-3.5 py-3">
@@ -910,39 +867,36 @@ export function CameraDrawer({
                   </Button>
                 </div>
               )}
-            </div>
-          </div>
+            </DetailDrawerSection>
+          </DetailDrawerBody>
         )}
 
         {camera && phase === "idle" && tab === "recordings" && (
-          <div className="flex-1 space-y-4 overflow-y-auto p-5">
+          <DetailDrawerBody data-slot="camera-drawer-recordings" className="gap-4">
             {/* Search + date filters */}
-            <div className="space-y-3">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={recordingSearch}
-                  onChange={(e) => setRecordingSearch(e.target.value)}
-                  placeholder="Search by recording ID or area…"
-                  className="h-9 w-full pl-9 text-base"
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
+            <div data-slot="camera-drawer-recordings-filters" className="space-y-3">
+              <ToolbarSearch value={recordingSearch} onChange={setRecordingSearch} placeholder="Search by recording ID or area…" className="sm:w-full" />
+              <SegmentedControl
+                type="single"
+                variant="outline"
+                value={recordingDate}
+                onValueChange={(next) => next && setRecordingDate(next as typeof recordingDate)}
+                className="flex w-full flex-wrap items-center gap-1.5"
+              >
                 {RECORDING_DATE_FILTERS.map((f) => (
-                  <button
+                  <SegmentedControlItem value={f.key}
                     key={f.key}
-                    onClick={() => setRecordingDate(f.key)}
                     className={cn(
-                      "rounded-md border px-2.5 py-1 text-sm font-semibold transition-colors",
+                      "h-auto rounded-md border px-2.5 py-1 text-sm font-semibold transition-colors",
                       recordingDate === f.key
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                        ? "data-[state=on]:border-primary data-[state=on]:bg-primary-fill data-[state=on]:text-primary-foreground hover:bg-primary-fill hover:text-primary-foreground"
+                        : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-card hover:text-foreground"
                     )}
                   >
                     {f.label}
-                  </button>
+                  </SegmentedControlItem>
                 ))}
-              </div>
+              </SegmentedControl>
 
               {recordingDate === "custom" && (
                 <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-background p-3">
@@ -950,24 +904,24 @@ export function CameraDrawer({
                     <label className="mb-1 block text-2xs font-semibold uppercase tracking-widest text-muted-foreground">
                       From
                     </label>
-                    <input
+                    <Input
                       type="date"
                       value={customFrom}
                       onChange={(e) => setCustomFrom(e.target.value)}
                       max={customTo || undefined}
-                      className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:border-primary focus:outline-none"
+                      className="h-8 w-full rounded-md border border-input bg-background px-2 py-0 text-sm text-foreground shadow-none focus:border-primary focus:outline-none focus-visible:border-primary focus-visible:ring-0 md:text-sm dark:bg-background"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-2xs font-semibold uppercase tracking-widest text-muted-foreground">
                       To
                     </label>
-                    <input
+                    <Input
                       type="date"
                       value={customTo}
                       onChange={(e) => setCustomTo(e.target.value)}
                       min={customFrom || undefined}
-                      className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:border-primary focus:outline-none"
+                      className="h-8 w-full rounded-md border border-input bg-background px-2 py-0 text-sm text-foreground shadow-none focus:border-primary focus:outline-none focus-visible:border-primary focus-visible:ring-0 md:text-sm dark:bg-background"
                     />
                   </div>
                 </div>
@@ -979,7 +933,7 @@ export function CameraDrawer({
               recording{filteredRecordings.length === 1 ? "" : "s"}
               {camera.nvrId && (
                 <>
-                  <span className="mx-1.5 text-muted-foreground/40">·</span>
+                  <span className="mx-1.5 text-muted-foreground">·</span>
                   Stored on {camera.nvrName} · Channel {camera.channel}
                 </>
               )}
@@ -987,7 +941,7 @@ export function CameraDrawer({
 
             {/* Recordings grid */}
             {!camera.nvrId ? (
-              <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border py-16 text-muted-foreground">
+              <div data-slot="camera-drawer-recordings-empty" className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border py-16 text-muted-foreground">
                 <FileVideo className="size-9 opacity-30" />
                 <p className="text-base font-medium">No NVR linked</p>
                 <p className="max-w-xs text-center text-xs">
@@ -999,13 +953,13 @@ export function CameraDrawer({
                 </Button>
               </div>
             ) : filteredRecordings.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border py-16 text-muted-foreground">
+              <div data-slot="camera-drawer-recordings-empty" className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border py-16 text-muted-foreground">
                 <FileVideo className="size-9 opacity-30" />
                 <p className="text-base">No recordings match this filter.</p>
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div data-slot="camera-drawer-recordings-grid" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {filteredRecordings.map((r) => (
                     <RecordingCard
                       key={r.id}
@@ -1014,7 +968,8 @@ export function CameraDrawer({
                       selected={selectedRecordingIds.has(r.id)}
                       onToggle={() => setSelectedRecordingIds((curr) => {
                         const next = new Set(curr);
-                        next.has(r.id) ? next.delete(r.id) : next.add(r.id);
+                        if (next.has(r.id)) next.delete(r.id);
+                        else next.add(r.id);
                         return next;
                       })}
                       onOpen={() => navigate("/recordings", { state: { openRecordingId: r.id } })}
@@ -1023,14 +978,14 @@ export function CameraDrawer({
                 </div>
               </>
             )}
-          </div>
+          </DetailDrawerBody>
         )}
 
         {/* Floating selection bar inside drawer */}
         {camera && phase === "idle" && tab === "recordings" && selectedRecordingIds.size > 0 && (
-          <div className="absolute inset-x-4 bottom-20 z-40 mx-auto flex max-w-[640px] flex-wrap items-center gap-3 rounded-xl border border-primary bg-card px-4 py-3 shadow-[0_16px_48px_hsl(var(--primary)/0.25)]">
+          <div data-slot="camera-drawer-selection-bar" className="absolute inset-x-4 bottom-20 z-40 mx-auto flex max-w-[640px] flex-wrap items-center gap-3 rounded-xl border border-primary bg-card px-4 py-3 shadow-[0_16px_48px_hsl(var(--primary)/0.25)]">
             <div className="flex items-center gap-2">
-              <div className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+              <div className="flex size-7 items-center justify-center rounded-lg bg-primary-fill text-primary-foreground">
                 <Check className="size-3.5" strokeWidth={3} />
               </div>
               <span className="text-base font-semibold text-foreground">
@@ -1044,7 +999,7 @@ export function CameraDrawer({
                 Clear selection
               </Button>
               <div className="mx-1 h-4 w-px bg-border" />
-              <Button variant="outline" className="gap-1.5 border-sev-critical/40 text-sev-critical hover:bg-sev-critical/10"
+              <Button variant="outline" className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
                 onClick={() => {
                   const count = selectedRecordingIds.size;
                   setSelectedRecordingIds(new Set());
@@ -1059,30 +1014,31 @@ export function CameraDrawer({
 
         {/* Footer */}
         {camera && phase === "idle" && (
-          <div className="flex items-center gap-2 border-t border-border bg-card px-5 py-3.5">
-            <Button size="sm" className="gap-1.5" onClick={onEdit}>
-              <Pencil className="size-3.5" />
-              Edit Camera
-            </Button>
-            {camera.nvrId && (
-              <Button variant="outline" size="sm" className="gap-1.5" onClick={onNvrSync}>
-                <RefreshCw className="size-3.5" />
-                NVR Sync
+          <DetailDrawerFooter data-slot="camera-drawer-footer" className="gap-2">
+            <DetailDrawerFooterStart className="gap-2">
+              <Button size="sm" className="gap-1.5" onClick={onEdit}>
+                <Pencil className="size-3.5" />
+                Edit Camera
               </Button>
-            )}
+              {camera.nvrId && (
+                <Button variant="outline" size="sm" className="gap-1.5" onClick={onNvrSync}>
+                  <RefreshCw className="size-3.5" />
+                  NVR Sync
+                </Button>
+              )}
+            </DetailDrawerFooterStart>
             <Button
               variant="outline"
               size="sm"
-              className="ml-auto gap-1.5 border-sev-critical/40 text-sev-critical hover:bg-sev-critical/10"
+              className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
               onClick={onDelete}
             >
               <Trash2 className="size-3.5" />
               Delete Camera
             </Button>
-          </div>
+          </DetailDrawerFooter>
         )}
-      </SheetContent>
-    </Sheet>
+    </DetailDrawer>
   );
 }
 
@@ -1187,61 +1143,13 @@ function fromCamera(c: CameraData): CameraFormFields {
   };
 }
 
-function FormField({ label, children, span = 1, hint, error }: { label: string; children: React.ReactNode; span?: 1 | 2; hint?: string; error?: string }) {
-  return (
-    <div className={cn(span === 2 && "col-span-2")}>
-      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        {label}
-      </label>
-      {children}
-      {error && <p className="mt-1 text-xs text-sev-critical">{error}</p>}
-      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
-    </div>
-  );
-}
-function TextInput({ value, onChange, mono, placeholder, type = "text", disabled, invalid }: { value: string | number; onChange: (v: string) => void; mono?: boolean; placeholder?: string; type?: "text" | "number"; disabled?: boolean; invalid?: boolean }) {
-  return (
-    <input
-      type={type}
-      value={value}
-      placeholder={placeholder}
-      disabled={disabled}
-      aria-invalid={invalid || undefined}
-      onChange={(e) => onChange(e.target.value)}
-      className={cn(
-        "h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none",
-        mono && "font-mono",
-        disabled && "cursor-not-allowed opacity-60",
-        invalid && "border-sev-critical"
-      )}
-    />
-  );
-}
-// shadcn Select cannot use value="". Map "" to a sentinel internally so the
-// external API (value/onChange/options accepting "" entries) stays unchanged.
-const FORM_SELECT_EMPTY = "__empty__";
-
-function FormSelect({ value, onChange, options, disabled, invalid }: { value: string; onChange: (v: string) => void; options: readonly { value: string; label: string }[]; disabled?: boolean; invalid?: boolean }) {
-  const placeholder = options.find((o) => o.value === "")?.label;
-  return (
-    <Select
-      value={value === "" ? FORM_SELECT_EMPTY : value}
-      onValueChange={(v) => onChange(v === FORM_SELECT_EMPTY ? "" : v)}
-      disabled={disabled}
-    >
-      <SelectTrigger className={cn("h-9 w-full text-base", invalid && "border-sev-critical")} aria-invalid={invalid || undefined}>
-        <SelectValue placeholder={placeholder} />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((o) => (
-          <SelectItem key={o.value} value={o.value === "" ? FORM_SELECT_EMPTY : o.value}>
-            {o.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
+const RESOLUTION_OPTIONS = [
+  { value: "1280x720", label: "1280×720 (HD)" },
+  { value: "1920x1080", label: "1920×1080 (Full HD)" },
+  { value: "2560x1440", label: "2560×1440 (2K)" },
+  { value: "3840x2160", label: "3840×2160 (4K)" },
+];
+const FRAME_RATE_OPTIONS = ["15", "20", "25", "30", "60"].map((v) => ({ value: v, label: `${v} fps` }));
 
 export function CameraFormModal({
   open,
@@ -1260,19 +1168,19 @@ export function CameraFormModal({
 }) {
   const [fields, setFields] = React.useState<CameraFormFields>(() => emptyForm(takenIds));
   const [errors, setErrors] = React.useState<{ name?: string; ipAddress?: string; siteId?: string; areaId?: string; username?: string; password?: string }>({});
-  const [showPassword, setShowPassword] = React.useState(false);
   const [linkNvr, setLinkNvr] = React.useState(false);
 
-  React.useEffect(() => {
+  // Load the form each time the modal opens (or the camera being edited changes).
+  const [prevLoad, setPrevLoad] = React.useState<{ open: boolean; initial: CameraFormFields | null }>({ open: false, initial: null });
+  if (prevLoad.open !== open || prevLoad.initial !== initial) {
+    setPrevLoad({ open, initial });
     if (open) {
       const next = initial ?? emptyForm(takenIds);
       setFields(next);
       setErrors({});
-      setShowPassword(false);
       setLinkNvr(!!next.nvrId);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initial]);
+  }
 
   function toggleLinkNvr(checked: boolean) {
     setLinkNvr(checked);
@@ -1305,29 +1213,27 @@ export function CameraFormModal({
       .map((c) => c.channel);
   }, [selectedNvr, mode, initial]);
 
-  // When site changes, reset NVR if it's not at the new site
-  React.useEffect(() => {
+  // When site changes, reset NVR if it's not at the new site.
+  // (`undefined` initial value so this also runs on the first render, as the effect did.)
+  const [prevSiteId, setPrevSiteId] = React.useState<string | undefined>(undefined);
+  if (fields.siteId !== prevSiteId) {
+    setPrevSiteId(fields.siteId);
     if (fields.nvrId && selectedNvr && selectedNvr.siteId !== fields.siteId) {
       setFields((curr) => ({ ...curr, nvrId: "", channel: null }));
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fields.siteId]);
+  }
 
   // When NVR changes, ensure channel is valid; default to first available
-  React.useEffect(() => {
-    if (!fields.nvrId) {
+  const nvrKey = `${fields.nvrId}|${availableChannels.length}`;
+  const [prevNvrKey, setPrevNvrKey] = React.useState<string | undefined>(undefined);
+  if (nvrKey !== prevNvrKey) {
+    setPrevNvrKey(nvrKey);
+    if (!fields.nvrId || availableChannels.length === 0) {
       if (fields.channel != null) setFields((curr) => ({ ...curr, channel: null }));
-      return;
-    }
-    if (availableChannels.length === 0) {
-      if (fields.channel != null) setFields((curr) => ({ ...curr, channel: null }));
-      return;
-    }
-    if (fields.channel == null || !availableChannels.includes(fields.channel)) {
+    } else if (fields.channel == null || !availableChannels.includes(fields.channel)) {
       setFields((curr) => ({ ...curr, channel: availableChannels[0] }));
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fields.nvrId, availableChannels.length]);
+  }
 
   /**
    * The schedule is only asked for once the camera has somewhere to record to.
@@ -1368,22 +1274,9 @@ export function CameraFormModal({
      Before that, saying "no NVR at this site" is just wrong: no site has been
      picked yet. Three distinct states, each with its own copy. */
   const noSiteYet = !fields.siteId;
-
-  const nvrOptions = noSiteYet
-    ? [{ value: "", label: "— Select a site first —" }]
-    : siteNvrs.length === 0
-      ? [{ value: "", label: "— No NVR at this site —" }]
-      : [{ value: "", label: "— None (unlinked) —" }, ...siteNvrs.map((n) => ({ value: n.id, label: `${n.name} (${n.id})` }))];
-
-  const nvrHint = noSiteYet
-    ? "Pick the camera's site above to see its NVRs."
-    : siteNvrs.length === 0
-      ? "No NVRs registered at this site."
-      : "Only NVRs at the same site can be linked.";
-
-  const channelOptions = availableChannels.length === 0
-    ? [{ value: "", label: "— No available channels —" }]
-    : availableChannels.map((ch) => ({ value: String(ch), label: `Channel ${ch}` }));
+  const nvrPlaceholder = noSiteYet ? "Select a site first" : siteNvrs.length === 0 ? "No NVR at this site" : "Select an NVR";
+  const nvrHint = noSiteYet ? "Pick a site first." : siteNvrs.length === 0 ? "No NVRs at this site." : undefined;
+  const camLabel = mode === "edit" && initial ? `${initial.id} · ${initial.name}` : fields.id;
 
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
@@ -1392,283 +1285,158 @@ export function CameraFormModal({
           title={mode === "add" ? "Add Camera" : "Edit Camera"}
           description={mode === "add" ? "Register a new camera. Camera ID is generated automatically." : `Update fields for ${initial?.id}. Camera ID cannot be changed.`}
         />
-        <ModalBody className="space-y-4">
-          {/* Edit mode shows read-only ID */}
-          {mode === "edit" && (
-            <FormField label="Camera ID" span={2}>
-              <TextInput value={fields.id} onChange={() => {}} mono disabled />
-            </FormField>
-          )}
+        <ModalBody className="space-y-5">
+          <p className={MODAL_NOTE}>
+            {mode === "add" ? (
+              <>This camera will get the ID <strong>{fields.id}</strong> automatically.</>
+            ) : (
+              <>Editing <strong>{camLabel}</strong>. The camera ID can&apos;t be changed.</>
+            )}
+          </p>
 
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Camera Name" span={2} error={errors.name}>
-              <TextInput
-                value={fields.name}
-                onChange={(v) => set("name", v)}
-                placeholder="e.g. Loading Bay 3 — Dock"
-                invalid={!!errors.name}
-              />
-            </FormField>
-            <FormField label="Site" error={errors.siteId}>
-              <FormSelect
-                value={fields.siteId}
-                onChange={(v) => set("siteId", v)}
-                options={[{ value: "", label: "Select a site" }, ...CAMERA_SITES]}
-                invalid={!!errors.siteId}
-              />
-            </FormField>
-            <FormField label="Area" error={errors.areaId}>
-              <FormSelect
-                value={fields.areaId}
-                onChange={(v) => set("areaId", v)}
-                options={[{ value: "", label: "Select an area" }, ...CAMERA_AREAS]}
-                invalid={!!errors.areaId}
-              />
-            </FormField>
-            <FormField label="IP Address" error={errors.ipAddress}>
-              <TextInput
-                value={fields.ipAddress}
-                onChange={(v) => set("ipAddress", v)}
-                placeholder="10.10.0.101"
-                mono
-                invalid={!!errors.ipAddress}
-              />
-            </FormField>
-            <FormField label="RTSP Port">
-              <TextInput
-                value={fields.rtspPort}
-                onChange={(v) => set("rtspPort", v)}
-                placeholder="554"
-                type="number"
-                mono
-              />
-            </FormField>
-            <FormField label="Username">
-              <TextInput
-                value={fields.username}
-                onChange={(v) => set("username", v)}
-                placeholder="admin"
-                mono
-                invalid={!!errors.username}
-              />
-            </FormField>
-            <FormField label="Password">
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={fields.password}
-                  onChange={(e) => set("password", e.target.value)}
-                  placeholder="••••••••"
-                  autoComplete="new-password"
-                  aria-invalid={!!errors.password || undefined}
-                  className={cn(
-                    "h-9 w-full rounded-md border border-input bg-background px-3 pr-9 font-mono text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none",
-                    errors.password && "border-sev-critical"
-                  )}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  {showPassword ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                </button>
-              </div>
-            </FormField>
-            <FormField label="Resolution">
-              <FormSelect
-                value={fields.resolution}
-                onChange={(v) => set("resolution", v)}
-                options={[
-                  { value: "",          label: "Select resolution" },
-                  { value: "1280x720",  label: "1280×720 (HD)" },
-                  { value: "1920x1080", label: "1920×1080 (Full HD)" },
-                  { value: "2560x1440", label: "2560×1440 (2K)" },
-                  { value: "3840x2160", label: "3840×2160 (4K)" },
-                ]}
-              />
-            </FormField>
-            <FormField label="Frame Rate">
-              <FormSelect
-                value={fields.frameRate}
-                onChange={(v) => set("frameRate", v)}
-                options={[
-                  { value: "",   label: "Select frame rate" },
-                  { value: "15", label: "15 fps" },
-                  { value: "20", label: "20 fps" },
-                  { value: "25", label: "25 fps" },
-                  { value: "30", label: "30 fps" },
-                  { value: "60", label: "60 fps" },
-                ]}
-              />
-            </FormField>
-            <FormField label="RTSP URL" span={2} hint="Full RTSP feed URL. Leave blank to auto-build from IP + port.">
-              <TextInput
+          <ModalFormSection title="Camera">
+            <ModalField label="Camera Name" error={errors.name}>
+              <ModalTextInput value={fields.name} onChange={(v) => set("name", v)} placeholder="e.g. Loading Bay 3 — Dock" invalid={!!errors.name} />
+            </ModalField>
+            <ModalFieldPair>
+              <ModalField label="Site" error={errors.siteId}>
+                <ModalSelect value={fields.siteId} onChange={(v) => set("siteId", v)} placeholder="Select a site" options={CAMERA_SITES} invalid={!!errors.siteId} />
+              </ModalField>
+              <ModalField label="Area" error={errors.areaId}>
+                <ModalSelect value={fields.areaId} onChange={(v) => set("areaId", v)} placeholder="Select an area" options={CAMERA_AREAS} invalid={!!errors.areaId} />
+              </ModalField>
+            </ModalFieldPair>
+          </ModalFormSection>
+
+          <ModalFormSection title="Connection">
+            <ModalFieldPair>
+              <ModalField label="IP Address" error={errors.ipAddress}>
+                <ModalTextInput value={fields.ipAddress} onChange={(v) => set("ipAddress", v)} placeholder="10.10.0.101" mono invalid={!!errors.ipAddress} />
+              </ModalField>
+              <ModalField label="RTSP Port">
+                <ModalTextInput value={fields.rtspPort} onChange={(v) => set("rtspPort", v)} placeholder="554" type="number" mono />
+              </ModalField>
+            </ModalFieldPair>
+            <ModalFieldPair>
+              <ModalField label="Username" error={errors.username}>
+                <ModalTextInput value={fields.username} onChange={(v) => set("username", v)} placeholder="admin" mono invalid={!!errors.username} />
+              </ModalField>
+              <ModalField label="Password" error={errors.password}>
+                <ModalPasswordInput value={fields.password} onChange={(v) => set("password", v)} invalid={!!errors.password} />
+              </ModalField>
+            </ModalFieldPair>
+            <ModalField label="RTSP URL (Optional)" hint="Leave blank to build it from the IP and port.">
+              <ModalTextInput
                 value={fields.rtspUrl}
                 onChange={(v) => set("rtspUrl", v)}
                 placeholder={`rtsp://${fields.ipAddress || "10.10.0.x"}:${fields.rtspPort || "554"}/Streaming/Channels/101`}
                 mono
               />
-            </FormField>
-          </div>
+            </ModalField>
+          </ModalFormSection>
 
-          {/* NVR LINKAGE, THEN THE SCHEDULE — in that order, and each revealed
-              by the answer above it.
+          <ModalFormSection title="Video">
+            <ModalFieldPair>
+              <ModalField label="Resolution">
+                <ModalSelect value={fields.resolution} onChange={(v) => set("resolution", v)} placeholder="Select resolution" options={RESOLUTION_OPTIONS} />
+              </ModalField>
+              <ModalField label="Frame Rate">
+                <ModalSelect value={fields.frameRate} onChange={(v) => set("frameRate", v)} placeholder="Select frame rate" options={FRAME_RATE_OPTIONS} />
+              </ModalField>
+            </ModalFieldPair>
+          </ModalFormSection>
 
-              The schedule used to sit at the top of this card, open, with the
-              NVR checkbox tucked underneath it. That asked people to choose
-              recording days and hours before saying where the footage would be
-              recorded TO — and a camera with no NVR has nowhere to write, so
-              every one of those answers was provisional. Now the toggle comes
-              first, its fields appear when it is on, and the schedule appears
-              once an NVR is actually chosen. */}
-          <div className="rounded-lg border border-border bg-background p-3.5">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              NVR Linkage
-            </p>
-
-            <label className="flex cursor-pointer items-center gap-2">
+          {/* NVR link first, then retention and schedule — each revealed by the
+              answer above it. A camera with no NVR has nowhere to record to, so
+              the schedule only appears once an NVR is chosen. */}
+          <ModalFormSection title="Recording">
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-foreground">
               <Checkbox checked={linkNvr} onCheckedChange={(v) => toggleLinkNvr(v === true)} />
-              <span className="text-sm font-medium text-foreground">Link this camera to an NVR</span>
+              Link this camera to an NVR
             </label>
-
             {linkNvr && (
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                <FormField label="Link to NVR" hint={nvrHint}>
-                  <FormSelect
+              <ModalFieldPair>
+                <ModalField label="NVR" hint={nvrHint}>
+                  <ModalSelect
                     value={fields.nvrId}
                     onChange={(v) => set("nvrId", v)}
-                    options={nvrOptions}
+                    placeholder={nvrPlaceholder}
+                    options={siteNvrs.map((n) => ({ value: n.id, label: n.name }))}
                     disabled={noSiteYet || siteNvrs.length === 0}
                   />
-                </FormField>
-                <FormField
+                </ModalField>
+                <ModalField
                   label="Channel"
                   hint={
-                    fields.nvrId
-                      ? availableChannels.length === 0
-                        ? "All channels are in use on this NVR."
-                        : `${availableChannels.length} of ${selectedNvr?.channelCount ?? 0} channels available.`
-                      : "Pick an NVR first."
-                  }
-                >
-                  <FormSelect
-                    value={fields.channel != null ? String(fields.channel) : ""}
-                    onChange={(v) => set("channel", v ? Number(v) : null)}
-                    options={channelOptions}
-                    disabled={!fields.nvrId || availableChannels.length === 0}
-                  />
-                </FormField>
-              </div>
-            )}
-
-            {/* Retention is a policy on the linked NVR's disk, so it only means
-                anything once an NVR is chosen — it used to sit up in the device
-                grid, where it implied the camera itself kept the footage. */}
-            {scheduleShown && (
-              <div className="mt-3 border-t border-border pt-3">
-                <FormField
-                  label="Retention (days)"
-                  span={2}
-                  hint={
                     selectedNvr
-                      ? `${selectedNvr.name} keeps footage for ${selectedNvr.retentionDays} days by default.`
+                      ? availableChannels.length === 0
+                        ? "All channels in use."
+                        : `${availableChannels.length} of ${selectedNvr.channelCount} free.`
                       : undefined
                   }
                 >
-                  <TextInput
-                    value={fields.retentionDays}
-                    onChange={(v) => set("retentionDays", v)}
-                    placeholder={String(selectedNvr?.retentionDays ?? 30)}
-                    type="number"
+                  <ModalSelect
+                    value={fields.channel != null ? String(fields.channel) : ""}
+                    onChange={(v) => set("channel", v ? Number(v) : null)}
+                    placeholder={selectedNvr ? "Select a channel" : "Pick an NVR first"}
+                    options={availableChannels.map((ch) => ({ value: String(ch), label: `Channel ${ch}` }))}
+                    disabled={!fields.nvrId || availableChannels.length === 0}
                   />
-                </FormField>
-              </div>
+                </ModalField>
+              </ModalFieldPair>
             )}
-
             {scheduleShown && (
-              <div className="mt-3 border-t border-border pt-3">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Recording Schedule
-                </p>
-              <FormField label="Mode" span={2} hint="Continuous records 24/7. Scheduled lets you pick specific days and times.">
-                <FormSelect
-                  value={fields.recordingMode}
-                  onChange={(v) => set("recordingMode", v as RecordingMode)}
-                  options={[
-                    { value: "",           label: "Select recording mode" },
-                    { value: "continuous", label: "Continuous · 24/7 recording" },
-                    { value: "scheduled",  label: "Scheduled · selected days & hours" },
-                  ]}
-                />
-              </FormField>
-
-              {fields.recordingMode === "continuous" ? (
-                <div className="mt-3 flex items-center gap-2 rounded-md border border-info/30 bg-info/[0.05] px-3 py-2 text-sm text-info">
-                  <Clock className="size-3.5 flex-shrink-0" />
-                  Recording continuously — all 7 days, 00:00 to 23:59.
-                </div>
-              ) : (
-                <>
-                  <div className="mb-3 mt-3">
-                    <p className="mb-1.5 text-2xs font-semibold uppercase tracking-widest text-muted-foreground/70">
-                      Days
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {DAY_LABELS.map((label, idx) => {
-                        const selected = fields.scheduleDays.includes(idx);
-                        return (
-                          <button
-                            key={label}
-                            type="button"
-                            onClick={() => toggleDay(idx)}
-                            className={cn(
-                              "h-9 min-w-[44px] rounded-md border px-2.5 text-sm font-semibold transition-colors",
-                              selected
-                                ? "border-primary bg-primary text-primary-foreground"
-                                : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
-                            )}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {fields.scheduleDays.length === 0 && (
-                      <p className="mt-1 text-xs text-sev-critical">Select at least one day.</p>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <FormField label="Start Time">
-                      <TimeSelect
-                        value={fields.scheduleStart}
-                        onChange={(v) => set("scheduleStart", v)}
-                        aria-label="Recording start time"
+              <>
+                <ModalFieldPair>
+                  <ModalField label="Retention (Days)" hint={selectedNvr ? `NVR default: ${selectedNvr.retentionDays} days.` : undefined}>
+                    <ModalTextInput
+                      value={fields.retentionDays}
+                      onChange={(v) => set("retentionDays", v)}
+                      placeholder={String(selectedNvr?.retentionDays ?? 30)}
+                      type="number"
+                    />
+                  </ModalField>
+                  <ModalField label="Mode">
+                    <ModalSelect
+                      value={fields.recordingMode}
+                      onChange={(v) => set("recordingMode", v as RecordingMode)}
+                      placeholder="Select mode"
+                      options={[
+                        { value: "continuous", label: "Continuous · 24/7" },
+                        { value: "scheduled", label: "Scheduled" },
+                      ]}
+                    />
+                  </ModalField>
+                </ModalFieldPair>
+                {fields.recordingMode === "scheduled" && (
+                  <>
+                    <ModalField label="Days" error={fields.scheduleDays.length === 0 ? "Pick at least one day." : undefined}>
+                      <OptionChips
+                        multi
+                        value={fields.scheduleDays}
+                        options={DAY_LABELS.map((d, i) => ({ value: i, label: d }))}
+                        onChange={toggleDay}
                       />
-                    </FormField>
-                    <FormField label="End Time">
-                      <TimeSelect
-                        value={fields.scheduleEnd}
-                        onChange={(v) => set("scheduleEnd", v)}
-                        aria-label="Recording end time"
-                      />
-                    </FormField>
-                  </div>
-                  {fields.scheduleStart >= fields.scheduleEnd && (
-                    <p className="mt-1 text-xs text-sev-critical">End time must be after start time.</p>
-                  )}
-                </>
-              )}
-              </div>
+                    </ModalField>
+                    <ModalFieldPair>
+                      <ModalField
+                        label="Start"
+                        error={fields.scheduleStart >= fields.scheduleEnd ? "Must be before the end." : undefined}
+                      >
+                        <TimeSelect value={fields.scheduleStart} onChange={(v) => set("scheduleStart", v)} aria-label="Recording start time" />
+                      </ModalField>
+                      <ModalField label="End">
+                        <TimeSelect value={fields.scheduleEnd} onChange={(v) => set("scheduleEnd", v)} aria-label="Recording end time" />
+                      </ModalField>
+                    </ModalFieldPair>
+                  </>
+                )}
+              </>
             )}
-          </div>
+          </ModalFormSection>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" disabled={mode === "edit" && !isDirty} onClick={handleSubmit} className="gap-1.5">
-            {mode === "add" ? <Plus className="size-3.5" /> : <Check className="size-3.5" />}
+          <Button size="sm" disabled={mode === "edit" && !isDirty} onClick={handleSubmit}>
             {mode === "add" ? "Add Camera" : "Save Changes"}
           </Button>
         </ModalFooter>
@@ -1702,25 +1470,13 @@ export function ConfirmModal({
 }) {
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
-      <ModalContent size="lg">
-        <ModalHeader
-          title={title}
-          description={description}
-          tone={destructive ? "destructive" : "default"}
-        />
+      <ModalContent size="sm">
+        <ModalHeader title={title} description={description} />
         <ModalBody>
-          <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/[0.06] px-3 py-2.5">
-            <AlertTriangle className="mt-0.5 size-4 flex-shrink-0 text-warning" />
-            <div className="text-sm leading-snug text-muted-foreground">{detail}</div>
-          </div>
+          <p className="text-sm leading-relaxed text-muted-foreground">{detail}</p>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button
-            size="sm"
-            variant={destructive ? "destructive" : "default"}
-            onClick={onConfirm}
-          >
+          <Button size="sm" variant={destructive ? "destructive" : "default"} onClick={onConfirm}>
             {confirmLabel}
           </Button>
         </ModalFooter>
@@ -1765,7 +1521,7 @@ export default function CamerasPage({
   const location = useLocation();
   const isEmptyState = forcedState === "empty";
   const storeCameras = useCamerasStore((s) => s.cameras);
-  const cameras = isEmptyState ? [] : storeCameras;
+  const cameras = isEmptyState ? NO_CAMERAS : storeCameras;
   const addCamera = useCamerasStore((s) => s.addCamera);
   const updateCamera = useCamerasStore((s) => s.updateCamera);
   const deleteCameraFromStore = useCamerasStore((s) => s.deleteCamera);
@@ -1773,16 +1529,21 @@ export default function CamerasPage({
   const [search, setSearch] = React.useState("");
   const [filters, setFilters] = React.useState<CameraFilters>(EMPTY_FILTERS);
   const [kpiFilter, setKpiFilter] = React.useState<KpiFilter>("all");
-  const [drawerId, setDrawerId] = React.useState<string | null>(null);
+  // A camera to open can arrive as router state (e.g. from the ⌘K palette).
+  const incomingCameraId = (location.state as { openCameraId?: string } | null)?.openCameraId;
+  const [drawerId, setDrawerId] = React.useState<string | null>(incomingCameraId ?? null);
+  const [prevLocationState, setPrevLocationState] = React.useState(location.state);
+  if (location.state !== prevLocationState) {
+    setPrevLocationState(location.state);
+    if (incomingCameraId) setDrawerId(incomingCameraId);
+  }
 
   React.useEffect(() => {
-    const incoming = (location.state as { openCameraId?: string } | null)?.openCameraId;
-    if (incoming) {
-      setDrawerId(incoming);
+    if (incomingCameraId) {
       // Clear the state so a back/forward doesn't re-trigger.
       navigate(location.pathname, { replace: true, state: null });
     }
-  }, [location.state, location.pathname, navigate]);
+  }, [incomingCameraId, location.state, location.pathname, navigate]);
   const [page, setPage] = React.useState(1);
   const [modal, setModal] = React.useState<
     | { kind: "add" }
@@ -1927,8 +1688,150 @@ export default function CamerasPage({
     MOCK_DEPLOYMENTS.push(...deployments);
   }, [deployments]);
 
+  const cameraColumns: DataTableColumn<CameraData>[] = [
+    {
+      key: "id",
+      header: "ID",
+      cell: (c) => (
+        <span className="font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary-ink">
+          {c.id}
+        </span>
+      ),
+    },
+    {
+      key: "name",
+      header: "NAME",
+      cell: (c) => (
+        <span className="font-semibold text-foreground transition-colors group-hover:text-primary-ink">
+          {c.name}
+        </span>
+      ),
+    },
+    { key: "status", header: "STATUS", cell: (c) => <StatusPill status={c.status} /> },
+    {
+      key: "ip",
+      header: "IP",
+      className: "font-mono text-sm text-muted-foreground",
+      headClassName: "",
+      cell: (c) => c.ipAddress,
+    },
+    {
+      key: "location",
+      header: "LOCATION",
+      className: "text-muted-foreground",
+      headClassName: "",
+      cell: (c) => (
+        <div className="flex flex-col gap-0.5">
+          <span className="text-foreground">{c.areaName}</span>
+          <span className="text-xs">{c.siteName}</span>
+        </div>
+      ),
+    },
+    {
+      key: "nvr",
+      header: "NVR · CH",
+      className: "text-muted-foreground",
+      headClassName: "",
+      cell: (c) =>
+        c.nvrId && c.channel ? (
+          <Button variant="outline" size="xs"
+            onClick={(e) => { e.stopPropagation(); navigate(`/site/nvr?nvr=${c.nvrId}`); }}
+            className="h-auto gap-1.5 rounded-md border border-info/20 bg-info/5 px-2 py-1 text-xs font-normal text-info hover:bg-info/15 hover:text-info dark:border-info/20 dark:bg-info/5 dark:hover:bg-info/15"
+          >
+            <HardDrive className="size-3" />
+            <span className="font-mono">{c.nvrId}</span>
+            <span className="text-muted-foreground">· Ch {c.channel}</span>
+          </Button>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-md border border-warning/20 bg-warning/5 px-2 py-1 text-xs text-warning">
+            <AlertTriangle className="size-3" />
+            Unlinked
+          </span>
+        ),
+    },
+    {
+      key: "events",
+      header: "EVENTS 24H",
+      className: "font-semibold text-foreground",
+      headClassName: "",
+      cell: (c) => c.recentEventCount,
+    },
+    {
+      key: "active",
+      header: "ACTIVE",
+      className: "text-muted-foreground",
+      headClassName: "",
+      cell: (c) => (
+        <div className="flex items-center gap-1.5">
+          <Calendar className="size-3" />
+          {c.lastSeenDisplay}
+        </div>
+      ),
+    },
+    ...extraColumns.map((col): DataTableColumn<CameraData> => ({
+      key: `extra-${col.header}`,
+      header: col.header,
+      stopRowClick: true,
+      cell: (c) => col.cell(c),
+    })),
+    {
+      key: "action",
+      header: "ACTION",
+      stopRowClick: true,
+      cell: (c) => (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="icon-sm" className="size-7 rounded border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground dark:hover:bg-muted">
+              <MoreHorizontal className="size-4" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-44 p-1" align="end">
+            <ItemButton variant="plain"
+              onClick={() => setDrawerId(c.id)}
+              className="gap-2 rounded px-2 py-1.5 text-sm text-foreground hover:bg-muted"
+            >
+              <Video className="size-3.5 text-muted-foreground" />
+              View details
+            </ItemButton>
+            <ItemButton variant="plain"
+              onClick={() => setModal({ kind: "edit", cameraId: c.id })}
+              className="gap-2 rounded px-2 py-1.5 text-sm text-foreground hover:bg-muted"
+            >
+              <Pencil className="size-3.5 text-muted-foreground" />
+              Edit camera
+            </ItemButton>
+            <ItemButton variant="plain"
+              onClick={() => setModal({ kind: "edit", cameraId: c.id })}
+              className="gap-2 rounded px-2 py-1.5 text-sm text-foreground hover:bg-muted"
+            >
+              <Settings className="size-3.5 text-muted-foreground" />
+              Edit Config
+            </ItemButton>
+            {c.nvrId && (
+              <ItemButton variant="plain"
+                onClick={() => navigate(`/site/nvr?nvr=${c.nvrId}`)}
+                className="gap-2 rounded px-2 py-1.5 text-sm text-foreground hover:bg-muted"
+              >
+                <HardDrive className="size-3.5 text-muted-foreground" />
+                Open NVR
+              </ItemButton>
+            )}
+            <div className="my-1 border-t border-border" />
+            <ItemButton variant="plain"
+              onClick={() => setModal({ kind: "delete", cameraId: c.id })}
+              className="gap-2 rounded px-2 py-1.5 text-sm text-severity-critical hover:bg-severity-critical/10"
+            >
+              <Trash2 className="size-3.5" />
+              Delete
+            </ItemButton>
+          </PopoverContent>
+        </Popover>
+      ),
+    },
+  ];
+
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="cameras-page" className="flex flex-col gap-4">
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>{title}</PageHeader.Title>
@@ -1949,7 +1852,7 @@ export default function CamerasPage({
             label={cfg.label}
             value={cfg.getValue(cameras)}
             sub={cfg.sub}
-            accent={cfg.accent}
+            tone={cfg.accent}
             active={cfg.key !== "all" && kpiFilter === cfg.key}
             onClick={() => handleKpiClick(cfg.key)}
           />
@@ -1966,22 +1869,22 @@ export default function CamerasPage({
       />
 
       {/* Count */}
-      <p className="text-base text-muted-foreground">
+      <p data-slot="cameras-page-results" className="text-base text-muted-foreground">
         <strong className="text-foreground">{filtered.length}</strong>{" "}
         {filtered.length === 1 ? "camera" : "cameras"} match current filters
         {hasFilters && (
-          <button
+          <Button variant="link"
             onClick={() => { setSearch(""); setFilters(EMPTY_FILTERS); setKpiFilter("all"); }}
-            className="ml-2 text-muted-foreground underline hover:text-primary"
+            className="ml-2 h-auto border-0 p-0 text-base font-normal text-muted-foreground underline hover:text-primary-ink"
           >
             Clear all
-          </button>
+          </Button>
         )}
       </p>
 
       {/* Table */}
       {filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
+        <div data-slot="cameras-page-empty" className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
           <Video className="size-10 opacity-20" />
           {cameras.length === 0 ? (
             <>
@@ -2006,157 +1909,41 @@ export default function CamerasPage({
           )}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-muted/30">
-                <tr className="border-b border-border text-left">
-                  {["ID", "NAME", "STATUS", "IP", "LOCATION", "NVR · CH", "EVENTS 24H", "ACTIVE", ...extraColumns.map((c) => c.header), "ACTION"].map((h) => (
-                    <th
-                      key={h}
-                      className="px-4 py-2.5 font-mono text-2xs uppercase tracking-[0.15em] text-muted-foreground/60"
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {pageItems.map((c) => (
-                  <tr
-                    key={c.id}
-                    onClick={() => setDrawerId(c.id)}
-                    className="group cursor-pointer text-base transition-colors hover:bg-muted/20"
-                  >
-                    <td className="px-4 py-3">
-                      <span className="font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary">
-                        {c.id}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="font-semibold text-foreground transition-colors group-hover:text-primary">
-                        {c.name}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3"><StatusPill status={c.status} /></td>
-                    <td className="px-4 py-3 font-mono text-sm text-muted-foreground">
-                      {c.ipAddress}
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-foreground">{c.areaName}</span>
-                        <span className="text-xs">{c.siteName}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {c.nvrId && c.channel ? (
-                        <button
-                          onClick={(e) => { e.stopPropagation(); navigate(`/site/nvr?nvr=${c.nvrId}`); }}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-info/20 bg-info/5 px-2 py-1 text-xs text-info hover:bg-info/15"
-                        >
-                          <HardDrive className="size-3" />
-                          <span className="font-mono">{c.nvrId}</span>
-                          <span className="text-muted-foreground">· Ch {c.channel}</span>
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-warning/20 bg-warning/5 px-2 py-1 text-xs text-warning">
-                          <AlertTriangle className="size-3" />
-                          Unlinked
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 font-semibold text-foreground">{c.recentEventCount}</td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      <div className="flex items-center gap-1.5">
-                        <Calendar className="size-3" />
-                        {c.lastSeenDisplay}
-                      </div>
-                    </td>
-                    {extraColumns.map((col) => (
-                      <td key={col.header} className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                        {col.cell(c)}
-                      </td>
-                    ))}
-                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                      <Popover>
-                        <PopoverTrigger asChild>
-                          <button className="flex size-7 items-center justify-center rounded border border-transparent text-muted-foreground/50 transition-colors hover:border-border hover:bg-muted hover:text-foreground">
-                            <MoreHorizontal className="size-4" />
-                          </button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-44 p-1" align="end">
-                          <button
-                            onClick={() => setDrawerId(c.id)}
-                            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
-                          >
-                            <Video className="size-3.5 text-muted-foreground" />
-                            View details
-                          </button>
-                          <button
-                            onClick={() => setModal({ kind: "edit", cameraId: c.id })}
-                            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
-                          >
-                            <Pencil className="size-3.5 text-muted-foreground" />
-                            Edit camera
-                          </button>
-                          <button
-                            onClick={() => setModal({ kind: "edit", cameraId: c.id })}
-                            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
-                          >
-                            <Settings className="size-3.5 text-muted-foreground" />
-                            Edit Config
-                          </button>
-                          {c.nvrId && (
-                            <button
-                              onClick={() => navigate(`/site/nvr?nvr=${c.nvrId}`)}
-                              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
-                            >
-                              <HardDrive className="size-3.5 text-muted-foreground" />
-                              Open NVR
-                            </button>
-                          )}
-                          <div className="my-1 border-t border-border" />
-                          <button
-                            onClick={() => setModal({ kind: "delete", cameraId: c.id })}
-                            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-sev-critical hover:bg-sev-critical/10"
-                          >
-                            <Trash2 className="size-3.5" />
-                            Delete
-                          </button>
-                        </PopoverContent>
-                      </Popover>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <div data-slot="cameras-page-table" className="overflow-hidden rounded-xl border border-border bg-card">
+          <DataTable
+            variant="list"
+            columns={cameraColumns}
+            data={pageItems}
+            getRowId={(c) => c.id}
+            onRowClick={(c) => setDrawerId(c.id)}
+            getRowClassName={() => "transition-colors"}
+          />
 
           {/* Pagination */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
-            <p className="text-sm text-muted-foreground">
+            <p data-slot="cameras-page-pagination" className="text-sm text-muted-foreground">
               {filtered.length === 0
                 ? "0 of 0"
                 : `${(page - 1) * pageSize + 1} – ${Math.min(page * pageSize, filtered.length)} of ${filtered.length}`}
             </p>
             <div className="flex items-center gap-1">
-              <button
+              <Button variant="outline" size="icon-sm"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page === 1}
-                className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40"
+                className="size-7 rounded border border-border bg-transparent text-muted-foreground hover:border-primary/30 hover:bg-transparent hover:text-foreground disabled:opacity-40 dark:border-border dark:bg-transparent dark:hover:bg-transparent"
               >
                 <ChevronLeft className="size-3.5" />
-              </button>
+              </Button>
               <span className="px-2 text-sm text-foreground">
-                {page} <span className="text-muted-foreground/60">of {pageCount}</span>
+                {page} <span className="text-muted-foreground">of {pageCount}</span>
               </span>
-              <button
+              <Button variant="outline" size="icon-sm"
                 onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
                 disabled={page === pageCount}
-                className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40"
+                className="size-7 rounded border border-border bg-transparent text-muted-foreground hover:border-primary/30 hover:bg-transparent hover:text-foreground disabled:opacity-40 dark:border-border dark:bg-transparent dark:hover:bg-transparent"
               >
                 <ChevronRight className="size-3.5" />
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -2224,9 +2011,8 @@ export default function CamerasPage({
         onConfirm={() => deletingCamera && handleDelete(deletingCamera.id)}
         detail={
           <>
-            <strong className="text-foreground">{deletingCamera?.name}</strong> ({deletingCamera?.id}) will be removed.
-            Any deployed models will be detached and recordings on linked NVR will remain until their retention expires.
-            This action cannot be undone.
+            Are you sure you want to delete <strong className="text-foreground">{deletingCamera?.name}</strong> ({deletingCamera?.id})? Deployed
+            models are detached; recordings on its NVR stay until retention expires.
           </>
         }
       />
@@ -2247,9 +2033,8 @@ export default function CamerasPage({
         onConfirm={() => undeployingDep && handleUndeploy(undeployingDep.id)}
         detail={
           <>
-            <strong className="text-foreground">{undeployingDep?.modelName}</strong> will stop running on{" "}
-            <strong className="text-foreground">{undeployingDep?.cameraName}</strong>.
-            No new detection events will be produced until the model is redeployed.
+            Are you sure you want to undeploy <strong className="text-foreground">{undeployingDep?.modelName}</strong> from{" "}
+            <strong className="text-foreground">{undeployingDep?.cameraName}</strong>? It stops producing detection events.
           </>
         }
       />

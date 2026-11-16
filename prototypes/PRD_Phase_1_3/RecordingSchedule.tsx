@@ -1,10 +1,13 @@
 import * as React from "react";
 import { AlertTriangle, Check, ChevronDown, Clock, Copy, Info, MapPin, Pencil } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { TimeSelect } from "@/components/shared/TimeSelect";
-import { formatTimeOfDay } from "@/lib/formatters";
-import { cn } from "@/lib/utils";
+import { Button } from "@accel/ui/components/ui/button";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
+import { Switch } from "@accel/ui/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
+import { TimeSelect } from "@accel/ui/components/shared/TimeSelect";
+import { formatTimeOfDay } from "@accel/ui/lib/formatters";
+import { cn } from "@accel/ui/lib/utils";
 import { useSitesStore } from "@/stores/useSitesStore";
 import { MOCK_CAMERAS } from "@/mocks/cameras";
 import type { SiteData } from "@/types/sites";
@@ -33,21 +36,12 @@ function Toggle({ checked, onChange, label, disabled }: {
   checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean;
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
+    <Switch
+      checked={checked}
+      onCheckedChange={(c) => onChange(c === true)}
       aria-label={label}
       disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full border transition-colors disabled:opacity-50",
-        checked ? "border-primary bg-primary" : "border-border bg-muted"
-      )}
-    >
-      <span className={cn("inline-block size-3.5 rounded-full bg-card shadow-sm transition-transform",
-        checked ? "translate-x-[18px]" : "translate-x-0.5")} />
-    </button>
+    />
   );
 }
 
@@ -122,8 +116,8 @@ function NestedTrigger({ def, config, onChange }: {
   const tone = TONE_CLASSES[def.tone];
 
   return (
-    <div className="rounded-lg border border-border bg-card px-3.5 py-3">
-      <div className="flex items-start gap-3">
+    <div data-slot="nested-trigger" className="rounded-lg border border-border bg-card px-3.5 py-3">
+      <div data-slot="nested-trigger-header" className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex flex-wrap items-center gap-2">
             <span className={cn("rounded border px-1.5 py-px text-2xs font-bold uppercase tracking-wider", tone.chip)}>
@@ -138,7 +132,7 @@ function NestedTrigger({ def, config, onChange }: {
         </span>
       </div>
 
-      <div className="mt-3 border-t border-border pt-3">
+      <div data-slot="nested-trigger-settings" className="mt-3 border-t border-border pt-3">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <QualityFields def={def} config={config} onChange={onChange} />
           <div>
@@ -191,8 +185,8 @@ function TypeRow({ def, config, configs, scheduledBy, windowFromSchedule, onChan
   const children = childrenOf(def.id);
 
   return (
-    <div className="rounded-lg border border-border bg-background px-3.5 py-3">
-      <div className="flex items-start gap-3">
+    <div data-slot="type-row" className="rounded-lg border border-border bg-background px-3.5 py-3">
+      <div data-slot="type-row-header" className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex flex-wrap items-center gap-2">
             <span className={cn("rounded border px-1.5 py-px text-2xs font-bold uppercase tracking-wider", tone.chip)}>
@@ -216,7 +210,7 @@ function TypeRow({ def, config, configs, scheduledBy, windowFromSchedule, onChan
         )}
       </div>
 
-      <div className={cn("mt-3 border-t border-border pt-3", !config.enabled && !scheduledBy && "pointer-events-none opacity-40")}>
+      <div data-slot="type-row-settings" className={cn("mt-3 border-t border-border pt-3", !config.enabled && !scheduledBy && "pointer-events-none opacity-40")}>
         <div className={cn("grid grid-cols-1 gap-4 sm:grid-cols-2", !windowFromSchedule && "lg:grid-cols-4")}>
           {/* A scheduled mode takes its window from the week, so it has none here. */}
           {!windowFromSchedule && (
@@ -397,12 +391,12 @@ function WeeklySchedule({ site, config, activeDay, onActiveDay, onChange, onPatc
   }));
 
   return (
-    <div className="rounded-lg border border-border bg-background px-3.5 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div data-slot="weekly-schedule" className="rounded-lg border border-border bg-background px-3.5 py-3">
+      <div data-slot="weekly-schedule-header" className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Weekly Schedule</span>
-        <button type="button" onClick={copyMonday} className="flex items-center gap-1 text-2xs font-semibold text-primary hover:underline">
+        <Button variant="link" onClick={copyMonday} className="flex h-auto items-center gap-1 p-0 text-2xs font-semibold text-primary-ink hover:underline">
           <Copy className="size-3" />Copy Monday to all days
-        </button>
+        </Button>
       </div>
       <p className="mt-1 text-xs leading-snug text-foreground">
         Pick a day to set the mode it records in. Each day runs on its own — a site can be continuous on
@@ -411,35 +405,37 @@ function WeeklySchedule({ site, config, activeDay, onActiveDay, onChange, onPatc
 
       {/* The whole week at a glance — one letter a day, with a dot for how it
           records. Picking a day opens it below. */}
-      <div role="tablist" aria-label="Day of week" className="mt-3 flex flex-wrap gap-1">
+      <SegmentedControl
+        type="single"
+        variant="outline"
+        data-slot="weekly-schedule-day-tabs"
+        aria-label="Day of week"
+        value={activeDay}
+        onValueChange={(v) => v && onActiveDay(v as Weekday)}
+        className="mt-3 gap-1"
+      >
         {WEEKDAYS.map((w) => {
           const wd = config.days[w.id];
           const mode = DAY_MODES.find((m) => m.id === wd.mode)!;
           const picked = w.id === activeDay;
           return (
-            <button
+            <SegmentedControlItem
               key={w.id}
-              type="button"
-              role="tab"
-              aria-selected={picked}
+              value={w.id}
               aria-label={`${w.label} — ${mode.label}`}
               title={`${w.label} — ${mode.label}`}
-              onClick={() => onActiveDay(w.id)}
-              className={cn(
-                "flex size-8 flex-col items-center justify-center gap-0.5 rounded-md border transition-colors",
-                picked ? "border-primary bg-primary/10" : "border-border hover:border-primary/40"
-              )}
+              className="size-8 flex-col gap-0.5 rounded-md bg-transparent px-0 hover:border-primary/40 hover:bg-transparent data-[state=on]:border-primary data-[state=on]:hover:border-primary data-[state=on]:hover:bg-primary/10"
             >
               <span className={cn("text-xs font-semibold leading-none", picked ? "text-foreground" : "text-muted-foreground")}>
                 {w.initial}
               </span>
               <span className={cn("size-1 rounded-full", mode.dot)} />
-            </button>
+            </SegmentedControlItem>
           );
         })}
-      </div>
+      </SegmentedControl>
 
-      <div className="mt-3 rounded-md border border-border px-3.5 py-3">
+      <div data-slot="weekly-schedule-day-editor" className="mt-3 rounded-md border border-border px-3.5 py-3">
         <label className={FIELD_LABEL}>{d.label} records</label>
         {/* A switch a mode, rather than one pick across all of them. Continuous
             fills the day, so it leaves operation nothing to run in — turning it
@@ -477,20 +473,20 @@ function WeeklySchedule({ site, config, activeDay, onActiveDay, onChange, onPatc
                   <Clock className="size-3.5" />
                   {hoursLabel(siteHours.start, siteHours.end)} · site hours
                 </span>
-                <button type="button" onClick={() => onChange({ ...config, source: "custom" })}
-                  className="text-2xs font-semibold text-primary hover:underline">
+                <Button variant="link" onClick={() => onChange({ ...config, source: "custom" })}
+                  className="h-auto p-0 text-2xs font-semibold text-primary-ink hover:underline">
                   Set hours per day
-                </button>
+                </Button>
               </div>
             ) : (
               <div className="grid grid-cols-2 items-center gap-2">
                 <TimeSelect value={day.start} onChange={(v) => setDay(activeDay, { start: v })} aria-label={`${d.label} start time`} />
                 <TimeSelect value={day.end} onChange={(v) => setDay(activeDay, { end: v })} aria-label={`${d.label} end time`} />
                 {!allDaySite && (
-                  <button type="button" onClick={() => onChange({ ...config, source: "site" })}
-                    className="col-span-2 text-left text-2xs font-semibold text-primary hover:underline">
+                  <Button variant="link" onClick={() => onChange({ ...config, source: "site" })}
+                    className="col-span-2 h-auto justify-start whitespace-normal p-0 text-left text-2xs font-semibold text-primary-ink hover:underline">
                     Use the site's hours on every day instead
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
@@ -607,7 +603,7 @@ function CoverageStrip({ site, schedule }: { site: SiteData; schedule: SiteSched
     const bands: Band[] = [{ cls: TONE_CLASSES.success.bar, spans: spansOf(hours.start, hours.end) }];
     if (configs.standby.enabled) {
       const w = configs.standby;
-      bands.push({ cls: TONE_CLASSES.purple.bar, spans: spansOf(w.startTime, w.endTime) });
+      bands.push({ cls: TONE_CLASSES.violet.bar, spans: spansOf(w.startTime, w.endTime) });
       if (configs.motion.enabled) {
         bands.push({ cls: TONE_CLASSES.warning.bar, spans: spansOf(w.startTime, w.endTime), inset: true });
       }
@@ -623,10 +619,10 @@ function CoverageStrip({ site, schedule }: { site: SiteData; schedule: SiteSched
   ] as const).filter(([, show]) => show).map(([id]) => typeById(id));
 
   return (
-    <div className="rounded-lg border border-border bg-background px-3.5 py-3">
+    <div data-slot="coverage-strip" className="rounded-lg border border-border bg-background px-3.5 py-3">
       <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Weekly Coverage</p>
 
-      <div className="space-y-1">
+      <div data-slot="coverage-strip-rows" className="space-y-1">
         {WEEKDAYS.map((w) => {
           const day = operation.days[w.id];
           const { bands, note } = bandsFor(day);
@@ -657,7 +653,7 @@ function CoverageStrip({ site, schedule }: { site: SiteData; schedule: SiteSched
       </div>
 
       {/* Hour ruler — same column widths as the rows above so it lines up. */}
-      <div className="mt-2 flex items-center gap-3">
+      <div data-slot="coverage-strip-ruler" className="mt-2 flex items-center gap-3">
         <span className="w-10 shrink-0" />
         <div className="flex flex-1 justify-between font-mono text-3xs text-muted-foreground">
           {[0, 6, 12, 18, 24].map((hr) => (
@@ -674,7 +670,7 @@ function CoverageStrip({ site, schedule }: { site: SiteData; schedule: SiteSched
             <span key={def.id} className="flex items-center gap-1.5 text-2xs text-muted-foreground">
               <span className={cn("size-1.5 rounded-full", TONE_CLASSES[def.tone].dot)} />
               {def.label}
-              {def.id === "motion" && <span className="text-muted-foreground/60">· inside standby, when triggered</span>}
+              {def.id === "motion" && <span className="text-muted-foreground">· inside standby, when triggered</span>}
             </span>
           ))}
         </div>
@@ -717,7 +713,7 @@ function SiteEditor({ site, schedule, onSave, onCancel }: {
   const everyDayClosed = [...weekModes(draft.operation)].every((m) => m === "closed");
 
   return (
-    <div className="flex flex-col gap-3">
+    <div data-slot="site-editor" className="flex flex-col gap-3">
       <CoverageStrip site={site} schedule={draft} />
 
       {/* The week comes first, above every mode — it is what decides which of
@@ -764,7 +760,7 @@ function SiteEditor({ site, schedule, onSave, onCancel }: {
         </div>
       )}
 
-      <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
+      <div data-slot="site-editor-footer" className="flex items-center justify-end gap-2 border-t border-border pt-3">
         <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
         <Button size="sm" className="gap-1.5" onClick={() => onSave(draft)}>
           <Check className="size-3.5" />
@@ -787,12 +783,12 @@ export function RecordingSchedule() {
   const scheduleOf = (site: SiteData) => schedules[site.id] ?? defaultSchedule(site);
 
   return (
-    <div className="flex flex-col gap-3">
+    <div data-slot="recording-schedule-page" className="flex flex-col gap-3">
       <p className="text-xs text-muted-foreground">
         Each site records either continuously, or by operation hours with standby and motion-based recording outside them.
         Open a site to see its day; edit it to change how it records.
       </p>
-      <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-background">
+      <ul data-slot="recording-schedule-page-site-list" className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-background">
         {sites.map((site) => {
           const schedule = scheduleOf(site);
           const open = openId === site.id;
@@ -810,8 +806,8 @@ export function RecordingSchedule() {
           return (
             <li key={site.id}>
               <div className={cn("flex items-center gap-3 px-3.5 py-3", open && "bg-muted/20")}>
-                <button
-                  type="button"
+                <ItemButton
+                  variant="plain"
                   onClick={() => { setOpenId(open ? null : site.id); if (open) setEditingId(null); }}
                   aria-expanded={open}
                   className="flex min-w-0 flex-1 items-center gap-3 text-left"
@@ -835,7 +831,7 @@ export function RecordingSchedule() {
                       );
                     })}
                   </span>
-                </button>
+                </ItemButton>
                 <Button
                   variant={editing ? "secondary" : "outline"}
                   size="sm"
@@ -846,14 +842,15 @@ export function RecordingSchedule() {
                   <Pencil className="size-3.5" />
                   Edit
                 </Button>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
                   onClick={() => { setOpenId(open ? null : site.id); if (open) setEditingId(null); }}
                   aria-label={open ? `Collapse ${site.name}` : `Show ${site.name}'s daily coverage`}
                   className="flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   <ChevronDown className={cn("size-4 transition-transform duration-[var(--duration-fast)] ease-standard", open && "rotate-180")} />
-                </button>
+                </Button>
               </div>
 
               {open && (

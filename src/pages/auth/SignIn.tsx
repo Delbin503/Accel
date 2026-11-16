@@ -1,11 +1,12 @@
 import * as React from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff, LogIn, AlertCircle, Loader2, Play } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
 import { AuthLayout } from "./AuthLayout";
-import { cn } from "@/lib/utils";
+import { cn } from "@accel/ui/lib/utils";
 import { MOCK_USERS } from "@/mocks/users";
+import { Checkbox } from "@accel/ui/components/ui/checkbox";
 
 export default function SignInPage() {
   const navigate = useNavigate();
@@ -47,10 +48,10 @@ export default function SignInPage() {
 
   return (
     <AuthLayout hideBrand>
-      <div>
-        <div className="mb-6 flex flex-col items-center text-center">
+      <div data-slot="sign-in-page">
+        <div data-slot="sign-in-page-header" className="mb-6 flex flex-col items-center text-center">
           <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-secondary shadow-lg shadow-secondary/25">
-            <Play className="size-7 fill-white text-white" />
+            <Play className="size-7 fill-media-foreground text-media-foreground" />
           </div>
           <h1 className="text-3xl font-bold tracking-tight text-foreground">
             Welcome
@@ -60,7 +61,7 @@ export default function SignInPage() {
           </p>
         </div>
 
-        <form onSubmit={submit} className="mt-6 space-y-4">
+        <form data-slot="sign-in-page-form" onSubmit={submit} className="mt-6 space-y-4">
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Email
@@ -94,10 +95,12 @@ export default function SignInPage() {
                 placeholder="Enter your password"
                 className="h-10 px-9 text-base"
               />
-              <button
+              <Button
+                variant="ghost"
+                size="icon-xs"
                 type="button"
                 onClick={() => setShowPw((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                className="absolute right-3 top-1/2 size-auto -translate-y-1/2 border-0 p-0 text-muted-foreground hover:bg-transparent hover:text-foreground active:not-aria-[haspopup]:-translate-y-1/2 dark:hover:bg-transparent"
                 aria-label={showPw ? "Hide password" : "Show password"}
               >
                 {showPw ? (
@@ -105,30 +108,29 @@ export default function SignInPage() {
                 ) : (
                   <Eye className="size-3.5" />
                 )}
-              </button>
+              </Button>
             </div>
           </div>
 
           <div className="flex items-center justify-between">
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={remember}
-                onChange={(e) => setRemember(e.target.checked)}
-                className="size-3.5 accent-primary"
+                onCheckedChange={(c) => setRemember(c === true)}
+                className="size-3.5"
               />
               Keep me signed in
             </label>
             <Link
               to="/forgot-password"
-              className="text-sm font-semibold text-primary hover:underline"
+              className="text-sm font-semibold text-primary-ink hover:underline"
             >
               Forgot password?
             </Link>
           </div>
 
           {error && (
-            <div className="flex items-center gap-2 rounded-md border border-sev-critical/30 bg-sev-critical/[0.08] px-3 py-2 text-sm text-sev-critical">
+            <div className="flex items-center gap-2 rounded-md border border-severity-critical/30 bg-severity-critical/[0.08] px-3 py-2 text-sm text-severity-critical">
               <AlertCircle className="size-3.5 flex-shrink-0" />
               {error}
             </div>
@@ -151,11 +153,11 @@ export default function SignInPage() {
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-muted-foreground">
+        <p data-slot="sign-in-page-footer" className="mt-6 text-center text-sm text-muted-foreground">
           Don't have an account?{" "}
           <Link
             to="/signup"
-            className={cn("font-semibold text-primary hover:underline")}
+            className={cn("font-semibold text-primary-ink hover:underline")}
           >
             Create one
           </Link>

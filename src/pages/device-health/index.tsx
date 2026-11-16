@@ -1,7 +1,6 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Search,
   ChevronDown,
   ChevronUp,
   ChevronLeft,
@@ -14,17 +13,19 @@ import {
   MapPin,
   Database,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { cn } from "@/lib/utils";
+import { Button } from "@accel/ui/components/ui/button";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
+import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { cn } from "@accel/ui/lib/utils";
 import { MOCK_CAMERAS, CAMERA_SITES, CAMERA_AREAS } from "@/mocks/cameras";
 import { MOCK_NVRS } from "@/mocks/nvr";
-import { KpiCard, KpiGrid, type KpiAccent } from "@/components/shared/KpiCard";
-import { TruncatedText } from "@/components/shared/TruncatedText";
-import { EmptyState } from "@/components/shared/EmptyState";
-import { ListLoadingState, ListErrorState } from "@/components/shared/PageStates";
+import { KpiCard, KpiGrid, type KpiTone } from "@accel/ui/components/shared/KpiCard";
+import { ToolbarSearch } from "@accel/ui/components/shared/Toolbar";
+import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
+import { EmptyState } from "@accel/ui/components/shared/EmptyState";
+import { ListLoadingState, ListErrorState } from "@accel/ui/components/shared/PageStates";
 import { storageBandFor } from "@/types/nvr";
 import type { CameraData } from "@/types/cameras";
 import type { NvrData } from "@/types/nvr";
@@ -139,7 +140,7 @@ function HealthPill({ status }: { status: HealthStatus }) {
 
 const TYPE_STYLES: Record<DeviceType, { bg: string; text: string; icon: React.ComponentType<{ className?: string }>; label: string }> = {
   camera: { bg: "bg-info/10 border-info/20",        text: "text-info",   icon: Video,     label: "Camera" },
-  nvr:    { bg: "bg-purple-soft border-purple/20",  text: "text-purple", icon: HardDrive, label: "NVR" },
+  nvr:    { bg: "bg-violet/15 border-violet/20",  text: "text-violet", icon: HardDrive, label: "NVR" },
 };
 
 function TypePill({ type }: { type: DeviceType }) {
@@ -164,13 +165,13 @@ function TypePill({ type }: { type: DeviceType }) {
 const DISK_BAND_STYLES: Record<NonNullable<DeviceRow["diskBand"]>, { bar: string; text: string }> = {
   healthy:  { bar: "bg-success",      text: "text-success" },
   warning:  { bar: "bg-warning",  text: "text-warning" },
-  critical: { bar: "bg-sev-critical", text: "text-sev-critical" },
+  critical: { bar: "bg-severity-critical", text: "text-severity-critical" },
 };
 
 function DiskBar({ pct, band, display }: { pct: number; band: DeviceRow["diskBand"]; display: string }) {
   const style = band ? DISK_BAND_STYLES[band] : DISK_BAND_STYLES.healthy;
   return (
-    <div className="min-w-[140px] max-w-[200px]">
+    <div data-slot="disk-bar" className="min-w-[140px] max-w-[200px]">
       <div className="mb-1 flex items-center justify-between text-2xs">
         <span className={cn("font-semibold", style.text)}>{pct}%</span>
         <span className="font-mono text-2xs text-muted-foreground">{display}</span>
@@ -190,7 +191,7 @@ const KPI_CONFIGS: {
   key: KpiFilter;
   label: string;
   sub: string;
-  accent: KpiAccent;
+  accent: KpiTone;
   getValue: (items: DeviceRow[]) => number;
 }[] = [
   { key: "all",     label: "Total Devices", sub: "Cameras + NVRs",         accent: "primary",      getValue: (i) => i.length },
@@ -228,22 +229,22 @@ function FilterDropdown({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
+        <ItemButton variant="plain"
           className={cn(
             "flex w-full items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-base transition-colors hover:border-primary",
             open ? "border-primary" : "border-border",
-            hasValue ? "text-primary" : "text-muted-foreground"
+            hasValue ? "text-primary-ink" : "text-muted-foreground"
           )}
         >
           <TruncatedText text={displayLabel} className="font-medium" />
           <ChevronDown className={cn("size-3.5 flex-shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
-        </button>
+        </ItemButton>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-52 p-1.5">
         {options.map((opt) => {
           const checked = selected.includes(opt.value);
           return (
-            <button
+            <ItemButton variant="plain"
               key={opt.value}
               onClick={() => toggle(opt.value)}
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -257,7 +258,7 @@ function FilterDropdown({
                 {checked && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
               </div>
               {opt.label}
-            </button>
+            </ItemButton>
           );
         })}
       </PopoverContent>
@@ -300,16 +301,16 @@ function FilterPanel({
   }
 
   return (
-    <div className="rounded-xl border border-border bg-card">
-      <button
+    <div data-slot="device-health-filter-panel" className="rounded-xl border border-border bg-card">
+      <ItemButton variant="plain"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left transition-colors hover:bg-muted/30"
+        className="text-inherit flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left transition-colors hover:bg-muted/30"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <SlidersHorizontal className="size-4 flex-shrink-0 text-muted-foreground" />
           <span className="text-base font-semibold text-foreground">Filters</span>
           {activeCount > 0 ? (
-            <span className="rounded-full bg-primary px-2 py-px text-xs font-semibold text-primary-foreground">
+            <span className="rounded-full bg-primary-fill px-2 py-px text-xs font-semibold text-primary-foreground">
               {activeCount} active
             </span>
           ) : (
@@ -332,19 +333,11 @@ function FilterPanel({
             <ChevronDown className="size-4 text-muted-foreground" />
           )}
         </div>
-      </button>
+      </ItemButton>
 
       {open && (
-        <div className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search by ID, name, or IP…"
-              className="h-9 w-full pl-9 text-base"
-            />
-          </div>
+        <div data-slot="device-health-filter-panel-body" className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
+          <ToolbarSearch value={search} onChange={onSearchChange} placeholder="Search by ID, name, or IP…" className="sm:w-full" />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {[
               { key: "site"   as const, label: "Site",   opts: CAMERA_SITES },
@@ -445,29 +438,86 @@ export default function DeviceHealthPage({
     setPage(1);
   }
 
-  const onlineCount = allDevices.filter((d) => d.health === "online").length;
-  const totalCount = allDevices.length;
-  const healthScore = totalCount === 0 ? 0 : Math.round((onlineCount / totalCount) * 100);
-  const scoreClass =
-    healthScore >= 90 ? "text-success" : healthScore >= 75 ? "text-warning" : "text-sev-critical";
+  const deviceColumns: DataTableColumn<DeviceRow>[] = [
+    {
+      key: "id",
+      header: "DEVICE ID",
+      cell: (d) => (
+        <span className="font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary-ink">
+          {d.id}
+        </span>
+      ),
+    },
+    {
+      key: "name",
+      header: "NAME",
+      cell: (d) => (
+        <span className="font-semibold text-foreground transition-colors group-hover:text-primary-ink">
+          {d.name}
+        </span>
+      ),
+    },
+    { key: "type", header: "TYPE", cell: (d) => <TypePill type={d.type} /> },
+    { key: "status", header: "STATUS", cell: (d) => <HealthPill status={d.health} /> },
+    {
+      key: "location",
+      header: "LOCATION",
+      className: "text-muted-foreground",
+      headClassName: "",
+      cell: (d) => (
+        <div className="flex flex-col gap-0.5">
+          <span className="text-foreground">{d.areaName}</span>
+          <span className="inline-flex items-center gap-1 text-xs">
+            <MapPin className="size-2.5" />
+            {d.siteName}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: "ip",
+      header: "IP",
+      className: "font-mono text-sm text-muted-foreground",
+      headClassName: "",
+      cell: (d) => d.ip,
+    },
+    {
+      key: "disk",
+      header: "DISK USAGE",
+      cell: (d) =>
+        d.type === "nvr" && d.diskPct != null && d.diskBand && d.diskDisplay ? (
+          <DiskBar pct={d.diskPct} band={d.diskBand} display={d.diskDisplay} />
+        ) : (
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <Database className="size-3 opacity-50" />
+            n/a
+          </span>
+        ),
+    },
+    {
+      key: "lastSync",
+      header: "LAST SYNC",
+      className: "text-muted-foreground",
+      headClassName: "",
+      cell: (d) => (
+        <span
+          className={cn(
+            "inline-flex items-center gap-1 text-sm",
+            d.health === "online" ? "text-success" : "text-muted-foreground"
+          )}
+        >
+          {d.lastSeenDisplay}
+        </span>
+      ),
+    },
+  ];
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="device-health-page" className="flex flex-col gap-4">
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>Device Health</PageHeader.Title>
         </PageHeader.Content>
-        {forcedState !== "loading" && (
-          <PageHeader.Actions>
-            <div className="hidden items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 md:flex">
-              <HeartPulse className={cn("size-4", scoreClass)} />
-              <div className="flex items-baseline gap-1.5">
-                <span className={cn("text-lg font-bold leading-none", scoreClass)}>{healthScore}%</span>
-                <span className="text-2xs uppercase tracking-wider text-muted-foreground">Health Score</span>
-              </div>
-            </div>
-          </PageHeader.Actions>
-        )}
       </PageHeader>
 
       {forcedState === "loading" ? (
@@ -484,7 +534,7 @@ export default function DeviceHealthPage({
             label={cfg.label}
             value={cfg.getValue(allDevices)}
             sub={cfg.sub}
-            accent={cfg.accent}
+            tone={cfg.accent}
             active={kpiFilter === cfg.key}
             onClick={() => handleKpiClick(cfg.key)}
           />
@@ -500,17 +550,17 @@ export default function DeviceHealthPage({
       />
 
       {/* Count + sort */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div data-slot="device-health-page-toolbar" className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-base text-muted-foreground">
           <strong className="text-foreground">{filtered.length}</strong>{" "}
           {filtered.length === 1 ? "device" : "devices"} match current filters
           {hasFilters && (
-            <button
+            <Button variant="link"
               onClick={() => { setSearch(""); setFilters(EMPTY_FILTERS); setKpiFilter("all"); }}
-              className="ml-2 text-muted-foreground underline hover:text-primary"
+              className="h-auto p-0 border-0 font-normal ml-2 text-base text-muted-foreground underline hover:text-primary-ink"
             >
               Clear all
-            </button>
+            </Button>
           )}
         </p>
         <Popover open={sortOpen} onOpenChange={setSortOpen}>
@@ -522,17 +572,17 @@ export default function DeviceHealthPage({
           </PopoverTrigger>
           <PopoverContent align="end" className="w-52 p-1">
             {SORT_OPTIONS.map((o) => (
-              <button
+              <ItemButton variant="plain"
                 key={o.key}
                 onClick={() => { setSort(o.key); setSortOpen(false); }}
                 className={cn(
                   "flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted",
-                  sort === o.key ? "text-primary" : "text-foreground"
+                  sort === o.key ? "text-primary-ink" : "text-foreground"
                 )}
               >
                 {o.label}
                 {sort === o.key && <Check className="size-3.5" />}
-              </button>
+              </ItemButton>
             ))}
           </PopoverContent>
         </Popover>
@@ -547,7 +597,7 @@ export default function DeviceHealthPage({
           className="rounded-xl border border-dashed border-border"
         />
       ) : filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
+        <div data-slot="device-health-page-empty" className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
           <HeartPulse className="size-10 opacity-20" />
           <p className="text-sm">No devices match the current filters.</p>
           <Button
@@ -559,101 +609,41 @@ export default function DeviceHealthPage({
           </Button>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-muted/30">
-                <tr className="border-b border-border text-left">
-                  {["DEVICE ID", "NAME", "TYPE", "STATUS", "LOCATION", "IP", "DISK USAGE", "LAST SYNC"].map((h) => (
-                    <th
-                      key={h}
-                      className="px-4 py-2.5 font-mono text-2xs uppercase tracking-[0.15em] text-muted-foreground/60"
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {pageItems.map((d) => (
-                  <tr
-                    key={d.id}
-                    onClick={() => openDevice(d)}
-                    className="group cursor-pointer text-base transition-colors hover:bg-muted/20"
-                  >
-                    <td className="px-4 py-3">
-                      <span className="font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary">
-                        {d.id}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="font-semibold text-foreground transition-colors group-hover:text-primary">
-                        {d.name}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3"><TypePill type={d.type} /></td>
-                    <td className="px-4 py-3"><HealthPill status={d.health} /></td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-foreground">{d.areaName}</span>
-                        <span className="inline-flex items-center gap-1 text-xs">
-                          <MapPin className="size-2.5" />
-                          {d.siteName}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-sm text-muted-foreground">{d.ip}</td>
-                    <td className="px-4 py-3">
-                      {d.type === "nvr" && d.diskPct != null && d.diskBand && d.diskDisplay ? (
-                        <DiskBar pct={d.diskPct} band={d.diskBand} display={d.diskDisplay} />
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground/60">
-                          <Database className="size-3 opacity-50" />
-                          n/a
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-1 text-sm",
-                          d.health === "online" ? "text-success" : "text-muted-foreground"
-                        )}
-                      >
-                        {d.lastSeenDisplay}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <div data-slot="device-health-page-table" className="overflow-hidden rounded-xl border border-border bg-card">
+          <DataTable
+            variant="list"
+            columns={deviceColumns}
+            data={pageItems}
+            getRowId={(d) => d.id}
+            onRowClick={openDevice}
+            getRowClassName={() => "transition-colors"}
+          />
 
           {/* Pagination */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
+          <div data-slot="device-health-page-pagination" className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
             <p className="text-sm text-muted-foreground">
               {filtered.length === 0
                 ? "0 of 0"
                 : `${(page - 1) * pageSize + 1} – ${Math.min(page * pageSize, filtered.length)} of ${filtered.length}`}
             </p>
             <div className="flex items-center gap-1">
-              <button
+              <Button variant="outline" size="icon-sm"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page === 1}
-                className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40"
+                className="bg-transparent hover:bg-transparent dark:border-border dark:bg-transparent dark:hover:bg-transparent flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40"
               >
                 <ChevronLeft className="size-3.5" />
-              </button>
+              </Button>
               <span className="px-2 text-sm text-foreground">
-                {page} <span className="text-muted-foreground/60">of {pageCount}</span>
+                {page} <span className="text-muted-foreground">of {pageCount}</span>
               </span>
-              <button
+              <Button variant="outline" size="icon-sm"
                 onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
                 disabled={page === pageCount}
-                className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40"
+                className="bg-transparent hover:bg-transparent dark:border-border dark:bg-transparent dark:hover:bg-transparent flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40"
               >
                 <ChevronRight className="size-3.5" />
-              </button>
+              </Button>
             </div>
           </div>
         </div>

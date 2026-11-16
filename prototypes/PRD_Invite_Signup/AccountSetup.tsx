@@ -1,11 +1,14 @@
 import * as React from "react";
 import { Eye, EyeOff, CircleAlert, CircleUser } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { DepartmentSelect } from "@/components/shared/DepartmentSelect";
-import { cn } from "@/lib/utils";
-import { AccelMark, roleLabel, type InviteContext } from "./shared";
-import { PhoneField, DEFAULT_DIAL_CODE } from "./PhoneField";
+import { Button } from "@accel/ui/components/ui/button";
+import { Checkbox } from "@accel/ui/components/ui/checkbox";
+import { Input } from "@accel/ui/components/ui/input";
+import { DepartmentSelect } from "@/components/app/DepartmentSelect";
+import { cn } from "@accel/ui/lib/utils";
+import { AccelMark } from "./shared";
+import { roleLabel, type InviteContext } from "./invite";
+import { PhoneField } from "./PhoneField";
+import { DEFAULT_DIAL_CODE } from "./phoneCodes";
 
 export interface AccountProfile {
   firstName: string;
@@ -17,9 +20,9 @@ export interface AccountProfile {
 /* Role pill — mirrors the dashboard RoleBadge palette. */
 function RolePill({ role }: { role: InviteContext["role"] }) {
   const styles: Record<InviteContext["role"], string> = {
-    owner: "bg-success-soft text-success",
-    admin: "bg-primary-muted text-primary",
-    user: "bg-warning-soft text-warning",
+    owner: "bg-success/15 text-success",
+    admin: "bg-primary/10 text-primary-ink",
+    user: "bg-warning/15 text-warning",
   };
   return (
     <span
@@ -43,7 +46,7 @@ function initials(email: string): string {
 /* Field label — matches the EditUserModal pattern in the live app. */
 const labelClass = "mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground";
 const inputClass =
-  "h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none";
+  "h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none shadow-none md:text-base dark:bg-background focus-visible:border-primary focus-visible:ring-0";
 
 const MIN_PASSWORD = 8;
 
@@ -57,7 +60,7 @@ function passwordStrength(pw: string): { score: number; label: string; barClass:
   if (pw.length >= 12 && score >= 3) score = 4;
   const meta = [
     { label: "Too short", barClass: "bg-muted", textClass: "text-muted-foreground" },
-    { label: "Weak", barClass: "bg-sev-critical", textClass: "text-sev-critical" },
+    { label: "Weak", barClass: "bg-severity-critical", textClass: "text-severity-critical" },
     { label: "Fair", barClass: "bg-warning", textClass: "text-warning" },
     { label: "Good", barClass: "bg-success", textClass: "text-success" },
     { label: "Strong", barClass: "bg-success", textClass: "text-success" },
@@ -105,8 +108,8 @@ export function AccountSetup({
   }
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-[520px] flex-col px-5 py-10">
-      <header className="mb-7 flex flex-col items-center text-center">
+    <div data-slot="account-setup" className="mx-auto flex min-h-screen w-full max-w-[520px] flex-col px-5 py-10">
+      <header data-slot="account-setup-header" className="mb-7 flex flex-col items-center text-center">
         <AccelMark size="lg" />
         <h1 className="mt-6 text-3xl font-bold tracking-tight text-foreground">Set up your account</h1>
         <p className="mt-1.5 text-md text-muted-foreground">
@@ -116,8 +119,8 @@ export function AccountSetup({
       </header>
 
       {/* Identity chip — same layout as the live app's Edit User modal header. */}
-      <div className="mb-5 flex items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2.5">
-        <div className="flex size-9 flex-shrink-0 items-center justify-center rounded-full bg-primary-muted text-sm font-bold text-primary">
+      <div data-slot="account-setup-identity" className="mb-5 flex items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2.5">
+        <div className="flex size-9 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary-ink">
           {initials(invite.email)}
         </div>
         <div className="min-w-0 flex-1">
@@ -127,23 +130,23 @@ export function AccountSetup({
         <RolePill role={invite.role} />
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-3" noValidate>
+      <form data-slot="account-setup-form" onSubmit={handleSubmit} className="space-y-3" noValidate>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="firstName" className={labelClass}>First Name</label>
             <div className="relative">
               <CircleUser className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <input
+              <Input
                 id="firstName"
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
                 placeholder="e.g. Delbin"
                 autoComplete="given-name"
-                className={cn(inputClass, "pl-9", submitted && !firstNameValid && "border-sev-critical")}
+                className={cn(inputClass, "pl-9", submitted && !firstNameValid && "border-severity-critical")}
               />
             </div>
             {submitted && !firstNameValid && (
-              <p className="mt-1 flex items-center gap-1 text-2xs text-sev-critical">
+              <p className="mt-1 flex items-center gap-1 text-2xs text-severity-critical">
                 <CircleAlert className="size-3" /> Enter your first name.
               </p>
             )}
@@ -153,17 +156,17 @@ export function AccountSetup({
             <label htmlFor="lastName" className={labelClass}>Last Name</label>
             <div className="relative">
               <CircleUser className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <input
+              <Input
                 id="lastName"
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
                 placeholder="e.g. Arkar"
                 autoComplete="family-name"
-                className={cn(inputClass, "pl-9", submitted && !lastNameValid && "border-sev-critical")}
+                className={cn(inputClass, "pl-9", submitted && !lastNameValid && "border-severity-critical")}
               />
             </div>
             {submitted && !lastNameValid && (
-              <p className="mt-1 flex items-center gap-1 text-2xs text-sev-critical">
+              <p className="mt-1 flex items-center gap-1 text-2xs text-severity-critical">
                 <CircleAlert className="size-3" /> Enter your last name.
               </p>
             )}
@@ -181,10 +184,10 @@ export function AccountSetup({
             value={departments}
             onChange={setDepartments}
             placeholder="Select departments"
-            className={submitted && departments.length === 0 ? "border-sev-critical" : undefined}
+            className={submitted && departments.length === 0 ? "border-severity-critical" : undefined}
           />
           {submitted && departments.length === 0 && (
-            <p className="mt-1 flex items-center gap-1 text-2xs text-sev-critical">
+            <p className="mt-1 flex items-center gap-1 text-2xs text-severity-critical">
               <CircleAlert className="size-3" /> Select at least one department.
             </p>
           )}
@@ -193,23 +196,25 @@ export function AccountSetup({
         <div>
           <label htmlFor="password" className={labelClass}>Password</label>
           <div className="relative">
-            <input
+            <Input
               id="password"
               type={showPw ? "text" : "password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="At least 8 characters"
               autoComplete="new-password"
-              className={cn(inputClass, "pr-10", submitted && !pwLongEnough && "border-sev-critical")}
+              className={cn(inputClass, "pr-10", submitted && !pwLongEnough && "border-severity-critical")}
             />
-            <button
+            <Button
+              variant="ghost"
+              size="icon-xs"
               type="button"
               onClick={() => setShowPw((v) => !v)}
               aria-label={showPw ? "Hide password" : "Show password"}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+              className="absolute right-2.5 top-1/2 size-auto -translate-y-1/2 p-0 text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground active:not-aria-[haspopup]:-translate-y-1/2 dark:hover:bg-transparent"
             >
               {showPw ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-            </button>
+            </Button>
           </div>
           {password.length > 0 && (
             <div className="mt-1.5">
@@ -233,17 +238,17 @@ export function AccountSetup({
 
         <div>
           <label htmlFor="confirm" className={labelClass}>Confirm Password</label>
-          <input
+          <Input
             id="confirm"
             type={showPw ? "text" : "password"}
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
             placeholder="Re-enter your password"
             autoComplete="new-password"
-            className={cn(inputClass, confirm.length > 0 && !pwMatches && "border-sev-critical")}
+            className={cn(inputClass, confirm.length > 0 && !pwMatches && "border-severity-critical")}
           />
           {confirm.length > 0 && !pwMatches && (
-            <p className="mt-1 flex items-center gap-1 text-2xs text-sev-critical">
+            <p className="mt-1 flex items-center gap-1 text-2xs text-severity-critical">
               <CircleAlert className="size-3" /> Passwords don't match.
             </p>
           )}
@@ -254,8 +259,8 @@ export function AccountSetup({
           <Checkbox id="terms" checked={agreed} onCheckedChange={(v) => setAgreed(v === true)} />
           <span className="text-sm text-foreground">
             I agree to the{" "}
-            <a href="#" className="font-medium text-primary underline hover:text-primary-hover">Terms of Service</a> and{" "}
-            <a href="#" className="font-medium text-primary underline hover:text-primary-hover">Privacy Policy</a>.
+            <a href="#" className="font-medium text-primary-ink underline hover:text-primary-hover">Terms of Service</a> and{" "}
+            <a href="#" className="font-medium text-primary-ink underline hover:text-primary-hover">Privacy Policy</a>.
           </span>
         </label>
 

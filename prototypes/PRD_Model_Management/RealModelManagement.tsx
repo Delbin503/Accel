@@ -1,8 +1,8 @@
 import * as React from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Button } from "@/components/ui/button";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { Button } from "@accel/ui/components/ui/button";
 import ModelManagementPage from "@/pages/model-management";
 import { ModelSkeleton, ErrorState, NoResultsState, type ForcedState } from "./shared";
 
@@ -38,7 +38,7 @@ export default function RealModelManagement({
     return <ModelManagementPage key={forced} forcedState={forced === "empty" ? "empty" : "normal"} />;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="model-management-page" className="flex flex-col gap-4">
       <StateHeader loading={forced === "loading"} />
       {forced === "loading" && <ModelSkeleton />}
       {forced === "noresults" && (

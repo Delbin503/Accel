@@ -2,9 +2,10 @@ import * as React from "react";
 import type { LucideIcon } from "lucide-react";
 import { Bell, Brain, Building2, Clock, Command, Database, ShieldCheck, Users, Video, Webhook } from "lucide-react";
 
-import { PageHeader } from "@/components/layout/PageHeader";
-import { EmptyState } from "@/components/shared/EmptyState";
-import { cn } from "@/lib/utils";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { EmptyState } from "@accel/ui/components/shared/EmptyState";
+import { cn } from "@accel/ui/lib/utils";
+import { ItemButton } from "@accel/ui/components/ui/item";
 import { QuickActionsSection } from "./QuickActionsSection";
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -51,47 +52,49 @@ export default function QuickActionsConfigPage() {
   const current = SECTIONS.find((s) => s.key === section);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div data-slot="quick-actions-config-page" className="flex flex-col gap-5">
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>System Configuration</PageHeader.Title>
         </PageHeader.Content>
       </PageHeader>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[240px_1fr]">
-        <nav className="flex flex-col gap-1 self-start rounded-xl border border-border bg-card p-1.5">
+      <div data-slot="quick-actions-config-page-content" className="grid grid-cols-1 gap-4 lg:grid-cols-[240px_1fr]">
+        <nav data-slot="quick-actions-config-page-nav" className="flex flex-col gap-1 self-start rounded-xl border border-border bg-card p-1.5">
           {SECTIONS.map((s) => {
             const Icon = s.icon;
             const active = section === s.key;
             return (
-              <button
+              <ItemButton
+                variant="plain"
+                selected={active}
                 key={s.key}
                 onClick={() => setSection(s.key)}
                 className={cn(
                   "flex items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors duration-[var(--duration-fast)] ease-standard",
                   active
-                    ? "bg-primary/10 text-primary"
+                    ? "bg-primary/10 text-primary-ink"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
               >
-                <Icon className={cn("mt-0.5 size-4 flex-shrink-0", active && "text-primary")} />
+                <Icon className={cn("mt-0.5 size-4 flex-shrink-0", active && "text-primary-ink")} />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold leading-tight">{s.label}</p>
                   <p
                     className={cn(
                       "mt-0.5 text-2xs leading-snug",
-                      active ? "text-primary/70" : "text-muted-foreground/70"
+                      active ? "text-primary-ink/70" : "text-muted-foreground"
                     )}
                   >
                     {s.description}
                   </p>
                 </div>
-              </button>
+              </ItemButton>
             );
           })}
         </nav>
 
-        <div className="min-w-0">
+        <div data-slot="quick-actions-config-page-panel" className="min-w-0">
           {section === "quick-actions" ? (
             <QuickActionsSection />
           ) : (

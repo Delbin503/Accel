@@ -1,9 +1,10 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowUpRight, Crosshair, Maximize2, MapPinned, Users } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+import { ArrowUpRight, Maximize2, MapPinned, Users } from "lucide-react";
+import { Button } from "@accel/ui/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
+import { KpiCard } from "@accel/ui/components/shared/KpiCard";
+import { cn } from "@accel/ui/lib/utils";
 import { mapLabel, useReidMapsStore } from "./reidMaps";
 import { MapExpandModal, TrackMap, TrackRow } from "./ReidTracking";
 import { TRAIL_SEC, allTrackStates, personCounts, type TrackState } from "./weaponTracks";
@@ -36,9 +37,9 @@ export function ReidMapPanel() {
   const personTotal = Object.values(persons).reduce((t, n) => t + n, 0);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-        <MapPinned className="size-4 shrink-0 text-primary" />
+    <div data-slot="reid-map-panel" className="overflow-hidden rounded-xl border border-border bg-card">
+      <div data-slot="reid-map-panel-header" className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+        <MapPinned className="size-4 shrink-0 text-primary-ink" />
         <span className="text-base font-bold text-foreground">Re-ID Map</span>
         <span className="flex items-center gap-1 text-2xs font-semibold uppercase tracking-wider text-success">
           <span className="size-1.5 animate-pulse rounded-full bg-success" />Live
@@ -69,53 +70,47 @@ export function ReidMapPanel() {
       </div>
 
       {!map ? (
-        <div className="flex flex-col items-center gap-2 px-4 py-10 text-center text-sm text-muted-foreground">
+        <div data-slot="reid-map-panel-empty" className="flex flex-col items-center gap-2 px-4 py-10 text-center text-sm text-muted-foreground">
           <MapPinned className="size-5" />
           No Re-ID map deployed yet. Deploy the Re-ID model with a calibrated site map to see it here.
         </div>
       ) : (
         /* Three columns when wide — counts, map, the weapons on it —
            stretched to one height; stacked when narrow. */
-        <div className="grid grid-cols-1 gap-4 p-4 @3xl:grid-cols-[minmax(0,180px)_minmax(0,1fr)_minmax(0,320px)]">
-          <div className="grid grid-cols-2 gap-3 @3xl:grid-cols-1 @3xl:grid-rows-2">
-            <div className="relative flex flex-col overflow-hidden rounded-xl border border-border bg-background p-4">
-              <div className="absolute inset-x-0 top-0 h-0.5 bg-info" />
-              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><Users className="size-3.5 text-info" />Persons</p>
-              <p className="mt-2 text-4xl font-bold leading-none text-info">{personTotal}</p>
-              <p className="mt-auto pt-2 text-2xs text-muted-foreground">inside the map now</p>
-            </div>
-            <div className="relative flex flex-col overflow-hidden rounded-xl border border-border bg-background p-4">
-              <div className="absolute inset-x-0 top-0 h-0.5 bg-sev-critical" />
-              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><Crosshair className="size-3.5 text-sev-critical" />Weapons</p>
-              <p className={cn("mt-2 text-4xl font-bold leading-none", onMap.length ? "text-sev-critical" : "text-foreground")}>{onMap.length}</p>
-              <p className="mt-auto pt-2 text-2xs text-muted-foreground">tracked on this map</p>
-            </div>
+        <div data-slot="reid-map-panel-content" className="grid grid-cols-1 gap-4 p-4 @3xl:grid-cols-[minmax(0,180px)_minmax(0,1fr)_minmax(0,320px)]">
+          <div data-slot="reid-map-panel-kpis" className="grid grid-cols-2 gap-3 @3xl:grid-cols-1 @3xl:grid-rows-2">
+            {/* Same shared KPI card as the dashboard's status strip and visitor
+                counts; bg-background keeps them distinct inside this panel, and
+                h-full fills the two rows beside the map instead of leaving the
+                card's fixed height stranded in a taller column. */}
+            <KpiCard label="Persons" value={personTotal} sub="inside the map now" tone="info" className="h-full min-h-[120px] bg-background" />
+            <KpiCard label="Weapons" value={onMap.length} sub="tracked on this map" tone="severity-critical" className="h-full min-h-[120px] bg-background" />
           </div>
 
-          <div className="flex min-w-0 flex-col gap-2">
-            <button
+          <div data-slot="reid-map-panel-map" className="flex min-w-0 flex-col gap-2">
+            <Button variant="ghost" size="icon-xs"
               type="button"
               onClick={() => setOpen(true)}
               aria-label="Enlarge map"
               // Capped in height when wide, so the panel stays compact; the map keeps its shape, centred.
-              className="block w-full overflow-hidden rounded-lg border border-border bg-neutral-900 transition-colors hover:border-primary/50 @3xl:h-72 @3xl:[&>svg]:h-full"
+              className="block w-full overflow-hidden rounded-lg border border-border bg-media-raised transition-colors hover:border-primary/50 @3xl:h-72 @3xl:[&>svg]:h-full"
             >
               <TrackMap map={map} states={onMap} focusId={pinned?.track.id ?? null} size="mini" persons={persons} />
-            </button>
+            </Button>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted-foreground">
               <span className="flex items-center gap-1"><Users className="size-3 text-info" />people in each camera's zone</span>
-              <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-sev-critical" />weapon, last {TRAIL_SEC} s</span>
-              {pinned && <span className="flex items-center gap-1"><span className="size-2 rounded-full border border-neutral-100 bg-sev-critical" />{pinned.track.id} selected</span>}
+              <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-severity-critical" />weapon, last {TRAIL_SEC} s</span>
+              {pinned && <span className="flex items-center gap-1"><span className="size-2 rounded-full border border-media-foreground/95 bg-severity-critical" />{pinned.track.id} selected</span>}
             </div>
           </div>
 
           {/* Out of flow when wide, so a long list scrolls instead of stretching the row. */}
-          <div className="relative min-w-0">
+          <div data-slot="reid-map-panel-track-list" className="relative min-w-0">
             <div className="flex max-h-80 min-w-0 flex-col rounded-xl border border-border bg-background @3xl:absolute @3xl:inset-0 @3xl:max-h-none">
               <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
                 <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Weapons on this map · {onMap.length}</p>
                 {pinned && (
-                  <button type="button" onClick={() => setPinnedId(null)} className="text-2xs font-semibold text-primary hover:underline">Clear selection</button>
+                  <Button variant="link" type="button" onClick={() => setPinnedId(null)} className="h-auto p-0 border-0 text-2xs font-semibold text-primary-ink hover:underline">Clear selection</Button>
                 )}
               </div>
               {/* The same rows as the enlarged map's list; picking one highlights it on the map. */}

@@ -1,23 +1,24 @@
 import * as React from "react";
+import { ItemButton } from "@accel/ui/components/ui/item";
 import { ChevronDown, Pencil, Plus, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
 import {
   Modal,
   ModalContent,
   ModalHeader,
   ModalBody,
   ModalFooter,
-} from "@/components/shared/Modal";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+} from "@accel/ui/components/shared/Modal";
+import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+} from "@accel/ui/components/ui/select";
+import { cn } from "@accel/ui/lib/utils";
 import { newCondition, templateFor } from "@/lib/ruleTemplates";
 import {
   CONDITION_PARAM_META,
@@ -55,11 +56,11 @@ function MultiSelect({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
+        <ItemButton variant="plain"
           type="button"
           aria-invalid={invalid}
           className={cn(
-            "flex min-h-10 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-1.5 text-left text-base transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-input/30",
+            "min-h-10 justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-1.5 text-left text-base transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-input/30",
             invalid && "border-destructive"
           )}
         >
@@ -78,7 +79,7 @@ function MultiSelect({
                       mono && "font-mono",
                       locked
                         ? "border-border bg-muted text-muted-foreground"
-                        : "border-primary/30 bg-primary/10 text-primary"
+                        : "border-primary/30 bg-primary/10 text-primary-ink"
                     )}
                   >
                     {label}
@@ -97,23 +98,23 @@ function MultiSelect({
             </span>
           )}
           <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-        </button>
+        </ItemButton>
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="max-h-[260px] w-[--radix-popover-trigger-width] min-w-56 overflow-y-auto p-1.5"
+        className="max-h-[260px] w-(--radix-popover-trigger-width) min-w-56 overflow-y-auto p-1.5"
       >
         {options.map((o) => {
           const checked = values.includes(o.value);
           const locked = lockedValues.includes(o.value);
           return (
-            <button
+            <ItemButton variant="plain"
               key={o.value}
               type="button"
               disabled={locked}
               onClick={() => !locked && onToggle(o.value)}
               className={cn(
-                "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base transition-colors",
+                "gap-2 rounded px-2 py-1.5 text-base transition-colors",
                 locked ? "cursor-not-allowed opacity-60" : "hover:bg-muted"
               )}
             >
@@ -123,11 +124,11 @@ function MultiSelect({
                   checked ? "border-primary bg-primary" : "border-border"
                 )}
               >
-                {checked && <span className="size-1.5 rounded-[1px] bg-primary-foreground" />}
+                {checked && <span className="size-1.5 rounded-xs bg-primary-foreground" />}
               </span>
               <span className={cn("flex-1", mono && "font-mono text-sm")}>{o.label}</span>
               {locked && <span className="text-2xs text-muted-foreground">always</span>}
-            </button>
+            </ItemButton>
           );
         })}
       </PopoverContent>
@@ -245,7 +246,7 @@ export function ConditionModal({
               </p>
             )}
             {errors.templateId && (
-              <p className="mt-1 text-xs text-sev-critical">{errors.templateId}</p>
+              <p className="mt-1 text-xs text-severity-critical">{errors.templateId}</p>
             )}
           </div>
 
@@ -269,7 +270,7 @@ export function ConditionModal({
               Object classes and confidence are always carried. Add the rest as the event needs them.
             </p>
             {errors.parameters && (
-              <p className="mt-1 text-xs text-sev-critical">{errors.parameters}</p>
+              <p className="mt-1 text-xs text-severity-critical">{errors.parameters}</p>
             )}
           </div>
 
@@ -287,7 +288,7 @@ export function ConditionModal({
               mono
             />
             {errors.objectClasses && (
-              <p className="mt-1 text-xs text-sev-critical">{errors.objectClasses}</p>
+              <p className="mt-1 text-xs text-severity-critical">{errors.objectClasses}</p>
             )}
           </div>
 
@@ -312,7 +313,7 @@ export function ConditionModal({
               <span className="shrink-0 text-base text-muted-foreground">%</span>
             </div>
             {errors.confidence && (
-              <p className="mt-1 text-xs text-sev-critical">{errors.confidence}</p>
+              <p className="mt-1 text-xs text-severity-critical">{errors.confidence}</p>
             )}
           </div>
 
@@ -388,9 +389,6 @@ export function ConditionModal({
           )}
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
           <Button size="sm" onClick={submit}>
             {isNew ? "Add Condition" : "Save Condition"}
           </Button>
@@ -423,33 +421,33 @@ function ConditionCard({
   ].filter(Boolean);
 
   return (
-    <div className="rounded-lg border border-border bg-background px-3.5 py-3">
-      <div className="flex items-start justify-between gap-3">
+    <div data-slot="condition-card" className="rounded-lg border border-border bg-background px-3.5 py-3">
+      <div data-slot="condition-card-header" className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="truncate text-base font-semibold text-foreground">
             {template?.name ?? condition.templateId}
           </p>
           <p className="truncate font-mono text-2xs text-muted-foreground">{condition.templateId}</p>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <button
+        <div data-slot="condition-card-actions" className="flex shrink-0 items-center gap-1">
+          <Button variant="outline" size="icon-sm"
             type="button"
             onClick={onEdit}
             aria-label={`Edit ${template?.name ?? "condition"}`}
             title="Edit condition"
-            className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
+            className="size-7 rounded border border-border bg-transparent text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary-ink dark:border-border dark:bg-transparent dark:hover:border-primary/40 dark:hover:bg-primary/10"
           >
             <Pencil className="size-3" />
-          </button>
-          <button
+          </Button>
+          <Button variant="outline" size="icon-sm"
             type="button"
             onClick={onRemove}
             aria-label={`Remove ${template?.name ?? "condition"}`}
             title="Remove condition"
-            className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground transition-colors hover:border-sev-critical/40 hover:bg-sev-critical/10 hover:text-sev-critical"
+            className="size-7 rounded border border-border bg-transparent text-muted-foreground transition-colors hover:border-severity-critical/40 hover:bg-severity-critical/10 hover:text-severity-critical dark:border-border dark:bg-transparent dark:hover:border-severity-critical/40 dark:hover:bg-severity-critical/10"
           >
             <X className="size-3" />
-          </button>
+          </Button>
         </div>
       </div>
       <p className="mt-1.5 truncate text-sm text-muted-foreground">{summary.join(" · ")}</p>
@@ -484,8 +482,8 @@ export function RuleConditions({
   }
 
   return (
-    <div>
-      <div className="mb-4 flex items-center justify-between gap-3">
+    <div data-slot="rule-conditions">
+      <div data-slot="rule-conditions-header" className="mb-4 flex items-center justify-between gap-3">
         <h2 className="text-lg font-bold text-foreground">Rule Conditions</h2>
         <Button variant="outline" size="sm" onClick={add} className="gap-1.5">
           <Plus className="size-3.5" />
@@ -494,21 +492,21 @@ export function RuleConditions({
       </div>
 
       {conditions.length === 0 ? (
-        <button
+        <ItemButton variant="plain"
           type="button"
           onClick={add}
           className={cn(
-            "group flex min-h-[160px] w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-muted-foreground transition-colors hover:text-foreground",
-            invalid ? "border-sev-critical" : "border-border"
+            "group min-h-[160px] flex-col justify-center gap-2 rounded-xl border border-dashed text-center text-muted-foreground transition-colors hover:text-foreground",
+            invalid ? "border-severity-critical" : "border-border"
           )}
         >
-          <div className="flex size-10 items-center justify-center rounded-full border border-border transition-colors group-hover:border-primary group-hover:bg-primary/10 group-hover:text-primary">
+          <div className="flex size-10 items-center justify-center rounded-full border border-border transition-colors group-hover:border-primary group-hover:bg-primary/10 group-hover:text-primary-ink">
             <Plus className="size-4" />
           </div>
           <p className="text-base">Add your first condition</p>
-        </button>
+        </ItemButton>
       ) : (
-        <div className="space-y-2">
+        <div data-slot="rule-conditions-list" className="space-y-2">
           {conditions.map((c) => (
             <ConditionCard
               key={c.id}
@@ -521,7 +519,7 @@ export function RuleConditions({
       )}
 
       {invalid && conditions.length === 0 && (
-        <p className="mt-1 text-xs text-sev-critical">Add at least one condition.</p>
+        <p className="mt-1 text-xs text-severity-critical">Add at least one condition.</p>
       )}
 
       {editing && (

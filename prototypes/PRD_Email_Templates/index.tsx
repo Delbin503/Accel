@@ -9,8 +9,8 @@ import {
   SelectLabel,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+} from "@accel/ui/components/ui/select";
+import { cn } from "@accel/ui/lib/utils";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 import { OwnershipLanding } from "./OwnershipLanding";
 import "./proto.css";
@@ -22,6 +22,7 @@ import passwordResetHtml from "./templates/password-reset-request.html?raw";
 import passwordChangedHtml from "./templates/password-changed.html?raw";
 import twoFaHtml from "./templates/2fa-changed.html?raw";
 import welcomeHtml from "./templates/welcome.html?raw";
+import welcomeNewAccountHtml from "./templates/welcome-new-account.html?raw";
 import roleChangedHtml from "./templates/role-changed.html?raw";
 import ownershipHtml from "./templates/ownership-transfer.html?raw";
 import ownershipCodeHtml from "./templates/ownership-transfer-code.html?raw";
@@ -30,7 +31,10 @@ import ownershipDeclinedHtml from "./templates/ownership-transfer-declined.html?
 import accountDeletionRequestHtml from "./templates/account-deletion-request.html?raw";
 import accountDeletedHtml from "./templates/account-deleted.html?raw";
 import updatePaymentMethodHtml from "./templates/update-payment-method.html?raw";
+import paymentSuccessfulHtml from "./templates/payment-successful.html?raw";
+import planChangedHtml from "./templates/plan-changed.html?raw";
 import incidentCaseReportHtml from "./templates/incident-case-report.html?raw";
+import runAnalysisReportHtml from "./templates/run-analysis-report.html?raw";
 import criticalIncidentHtml from "./templates/critical-incident.html?raw";
 import dailyDigestHtml from "./templates/daily-activity-digest.html?raw";
 import dailyReportHtml from "./templates/daily-activity-report.html?raw";
@@ -130,6 +134,20 @@ const TEMPLATES: Template[] = [
     mergeTags: ["{{firstName}}", "{{action}}", "{{changedAt}}", "{{email}}", "{{securityUrl}}", "{{supportEmail}}", "{{webviewUrl}}"],
     file: "templates/2fa-changed.html",
     html: twoFaHtml,
+  },
+  {
+    id: "welcome-new-account",
+    name: "Welcome / New Account",
+    kind: "email",
+    subject: "Welcome to Accel, {{firstName}}",
+    category: "Account & Authentication",
+    priority: "P1",
+    whenSent:
+      "Once, when someone signs up for Accel themselves (Cloud onboarding: Sign Up → Verify email) and the account is created. Walks them through the rest of setup — Create site → Choose plan → Invite team.",
+    audience: "The new self-serve user, who becomes the workspace Owner.",
+    mergeTags: ["{{firstName}}", "{{email}}", "{{signInMethod}}", "{{createdAt}}", "{{setupUrl}}", "{{helpUrl}}", "{{supportEmail}}", "{{webviewUrl}}"],
+    file: "templates/welcome-new-account.html",
+    html: welcomeNewAccountHtml,
   },
   {
     id: "welcome",
@@ -273,6 +291,34 @@ const TEMPLATES: Template[] = [
     html: updatePaymentMethodHtml,
   },
   {
+    id: "payment-successful",
+    name: "Payment Successful",
+    kind: "email",
+    subject: "Payment successful · {{planName}}",
+    category: "Billing & Subscription",
+    priority: "P1",
+    whenSent:
+      "When a subscription charge goes through: checkout at sign-up (alongside the in-app Payment successful modal), each renewal, and the prorated charge on an upgrade. The paid invoice PDF is attached.",
+    audience: "The workspace Owner / billing contact.",
+    mergeTags: ["{{firstName}}", "{{orgName}}", "{{planName}}", "{{billingCycle}}", "{{amountPaid}}", "{{billingPeriod}}", "{{cardBrand}}", "{{cardLast4}}", "{{invoiceId}}", "{{paidAt}}", "{{nextChargeDate}}", "{{nextChargeAmount}}", "{{invoiceUrl}}", "{{supportEmail}}", "{{webviewUrl}}"],
+    file: "templates/payment-successful.html",
+    html: paymentSuccessfulHtml,
+  },
+  {
+    id: "plan-changed",
+    name: "Plan Changed",
+    kind: "email",
+    subject: "Your Accel plan is changing to {{newPlan}}",
+    category: "Billing & Subscription",
+    priority: "P1",
+    whenSent:
+      "When the Owner switches plan from Billing → Change plan — an upgrade (charged now) or a downgrade (from the renewal date), including what the Reduce usage modal let go of.",
+    audience: "The workspace Owner / billing contact.",
+    mergeTags: ["{{firstName}}", "{{orgName}}", "{{oldPlan}}", "{{newPlan}}", "{{newPrice}}", "{{effectiveDate}}", "{{newLimits}}", "{{usageChanges}}", "{{changedBy}}", "{{changedAt}}", "{{billingUrl}}", "{{supportEmail}}", "{{webviewUrl}}"],
+    file: "templates/plan-changed.html",
+    html: planChangedHtml,
+  },
+  {
     id: "critical-incident",
     name: "Critical Incident Alert",
     kind: "email",
@@ -369,6 +415,24 @@ const TEMPLATES: Template[] = [
     file: "templates/incident-case-report.html",
     html: incidentCaseReportHtml,
   },
+  {
+    id: "run-analysis-report",
+    name: "Run Analysis Report",
+    kind: "document",
+    subject: "test-run-analysis-12-nov-2026-part-2 — Run Analysis Report",
+    category: "Document export",
+    priority: "P1",
+    whenSent:
+      "On demand — Run Analysis → a finished run → Export PDF. Opens in a new tab and goes straight to the print dialog.",
+    audience: "Whoever reviews or approves the run; follows the email look so it reads as part of the same family.",
+    mergeTags: [
+      "{{runId}}", "{{runName}}", "{{verdict}}", "{{modelName}}", "{{vlmName}}", "{{startedBy}}",
+      "{{completedAt}}", "{{runtime}}", "{{score}}", "{{stepsPassed}}", "{{stepsTotal}}",
+      "{{rulesTriggered}}", "{{rulesTotal}}", "{{clipSeconds}}", "{{exportedAt}}",
+    ],
+    file: "templates/run-analysis-report.html",
+    html: runAnalysisReportHtml,
+  },
 ];
 
 /**
@@ -393,7 +457,7 @@ function applyPreviewScheme(html: string, scheme: "light" | "dark"): string {
 const CATEGORIES = [...new Set(TEMPLATES.map((t) => t.category))];
 
 const PRIORITY_STYLES: Record<Template["priority"], string> = {
-  P1: "bg-sev-critical/15 text-sev-critical",
+  P1: "bg-severity-critical/15 text-severity-critical",
   P2: "bg-warning/15 text-warning",
   P3: "bg-muted text-muted-foreground",
 };
@@ -657,7 +721,7 @@ function App() {
                   onClick={() => setId(attachment.templateId)}
                   className="mt-2.5 flex items-center gap-2.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-left transition-colors hover:border-primary/50"
                 >
-                  <span className="flex h-7 w-6 items-center justify-center rounded-sm bg-sev-critical text-3xs font-bold text-primary-foreground">
+                  <span className="flex h-7 w-6 items-center justify-center rounded-sm bg-severity-critical text-3xs font-bold text-primary-foreground">
                     PDF
                   </span>
                   <span className="flex flex-col">

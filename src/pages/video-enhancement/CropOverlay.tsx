@@ -1,5 +1,5 @@
 import * as React from "react";
-import { cn } from "@/lib/utils";
+import { cn } from "@accel/ui/lib/utils";
 import { dragRect, type CropRect, type Handle } from "./cropRect";
 
 /* The box drawn over the video while cropping. Drag inside it to move it,
@@ -58,7 +58,7 @@ export function CropOverlay({
   const pct = (v: number) => `${v * 100}%`;
 
   return (
-    <div
+    <div data-slot="crop-overlay"
       ref={frameRef}
       className="absolute inset-0 touch-none select-none"
       onPointerDown={begin}
@@ -66,17 +66,17 @@ export function CropOverlay({
       onPointerUp={end}
       onPointerCancel={end}
     >
-      <div
+      <div data-slot="crop-overlay-box"
         className="absolute cursor-move border-2 border-primary shadow-[0_0_0_9999px_rgb(0_0_0/0.55)]"
         style={{ left: pct(rect.x), top: pct(rect.y), width: pct(rect.w), height: pct(rect.h) }}
         data-handle="move"
       >
         {/* Rule-of-thirds guides */}
-        <div className="pointer-events-none absolute inset-0">
-          <div className="absolute inset-y-0 left-1/3 w-px bg-white/30" />
-          <div className="absolute inset-y-0 left-2/3 w-px bg-white/30" />
-          <div className="absolute inset-x-0 top-1/3 h-px bg-white/30" />
-          <div className="absolute inset-x-0 top-2/3 h-px bg-white/30" />
+        <div data-slot="crop-overlay-guides" className="pointer-events-none absolute inset-0">
+          <div className="absolute inset-y-0 left-1/3 w-px bg-media-foreground/30" />
+          <div className="absolute inset-y-0 left-2/3 w-px bg-media-foreground/30" />
+          <div className="absolute inset-x-0 top-1/3 h-px bg-media-foreground/30" />
+          <div className="absolute inset-x-0 top-2/3 h-px bg-media-foreground/30" />
         </div>
         {CORNERS.map((h) => (
           <span
@@ -92,7 +92,7 @@ export function CropOverlay({
         {/* Size label sits above the box, or just inside it when the box is at the top edge. */}
         <span
           className={cn(
-            "pointer-events-none absolute left-0 rounded bg-primary px-1.5 py-px font-mono text-3xs font-bold text-primary-foreground",
+            "pointer-events-none absolute left-0 rounded bg-primary-fill px-1.5 py-px font-mono text-3xs font-bold text-primary-foreground",
             rect.y < 0.08 ? "left-1 top-1" : "-top-6"
           )}
         >

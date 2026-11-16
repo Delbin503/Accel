@@ -28,34 +28,33 @@ import {
   ShieldCheck,
   CircleUser,
   Phone,
-  Search,
   ChevronDown,
   Lock as LockIcon,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/components/ui/popover";
+} from "@accel/ui/components/ui/popover";
 import {
   Modal,
   ModalContent,
   ModalHeader,
   ModalBody,
   ModalFooter,
-} from "@/components/shared/Modal";
+} from "@accel/ui/components/shared/Modal";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { TimeSelect } from "@/components/shared/TimeSelect";
-import { cn } from "@/lib/utils";
+} from "@accel/ui/components/ui/select";
+import { Textarea } from "@accel/ui/components/ui/textarea";
+import { TimeSelect } from "@accel/ui/components/shared/TimeSelect";
+import { cn } from "@accel/ui/lib/utils";
 import { TIMEZONES, DEFAULT_TIMEZONE } from "@/lib/timezones";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useSitesStore } from "@/stores/useSitesStore";
@@ -69,13 +68,21 @@ import {
 } from "@/mocks/cloudPlans";
 import { USER_ROLE_DESCRIPTIONS, USER_ROLE_LABELS } from "@/mocks/users";
 import { SeatStrip, type SeatUsage } from "@/pages/user-management";
-import { SetupCompleteModal } from "@/components/shared/SetupCompleteModal";
+import { SetupCompleteModal } from "@/components/app/SetupCompleteModal";
+import { PaymentSuccessModal, type PaymentReceipt } from "@/components/app/PaymentSuccessModal";
 import type { UserRole } from "@/types/users";
 import { makeBlankSite } from "@/mocks/sites";
-import { AuthBackground } from "@/components/shared/AuthBackground";
-import { AuthStepBar, type AuthStepKey } from "@/components/shared/AuthStepBar";
-import { PasswordStrengthBar, isStrongPassword } from "@/components/shared/PasswordStrengthBar";
-import { TruncatedText } from "@/components/shared/TruncatedText";
+import { AuthBackground } from "@/components/app/AuthBackground";
+import { AuthStepBar, type AuthStepKey } from "@/components/app/AuthStepBar";
+import { PasswordStrengthBar } from "@accel/ui/components/shared/PasswordStrengthBar";
+import { isStrongPassword } from "@accel/ui/components/shared/password-strength";
+import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
+import { Checkbox } from "@accel/ui/components/ui/checkbox";
+import { Switch } from "@accel/ui/components/ui/switch";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { RadioGroup, RadioGroupItem } from "@accel/ui/components/ui/radio-group";
+import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
+import { ToolbarSearch } from "@accel/ui/components/shared/Toolbar";
 
 /* ── Wizard steps ───────────────────────────────────────────────────── */
 type WizardStep = "account" | "plan" | "site" | "team";
@@ -90,7 +97,7 @@ const PLAN_ICONS: Record<CloudPlanId, React.ElementType> = {
 /* Distinct icon colours per cloud tier — the highlighted tier wears the brand accent. */
 const PLAN_COLORS: Record<CloudPlanId, { bg: string; border: string; text: string }> = {
   "starter-cloud": { bg: "bg-info/10", border: "border-info/40", text: "text-info" },
-  "standard-cloud": { bg: "bg-primary/10", border: "border-primary/40", text: "text-primary" },
+  "standard-cloud": { bg: "bg-primary/10", border: "border-primary/40", text: "text-primary-ink" },
   "professional-cloud": { bg: "bg-secondary/10", border: "border-secondary/40", text: "text-secondary" },
 };
 
@@ -124,6 +131,9 @@ interface InviteRow {
   role: InviteRole;
   departments: string[];
 }
+
+/** Members table row: the owner (the person signing up) first, then invites. */
+type MemberTableRow = { kind: "owner"; id: string } | (InviteRow & { kind: "invite" });
 
 /* Same role colour palette used in User Management. */
 const ROLE_STYLES: Record<UserRole, { bg: string; text: string; icon: React.ComponentType<{ className?: string }> }> = {
@@ -194,30 +204,31 @@ function WizardShell({
   currentStep: AuthStepKey;
 }) {
   return (
-    <div className="relative flex min-h-screen flex-col text-foreground">
+    <div data-slot="sign-up-page" className="relative flex min-h-screen flex-col text-foreground">
       <AuthBackground />
 
       {/* Top bar */}
-      <header className="relative z-10 flex items-center justify-between gap-4 px-6 py-3 sm:px-10">
+      <header data-slot="sign-up-page-header" className="relative z-10 flex items-center justify-between gap-4 px-6 py-3 sm:px-10">
         <Link to="/signin" className="flex items-center gap-2">
           <div className="flex size-7 items-center justify-center rounded-md bg-secondary">
-            <Play className="size-3 fill-white text-white" />
+            <Play className="size-3 fill-media-foreground text-media-foreground" />
           </div>
           <p className="text-md font-bold tracking-tight">Accel</p>
         </Link>
         <div className="flex-1 px-4">
           <AuthStepBar current={currentStep} />
         </div>
-        <button
+        <Button
+          variant="outline"
           onClick={onCancel}
-          className="rounded-md border border-border bg-card/40 px-3 py-1.5 text-sm font-semibold text-muted-foreground backdrop-blur-sm transition-colors hover:text-foreground"
+          className="h-auto rounded-md border border-border bg-card/40 px-3 py-1.5 text-sm font-semibold text-muted-foreground backdrop-blur-sm transition-colors hover:bg-card/40 hover:text-foreground dark:border-border dark:bg-card/40 dark:hover:bg-card/40"
         >
           Cancel
-        </button>
+        </Button>
       </header>
 
       {/* Body — content sits near the top, not vertically centred */}
-      <main className="relative z-10 flex flex-1 justify-center px-4 pt-6 pb-8 sm:px-6 sm:pt-10">
+      <main data-slot="sign-up-page-content" className="relative z-10 flex flex-1 justify-center px-4 pt-6 pb-8 sm:px-6 sm:pt-10">
         <div className={cn("w-full", wide ? "max-w-[1024px]" : "max-w-[440px]")}>
           {children}
         </div>
@@ -269,6 +280,8 @@ export default function SignUpPage({
 
   /* Plan + payment */
   const [picked, setPicked] = React.useState<CloudPlanId>("professional-cloud");
+  /* Set once checkout charges the card; shows the payment-success modal before site setup. */
+  const [receipt, setReceipt] = React.useState<PaymentReceipt | null>(null);
   const [cycle, setCycle] = React.useState<"monthly" | "annual">("annual");
   const [cardName, setCardName] = React.useState("");
   const [cardNumber, setCardNumber] = React.useState("");
@@ -416,10 +429,34 @@ export default function SignUpPage({
   function confirmCheckout() {
     setError(null);
     if (!agreedCheckoutTos)
-      return setError("Please accept the Terms to confirm checkout.");
-    toast.success("Subscription activated", {
-      description: `${plan.name} plan · ${cycle === "annual" ? "billed annually" : "billed monthly"}`,
+      return setError("Please accept the Terms of Service and Privacy Policy to confirm checkout.");
+    // Same total as the review step's "Total due today".
+    const monthlyPerSite = cycle === "annual" ? Math.round(plan.pricePerYear / 12) : plan.pricePerMonth;
+    const totalDue = monthlyPerSite + additionalSeats * monthlyPerSeat;
+    const digits = cardNumber.replace(/\s/g, "");
+    const brand = digits.startsWith("4") ? "Visa" : digits.startsWith("5") ? "Mastercard" : digits.startsWith("3") ? "Amex" : "Card";
+    const fmtDay = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    const renewal = new Date();
+    if (cycle === "annual") renewal.setFullYear(renewal.getFullYear() + 1);
+    else renewal.setMonth(renewal.getMonth() + 1);
+    setReceipt({
+      amount: `S$${totalDue.toLocaleString()}`,
+      planName: plan.name,
+      cycle,
+      card: `${brand} ···· ${digits.slice(-4)}`,
+      reference: `INV-${new Date().getFullYear()}-${String(totalDue).padStart(4, "0").slice(-4)}${digits.slice(-2)}`,
+      date: fmtDay(new Date()),
+      renews: fmtDay(renewal),
+      email: email.trim() || undefined,
     });
+  }
+
+  function downloadInvoice(r: PaymentReceipt) {
+    toast.success("Invoice downloaded", { description: `${r.reference}.pdf · ${r.amount}` });
+  }
+
+  function continueAfterPayment() {
+    setReceipt(null);
     setStep("site");
   }
 
@@ -559,7 +596,7 @@ export default function SignUpPage({
           title="Create your account"
           subtitle="Start a free 30-day trial. No credit card needed yet."
         />
-        <form onSubmit={submitAccount} className="mt-7 space-y-4">
+        <form data-slot="sign-up-page-account-form" onSubmit={submitAccount} className="mt-7 space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="First name" icon={CircleUser}>
               <Input
@@ -640,19 +677,18 @@ export default function SignUpPage({
             />
           </Field>
           <label className="flex items-start gap-2 text-sm text-muted-foreground">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={agreedTos}
-              onChange={(e) => setAgreedTos(e.target.checked)}
-              className="mt-0.5 size-3.5 accent-primary"
+              onCheckedChange={(c) => setAgreedTos(c === true)}
+              className="mt-0.5 size-3.5"
             />
             <span>
               I agree to the{" "}
-              <a href="#" className="font-semibold text-primary underline">
+              <a href="#" className="font-semibold text-primary-ink underline">
                 Terms of Service
               </a>{" "}
               and{" "}
-              <a href="#" className="font-semibold text-primary underline">
+              <a href="#" className="font-semibold text-primary-ink underline">
                 Privacy Policy
               </a>
               .
@@ -684,11 +720,11 @@ export default function SignUpPage({
             )}
           </Button>
         </form>
-        <p className="mt-6 text-center text-sm text-muted-foreground">
+        <p data-slot="sign-up-page-footer" className="mt-6 text-center text-sm text-muted-foreground">
           Already have an account?{" "}
           <Link
             to="/signin"
-            className="font-semibold text-primary hover:underline"
+            className="font-semibold text-primary-ink hover:underline"
           >
             Sign in
           </Link>
@@ -711,13 +747,13 @@ export default function SignUpPage({
             </>
           }
         />
-        <form onSubmit={submitOtp} className="mt-6 space-y-5">
+        <form data-slot="sign-up-page-otp-form" onSubmit={submitOtp} className="mt-6 space-y-5">
           <div
             onPaste={otpPaste}
             className="flex items-center justify-center gap-2"
           >
             {otp.map((d, i) => (
-              <input
+              <Input
                 key={i}
                 ref={(el) => {
                   otpRefs.current[i] = el;
@@ -729,7 +765,7 @@ export default function SignUpPage({
                 maxLength={1}
                 className={cn(
                   "h-12 w-11 rounded-md border border-input bg-background text-center font-mono text-2xl font-bold text-foreground outline-none transition-colors",
-                  "focus:border-primary focus:ring-2 focus:ring-primary/30"
+                  "px-0 py-0 shadow-none focus:border-primary focus:ring-2 focus:ring-primary/30 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 md:text-2xl dark:bg-background"
                 )}
               />
             ))}
@@ -738,18 +774,19 @@ export default function SignUpPage({
           <Button type="submit" className="h-10 w-full gap-2 text-base">
             Verify & Continue <ArrowRight className="size-3.5" />
           </Button>
-          <button
+          <Button
+            variant="link"
             type="button"
             onClick={() =>
               toast.message("Code re-sent", {
                 description: `A new code was sent to ${email}.`,
               })
             }
-            className="group block w-full text-center text-sm text-muted-foreground"
+            className="group h-auto w-full gap-1 border-0 p-0 text-sm font-normal text-muted-foreground hover:no-underline"
           >
             Didn't get it?{" "}
-            <span className="font-semibold underline transition-colors group-hover:text-primary">Resend code</span>
-          </button>
+            <span className="font-semibold underline transition-colors group-hover:text-primary-ink">Resend code</span>
+          </Button>
         </form>
       </WizardShell>
     );
@@ -764,7 +801,7 @@ export default function SignUpPage({
           title="Select a Plan"
           subtitle="Pick the plan that fits your needs. Upgrade or add seats any time."
         />
-        <div className="mt-5 flex items-center gap-2">
+        <div data-slot="sign-up-page-billing-cycle" className="mt-5 flex items-center gap-2">
           <span
             className={cn(
               "text-sm font-semibold",
@@ -773,22 +810,11 @@ export default function SignUpPage({
           >
             Monthly
           </span>
-          <button
-            onClick={() =>
-              setCycle((c) => (c === "monthly" ? "annual" : "monthly"))
-            }
-            className={cn(
-              "relative h-5 w-9 rounded-full transition-colors",
-              cycle === "annual" ? "bg-primary" : "bg-muted"
-            )}
-          >
-            <span
-              className={cn(
-                "absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform",
-                cycle === "annual" && "translate-x-4"
-              )}
-            />
-          </button>
+          <Switch
+            checked={cycle === "annual"}
+            onCheckedChange={(on) => setCycle(on ? "annual" : "monthly")}
+            aria-label="Bill annually"
+          />
           <span
             className={cn(
               "text-sm font-semibold",
@@ -804,7 +830,7 @@ export default function SignUpPage({
           )}
         </div>
 
-        <div className="mt-5 grid grid-cols-1 items-stretch gap-4 lg:grid-cols-3">
+        <div data-slot="sign-up-page-plans" className="mt-5 grid grid-cols-1 items-stretch gap-4 lg:grid-cols-3">
           {CLOUD_PLANS.map((p) => {
             const Icon = PLAN_ICONS[p.id];
             const color = PLAN_COLORS[p.id];
@@ -814,19 +840,20 @@ export default function SignUpPage({
                 ? Math.round(p.pricePerYear / 12)
                 : p.pricePerMonth;
             return (
-              <button
+              <ItemButton
+                variant="plain"
+                selected={selected}
                 key={p.id}
                 onClick={() => setPicked(p.id)}
-                aria-pressed={selected}
                 className={cn(
-                  "relative flex flex-col rounded-xl border-2 bg-card/40 p-5 text-left backdrop-blur-sm transition-all",
+                  "relative flex-col items-stretch gap-0 rounded-xl border-2 bg-card/40 p-5 backdrop-blur-sm transition-all",
                   selected
                     ? "border-primary ring-1 ring-primary"
                     : "border-border/60 hover:border-primary/40"
                 )}
               >
                 {p.highlight && (
-                  <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-secondary px-2.5 py-0.5 text-3xs font-bold uppercase tracking-wider text-secondary-foreground shadow-sm">
+                  <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-secondary px-2.5 py-0.5 text-3xs font-bold uppercase tracking-wider text-secondary-foreground shadow-raised">
                     Most Popular
                   </span>
                 )}
@@ -846,7 +873,7 @@ export default function SignUpPage({
                     <p className="truncate text-2xs text-muted-foreground">{p.tagline}</p>
                   </div>
                   {selected && (
-                    <CheckCircle2 className="ml-auto size-4 flex-shrink-0 text-primary" />
+                    <CheckCircle2 className="ml-auto size-4 flex-shrink-0 text-primary-ink" />
                   )}
                 </div>
 
@@ -895,12 +922,12 @@ export default function SignUpPage({
                     {p.footnote}
                   </p>
                 )}
-              </button>
+              </ItemButton>
             );
           })}
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-border/60 bg-card/40 px-5 py-3.5 backdrop-blur-sm">
+        <div data-slot="sign-up-page-enterprise" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-border/60 bg-card/40 px-5 py-3.5 backdrop-blur-sm">
           <div className="flex size-9 flex-shrink-0 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground">
             <Building2 className="size-4" />
           </div>
@@ -923,7 +950,7 @@ export default function SignUpPage({
             Contact support
           </Button>
         </div>
-        <div className="mt-6 flex items-center justify-end gap-2">
+        <div data-slot="sign-up-page-plan-actions" className="mt-6 flex items-center justify-end gap-2">
           <Button variant="ghost" onClick={skipPlan} className="h-10 text-base">
             Skip
           </Button>
@@ -948,7 +975,7 @@ export default function SignUpPage({
           title="Enter your payment details"
           subtitle="We'll securely save these for future renewals."
         />
-        <form
+        <form data-slot="sign-up-page-payment-form"
           onSubmit={submitPayment}
           className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_340px]"
         >
@@ -996,11 +1023,10 @@ export default function SignUpPage({
               </CompactField>
             </div>
             <label className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={saveCard}
-                onChange={(e) => setSaveCard(e.target.checked)}
-                className="size-3.5 accent-primary"
+                onCheckedChange={(c) => setSaveCard(c === true)}
+                className="size-3.5"
               />
               Save for future purchases
             </label>
@@ -1069,31 +1095,24 @@ export default function SignUpPage({
             <p className="mb-3 text-base font-bold text-foreground">
               Your {plan.name} Plan
             </p>
-            <div className="mb-3 space-y-1.5">
+            <RadioGroup
+              name="cycle"
+              value={cycle}
+              onValueChange={(v) => setCycle(v as typeof cycle)}
+              className="mb-3 gap-1.5"
+            >
               <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  name="cycle"
-                  checked={cycle === "annual"}
-                  onChange={() => setCycle("annual")}
-                  className="accent-primary"
-                />
+                <RadioGroupItem value="annual" className="size-3.5" />
                 Annual
                 <span className="ml-auto rounded-full bg-success/15 px-1.5 py-0.5 text-3xs font-bold text-success">
                   Save 17%
                 </span>
               </label>
               <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  name="cycle"
-                  checked={cycle === "monthly"}
-                  onChange={() => setCycle("monthly")}
-                  className="accent-primary"
-                />
+                <RadioGroupItem value="monthly" className="size-3.5" />
                 Monthly
               </label>
-            </div>
+            </RadioGroup>
             <div className="space-y-1.5 border-t border-border/60 pt-2.5 text-sm">
               <Line label="1 Owner seat (included)" value="Free" success />
               <Line
@@ -1152,16 +1171,17 @@ export default function SignUpPage({
           title="Let's make sure everything looks right"
           subtitle="Review your subscription before we activate it."
         />
-        <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_340px]">
+        <div data-slot="sign-up-page-review" className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_340px]">
           <div className="rounded-lg border border-border/60 bg-card/40 p-5 backdrop-blur-sm">
             <div className="mb-3 flex items-center justify-between">
               <p className="text-base font-bold text-foreground">Details</p>
-              <button
+              <Button
+                variant="link"
                 onClick={() => setPlanSubStep("payment")}
-                className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
+                className="h-auto gap-1 border-0 p-0 text-sm font-semibold text-primary-ink underline-offset-auto hover:underline"
               >
                 <Pencil className="size-3" /> Edit Details
-              </button>
+              </Button>
             </div>
             <dl className="grid grid-cols-2 gap-3 text-base">
               <ReviewRow
@@ -1222,11 +1242,10 @@ export default function SignUpPage({
             </div>
             <div className="mt-4 space-y-2.5">
               <label className="flex items-start gap-2 text-xs text-muted-foreground">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={autoRenew}
-                  onChange={(e) => setAutoRenew(e.target.checked)}
-                  className="mt-0.5 size-3.5 accent-primary"
+                  onCheckedChange={(c) => setAutoRenew(c === true)}
+                  className="mt-0.5 size-3.5"
                 />
                 <span>
                   Auto-renewal of subscription. Your subscription will renew
@@ -1234,16 +1253,19 @@ export default function SignUpPage({
                 </span>
               </label>
               <label className="flex items-start gap-2 text-xs text-muted-foreground">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={agreedCheckoutTos}
-                  onChange={(e) => setAgreedCheckoutTos(e.target.checked)}
-                  className="mt-0.5 size-3.5 accent-primary"
+                  onCheckedChange={(c) => setAgreedCheckoutTos(c === true)}
+                  className="mt-0.5 size-3.5"
                 />
                 <span>
                   I agree to{" "}
-                  <a href="#" className="text-primary underline">
+                  <a href="#" className="text-primary-ink underline">
                     Terms of Service
+                  </a>{" "}
+                  and{" "}
+                  <a href="#" className="text-primary-ink underline">
+                    Privacy Policy
                   </a>
                   .
                 </span>
@@ -1263,6 +1285,7 @@ export default function SignUpPage({
             </Button>
           </div>
         </div>
+        <PaymentSuccessModal receipt={receipt} onContinue={continueAfterPayment} onDownloadInvoice={downloadInvoice} continueLabel="Continue to site setup" />
       </WizardShell>
     );
   }
@@ -1283,7 +1306,7 @@ export default function SignUpPage({
           title="Create your first site"
           subtitle="A site is a physical location with cameras. You can add more later."
         />
-        <form onSubmit={submitSite} className="mt-7 space-y-4">
+        <form data-slot="sign-up-page-site-form" onSubmit={submitSite} className="mt-7 space-y-4">
           <Field label="Site name" icon={Building2}>
             <Input
               value={siteName}
@@ -1397,6 +1420,87 @@ export default function SignUpPage({
       admin: mkSeat("admin", adminCount),
       user: mkSeat("user", userCount),
     };
+    // The person signing up is the owner and heads the list.
+    const memberRows: MemberTableRow[] = [
+      { kind: "owner", id: "__owner" },
+      ...invites.map((inv): MemberTableRow => ({ ...inv, kind: "invite" })),
+    ];
+    const memberColumns: DataTableColumn<MemberTableRow>[] = [
+      {
+        key: "user",
+        header: "USER",
+        cell: (row) =>
+          row.kind === "owner" ? (
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-full bg-primary/15 font-mono text-sm font-semibold text-primary-ink">
+                {fullName
+                  .split(" ")
+                  .map((p) => p[0]?.toUpperCase())
+                  .slice(0, 2)
+                  .join("") || "U"}
+              </div>
+              <div className="min-w-0">
+                <p className="font-semibold text-foreground">
+                  {fullName || "You"}
+                  <span className="ml-1.5 text-xs font-medium text-muted-foreground">
+                    (You)
+                  </span>
+                </p>
+                <p className="text-xs text-muted-foreground">{email}</p>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-full bg-muted">
+                <Mail className="size-3.5 text-muted-foreground" />
+              </div>
+              <div className="min-w-0">
+                <p className="font-semibold text-foreground">
+                  {row.email.split("@")[0]}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {row.email}
+                </p>
+              </div>
+            </div>
+          ),
+      },
+      {
+        key: "userId",
+        header: "USER ID",
+        className: "font-mono text-xs text-muted-foreground",
+        headClassName: "",
+        cell: (row) =>
+          row.kind === "owner" ? "USR-001" : <span className="text-muted-foreground">—</span>,
+      },
+      {
+        key: "role",
+        header: "ROLE",
+        cell: (row) => <RoleBadge role={row.kind === "owner" ? "owner" : row.role} />,
+      },
+      {
+        key: "status",
+        header: "STATUS",
+        cell: (row) =>
+          row.kind === "owner" ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success/15 px-2 py-0.5 text-2xs font-bold uppercase tracking-wider text-success">
+              Active
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full border border-warning/30 bg-warning/15 px-2 py-0.5 text-2xs font-bold uppercase tracking-wider text-warning">
+              Pending
+            </span>
+          ),
+      },
+      {
+        key: "includes",
+        header: "INCLUDES",
+        className: "text-sm text-muted-foreground",
+        headClassName: "",
+        cell: (row) => USER_ROLE_DESCRIPTIONS[row.kind === "owner" ? "owner" : row.role],
+      },
+    ];
+
     return (
       <WizardShell wide onCancel={() => navigate("/signin")} currentStep="team">
         <BackLink onClick={goBack} />
@@ -1405,11 +1509,11 @@ export default function SignUpPage({
           subtitle="Choose the type of access each team member will need. You can adjust later."
         />
 
-        <div className="mt-6">
+        <div data-slot="sign-up-page-seats" className="mt-6">
           <SeatStrip usage={seatUsage} billingCycle="Monthly" />
         </div>
 
-        <div className="mt-5 flex items-center justify-between">
+        <div data-slot="sign-up-page-members-toolbar" className="mt-5 flex items-center justify-between">
           <p className="text-base font-bold text-foreground">Members</p>
           <Button onClick={() => setInviteOpen(true)} className="h-9 gap-1.5">
             <Plus className="size-3.5" />
@@ -1417,97 +1521,17 @@ export default function SignUpPage({
           </Button>
         </div>
 
-        <div className="mt-3 flex max-h-[calc(100vh-22rem)] flex-col overflow-hidden rounded-lg border border-border/60 bg-card/40 backdrop-blur-sm">
-          <div className="flex-1 overflow-y-auto">
-            <table className="w-full">
-              <thead className="sticky top-0 z-10 bg-muted/30 backdrop-blur-sm">
-                <tr className="border-b border-border text-left">
-                  {["USER", "USER ID", "ROLE", "STATUS", "INCLUDES"].map((h) => (
-                    <th
-                      key={h}
-                      className="px-4 py-2.5 font-mono text-2xs uppercase tracking-[0.15em] text-muted-foreground/60"
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                <tr className="text-base transition-colors hover:bg-muted/20">
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-full bg-primary/15 font-mono text-sm font-semibold text-primary">
-                        {fullName
-                          .split(" ")
-                          .map((p) => p[0]?.toUpperCase())
-                          .slice(0, 2)
-                          .join("") || "U"}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-semibold text-foreground">
-                          {fullName || "You"}
-                          <span className="ml-1.5 text-xs font-medium text-muted-foreground">
-                            (You)
-                          </span>
-                        </p>
-                        <p className="text-xs text-muted-foreground">{email}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                    USR-001
-                  </td>
-                  <td className="px-4 py-3">
-                    <RoleBadge role="owner" />
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success/15 px-2 py-0.5 text-2xs font-bold uppercase tracking-wider text-success">
-                      Active
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-sm text-muted-foreground">
-                    {USER_ROLE_DESCRIPTIONS.owner}
-                  </td>
-                </tr>
-
-                {invites.map((inv) => (
-                  <tr
-                    key={inv.id}
-                    className="text-base transition-colors hover:bg-muted/20"
-                  >
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-full bg-muted">
-                          <Mail className="size-3.5 text-muted-foreground" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-semibold text-foreground">
-                            {inv.email.split("@")[0]}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {inv.email}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground/50">
-                      —
-                    </td>
-                    <td className="px-4 py-3">
-                      <RoleBadge role={inv.role} />
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center gap-1 rounded-full border border-warning/30 bg-warning/15 px-2 py-0.5 text-2xs font-bold uppercase tracking-wider text-warning">
-                        Pending
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-sm text-muted-foreground">
-                      {USER_ROLE_DESCRIPTIONS[inv.role]}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <div data-slot="sign-up-page-members-list" className="mt-3 flex max-h-[calc(100vh-22rem)] flex-col overflow-hidden rounded-lg border border-border/60 bg-card/40 backdrop-blur-sm">
+          {/* The Table wrapper must not become the scroll container, or the sticky header stops sticking. */}
+          <div className="flex-1 overflow-y-auto [&>[data-slot=table-container]]:overflow-visible">
+            <DataTable
+              variant="list"
+              stickyHeader
+              columns={memberColumns}
+              data={memberRows}
+              getRowId={(row) => row.id}
+              getRowClassName={() => "transition-colors"}
+            />
           </div>
 
           <div className="flex-shrink-0 border-t border-border/60 bg-muted/10 px-4 py-2 text-right text-sm text-muted-foreground">
@@ -1516,10 +1540,7 @@ export default function SignUpPage({
             assigned seat{invites.length === 0 ? "" : "s"}
           </div>
 
-          <div className="sticky bottom-0 z-10 flex flex-shrink-0 items-center justify-between gap-2 border-t border-border bg-card px-4 py-3.5">
-            <Button variant="ghost" onClick={finish}>
-              Skip for now
-            </Button>
+          <div className="sticky bottom-0 z-10 flex flex-shrink-0 items-center justify-end gap-2 border-t border-border bg-card px-4 py-3.5">
             <Button onClick={finish} className="h-10 gap-1.5">
               <CheckCircle2 className="size-3.5" />
               Finish & Enter Dashboard
@@ -1582,14 +1603,15 @@ function BackLink({
   label?: string;
 }) {
   return (
-    <button
+    <Button
+      variant="link"
       type="button"
       onClick={onClick}
-      className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"
+      className="mb-4 h-auto gap-1.5 border-0 p-0 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground hover:no-underline"
     >
       <ArrowLeft className="size-3.5" />
       {label}
-    </button>
+    </Button>
   );
 }
 
@@ -1645,25 +1667,25 @@ function PhoneField({
         }}
       >
         <PopoverTrigger asChild>
-          <button
+          <Button
+            variant="ghost"
             type="button"
-            className="flex flex-shrink-0 items-center gap-1 border-r border-input px-3 font-mono text-base text-foreground transition-colors hover:bg-muted/40"
+            className="h-auto flex-shrink-0 gap-1 rounded-none border-0 border-r border-input px-3 font-mono text-base font-normal text-foreground transition-colors hover:bg-muted/40 hover:text-foreground aria-expanded:bg-transparent aria-expanded:text-foreground dark:hover:bg-muted/40"
           >
             <Phone className="size-3.5 text-muted-foreground" />
             {dialCode}
             <ChevronDown className="size-3.5 text-muted-foreground" />
-          </button>
+          </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-1.5">
-          <div className="relative mb-1">
-            <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search country or code"
-              className="h-8 w-full rounded-md border border-input bg-background pl-7 pr-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-            />
-          </div>
+          <ToolbarSearch
+            size="sm"
+            value={query}
+            onChange={setQuery}
+            placeholder="Search country or code"
+            className="mb-1"
+            inputClassName="h-8 w-full rounded-md border border-input bg-background pl-7 pr-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none shadow-none md:text-sm dark:bg-background focus-visible:border-primary focus-visible:ring-0"
+          />
           <div className="max-h-56 overflow-y-auto">
             {list.length === 0 ? (
               <p className="px-2 py-3 text-center text-xs text-muted-foreground">
@@ -1671,16 +1693,17 @@ function PhoneField({
               </p>
             ) : (
               list.map((c) => (
-                <button
+                <ItemButton
+                  variant="plain"
+                  selected={c.code === dialCode}
                   key={c.code}
-                  type="button"
                   onClick={() => {
                     onDialCode(c.code);
                     setOpen(false);
                     setQuery("");
                   }}
                   className={cn(
-                    "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted/60",
+                    "justify-between gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted/60",
                     c.code === dialCode && "bg-primary/10"
                   )}
                 >
@@ -1688,19 +1711,19 @@ function PhoneField({
                   <span className="flex-shrink-0 font-mono text-xs text-muted-foreground">
                     {c.code}
                   </span>
-                </button>
+                </ItemButton>
               ))
             )}
           </div>
         </PopoverContent>
       </Popover>
-      <input
+      <Input
         value={number}
         onChange={(e) => onNumber(e.target.value)}
         placeholder="9123 4567"
         inputMode="tel"
         autoComplete="tel-national"
-        className="h-full min-w-0 flex-1 bg-transparent px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
+        className="h-full min-w-0 flex-1 bg-transparent px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus:outline-none rounded-none border-0 py-0 shadow-none md:text-base dark:bg-transparent focus-visible:ring-0"
       />
     </div>
   );
@@ -1725,20 +1748,22 @@ function CompactField({
 
 function EyeToggle({ on, onClick }: { on: boolean; onClick: () => void }) {
   return (
-    <button
+    <Button
+      variant="ghost"
+      size="icon-xs"
       type="button"
       onClick={onClick}
-      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+      className="absolute right-3 top-1/2 size-auto -translate-y-1/2 border-0 p-0 text-muted-foreground hover:bg-transparent hover:text-foreground active:not-aria-[haspopup]:-translate-y-1/2 dark:hover:bg-transparent"
       aria-label={on ? "Hide password" : "Show password"}
     >
       {on ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-    </button>
+    </Button>
   );
 }
 
 function ErrorBox({ message }: { message: string }) {
   return (
-    <div className="flex items-center gap-2 rounded-md border border-sev-critical/30 bg-sev-critical/[0.08] px-3 py-2 text-sm text-sev-critical">
+    <div className="flex items-center gap-2 rounded-md border border-severity-critical/30 bg-severity-critical/[0.08] px-3 py-2 text-sm text-severity-critical">
       <AlertCircle className="size-3.5 flex-shrink-0" />
       {message}
     </div>
@@ -1810,13 +1835,17 @@ export function InviteUsersModal({
   const [role, setRole] = React.useState<InviteRole>("user");
   const [departments, setDepartments] = React.useState<string[]>([]);
 
-  React.useEffect(() => {
+  // Clear the form each time the modal opens (adjusted during render rather
+  // than in an effect).
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) {
       setEmails("");
       setRole("user");
       setDepartments([]);
     }
-  }, [open]);
+  }
 
   const parsed = React.useMemo(() => parseEmails(emails), [emails]);
 
@@ -1864,13 +1893,14 @@ export function InviteUsersModal({
                 // Owner is assigned only via ownership transfer — not invitable here.
                 const selectable = r !== "owner";
                 return (
-                  <button
+                  <ItemButton
+                    variant="plain"
+                    selected={isSelected}
                     key={r}
-                    type="button"
                     disabled={!selectable}
                     onClick={() => selectable && setRole(r as InviteRole)}
                     className={cn(
-                      "rounded-md border px-2 py-1.5 text-left transition-colors",
+                      "flex-col items-stretch gap-0 rounded-md border px-2 py-1.5 transition-colors",
                       isSelected ? "border-primary bg-primary/5" : "border-border bg-card",
                       selectable ? "hover:border-primary/40" : "cursor-not-allowed opacity-60"
                     )}
@@ -1880,7 +1910,7 @@ export function InviteUsersModal({
                       <span
                         className={cn(
                           "font-mono text-3xs font-bold",
-                          isLow ? "text-sev-critical" : "text-success"
+                          isLow ? "text-severity-critical" : "text-success"
                         )}
                       >
                         {s.available} left
@@ -1889,11 +1919,11 @@ export function InviteUsersModal({
                     <p className="font-mono text-2xs text-muted-foreground">
                       {s.assigned} / {s.total} used
                     </p>
-                  </button>
+                  </ItemButton>
                 );
               })}
             </div>
-            <p className="mt-1 text-2xs text-muted-foreground/70">
+            <p className="mt-1 text-2xs text-muted-foreground">
               Owner role can only be assigned via ownership transfer.
             </p>
           </div>
@@ -1909,11 +1939,11 @@ export function InviteUsersModal({
             >
               <MapPin className="size-3.5 flex-shrink-0 text-muted-foreground" />
               <TruncatedText text={siteName || "Your new site"} className="min-w-0 flex-1 text-foreground" />
-              <span className="ml-auto inline-flex items-center gap-1 text-2xs font-semibold text-muted-foreground/70">
+              <span className="ml-auto inline-flex items-center gap-1 text-2xs font-semibold text-muted-foreground">
                 <LockIcon className="size-3" /> Locked to current site
               </span>
             </div>
-            <p className="mt-0.5 text-2xs text-muted-foreground/70">
+            <p className="mt-0.5 text-2xs text-muted-foreground">
               Additional sites can be added later from the Sites page.
             </p>
           </div>
@@ -1939,7 +1969,7 @@ export function InviteUsersModal({
                 <span className="text-2xs text-muted-foreground">
                   <strong
                     className={cn(
-                      overSeat ? "text-sev-critical" : "text-success"
+                      overSeat ? "text-severity-critical" : "text-success"
                     )}
                   >
                     {parsed.valid.length}
@@ -1949,7 +1979,7 @@ export function InviteUsersModal({
                     <>
                       {" "}
                       ·{" "}
-                      <strong className="text-sev-critical">
+                      <strong className="text-severity-critical">
                         {parsed.invalid.length}
                       </strong>{" "}
                       invalid
@@ -1976,15 +2006,15 @@ export function InviteUsersModal({
               className={cn(
                 "w-full text-base",
                 parsed.invalid.length > 0
-                  ? "border-sev-critical/40 focus:border-sev-critical"
+                  ? "border-severity-critical/40 focus:border-severity-critical"
                   : "focus:border-primary"
               )}
             />
-            <p className="mt-0.5 text-2xs text-muted-foreground/70">
+            <p className="mt-0.5 text-2xs text-muted-foreground">
               Separate multiple emails with commas, spaces, or new lines.
             </p>
             {parsed.invalid.length > 0 && (
-              <div className="mt-2 flex items-start gap-2 rounded-md border border-sev-critical/30 bg-sev-critical/[0.05] px-2.5 py-1.5 text-xs text-sev-critical">
+              <div className="mt-2 flex items-start gap-2 rounded-md border border-severity-critical/30 bg-severity-critical/[0.05] px-2.5 py-1.5 text-xs text-severity-critical">
                 <AlertTriangle className="mt-0.5 size-3 flex-shrink-0" />
                 <div>
                   <p className="font-semibold">
@@ -2003,7 +2033,7 @@ export function InviteUsersModal({
           </div>
 
           {(noSeats || overSeat) && (
-            <div className="flex items-start gap-2 rounded-md border border-sev-critical/30 bg-sev-critical/[0.06] px-2.5 py-1.5 text-xs text-sev-critical">
+            <div className="flex items-start gap-2 rounded-md border border-severity-critical/30 bg-severity-critical/[0.06] px-2.5 py-1.5 text-xs text-severity-critical">
               <AlertTriangle className="mt-0.5 size-3 flex-shrink-0" />
               <div>
                 {noSeats ? (
@@ -2025,13 +2055,6 @@ export function InviteUsersModal({
         </ModalBody>
 
         <ModalFooter>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onClose}
-          >
-            Cancel
-          </Button>
           <Button
             size="sm"
             disabled={!canSubmit}

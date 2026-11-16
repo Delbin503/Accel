@@ -30,14 +30,15 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Button } from "@accel/ui/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@accel/ui/components/ui/tabs";
+import { Input } from "@accel/ui/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@accel/ui/components/ui/tooltip";
 import { useNavigate } from "react-router-dom";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { cn } from "@/lib/utils";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { cn } from "@accel/ui/lib/utils";
 import { useCamerasStore } from "@/stores/useCamerasStore";
 import { useSitesStore } from "@/stores/useSitesStore";
 import type { CameraData } from "@/types/cameras";
@@ -50,15 +51,16 @@ import {
   isZoomed,
   timestampAt,
   type PlaybackState,
-} from "@/lib/playback";
-import { ScrubTrack, ZoomSurface } from "@/components/shared/PlaybackControls";
+} from "@accel/ui/lib/playback";
+import { ScrubTrack, ZoomSurface } from "@accel/ui/components/shared/PlaybackControls";
 import { CameraFrameLayer, CameraPlayerModal, OfflineFrameLayer, TilePlayerBar } from "../cameraPlayer";
-import { FloatingBar } from "@/components/shared/FloatingBar";
+import { FloatingBar } from "@accel/ui/components/shared/FloatingBar";
 import { mapForCamera, mapLabel, useReidMapsStore } from "./reidMaps";
 import { allTrackStates, type TrackState } from "./weaponTracks";
 import { MapExpandModal, TrackingPanel, WeaponBadges } from "./ReidTracking";
 import { DetectionCardStack, DetectionsPanel } from "./ReidDetections";
 import { feedDrawerPath, useLiveDetectionsStore, type LiveDetection } from "./liveDetections";
+import { ItemButton } from "@accel/ui/components/ui/item";
 
 /* Live Monitoring, rebuilt for the Phase 1.3 synchronised-playback proposal,
    laid out as one camera wall: sites · grid view · search, then the grid,
@@ -117,10 +119,10 @@ function CameraTile({
   const live = pb.offsetSec <= 0;
 
   return (
-    <div
+    <div data-slot="camera-tile"
       data-panel-camera={panelAnchor}
       className={cn(
-        "group relative flex h-full flex-col overflow-hidden rounded-lg border bg-neutral-950 text-left transition-all",
+        "group relative flex h-full flex-col overflow-hidden rounded-lg border bg-media text-left transition-all",
         checked
           ? "border-primary shadow-[0_0_0_2px_var(--primary)]"
           : active
@@ -128,7 +130,7 @@ function CameraTile({
             : "border-border hover:border-primary/40"
       )}
     >
-      <div className="relative aspect-video w-full flex-1 overflow-hidden">
+      <div data-slot="camera-tile-media" className="relative aspect-video w-full flex-1 overflow-hidden">
         {isOnline ? (
           <>
             {/* Zoom magnifies around the focal point the operator scrolled to. */}
@@ -143,7 +145,7 @@ function CameraTile({
         ) : (
           <>
             <OfflineFrameLayer />
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-neutral-950/70 text-sev-critical/80">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-media/70 text-severity-critical/80">
               <AlertTriangle className="size-5" />
               <span className="text-2xs font-bold uppercase tracking-widest">Offline</span>
             </div>
@@ -153,16 +155,16 @@ function CameraTile({
         {/* The whole tile is the click target — online or offline. It picks the
             camera (outline + Re-ID map) and opens it in the expanded view. */}
         {(onActivate || onOpen) && (
-          <button
+          <Button variant="ghost"
             type="button"
             aria-label={onOpen ? `Open ${camera.id} in the expanded view` : `Pick ${camera.id} — outline it on the wall and show its Re-ID map`}
             onClick={() => { onActivate?.(); onOpen?.(); }}
-            className="absolute inset-0 z-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-auto rounded-none border-0 p-0 hover:bg-transparent absolute inset-0 z-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         )}
 
         {/* Selection checkbox — revealed on hover, pinned open once checked. */}
-        <button
+        <Button variant="ghost" size="icon-xs"
           type="button"
           role="checkbox"
           aria-checked={checked}
@@ -172,17 +174,17 @@ function CameraTile({
             "absolute left-2 top-2 z-20 flex size-5 items-center justify-center rounded border backdrop-blur-sm transition-opacity duration-[var(--duration-fast)] ease-standard",
             checked
               ? "border-primary bg-primary opacity-100"
-              : "border-white/60 bg-black/50 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+              : "border-media-foreground/60 bg-scrim/50 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           )}
         >
           {checked && <Check className="size-3 text-primary-foreground" strokeWidth={3} />}
-        </button>
+        </Button>
 
         {isOnline && (
           <span
             className={cn(
-              "absolute top-2 z-10 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-3xs font-bold uppercase tracking-widest text-white transition-all",
-              live ? "bg-sev-critical/95" : "bg-black/70",
+              "absolute top-2 z-10 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-3xs font-bold uppercase tracking-widest text-media-foreground transition-all",
+              live ? "bg-severity-critical/95" : "bg-scrim/70",
               checked ? "left-9" : "left-2 group-hover:left-9"
             )}
           >
@@ -191,7 +193,7 @@ function CameraTile({
         )}
 
         {count > 0 && (
-          <span className="absolute right-2 top-2 z-10 inline-flex size-5 items-center justify-center rounded-full bg-warning text-2xs font-bold text-neutral-900">
+          <span className="absolute right-2 top-2 z-10 inline-flex size-5 items-center justify-center rounded-full bg-warning text-2xs font-bold text-status-foreground">
             {count}
           </span>
         )}
@@ -200,7 +202,7 @@ function CameraTile({
 
         <span className={cn(
           "absolute bottom-2 left-2 z-10 rounded px-1.5 py-0.5 font-mono backdrop-blur-sm transition-opacity group-hover:opacity-0",
-          active ? "bg-primary font-semibold text-primary-foreground" : "bg-black/60 text-white/90",
+          active ? "bg-primary-fill font-semibold text-primary-foreground" : "bg-scrim/60 text-media-foreground/90",
           compact ? "text-3xs" : "text-2xs",
           !live && "opacity-0"
         )}>
@@ -280,7 +282,7 @@ function CameraWall({
 
   if (cameras.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-16 text-muted-foreground">
+      <div data-slot="camera-wall-empty" className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-16 text-muted-foreground">
         <Search className="size-5" />
         <p className="text-sm">No cameras match these filters.</p>
       </div>
@@ -289,7 +291,7 @@ function CameraWall({
 
   return (
     <>
-      <div
+      <div data-slot="camera-wall"
         className={cn(
           "grid gap-3",
           n === 0 && "grid-cols-[repeat(auto-fill,minmax(220px,1fr))]",
@@ -342,7 +344,7 @@ function CategoryChip({ label, count, active, muted }: { label: string; count: n
   return (
     <span className={cn(
       "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-2xs font-semibold",
-      active ? "border-primary/40 bg-primary/15 text-primary"
+      active ? "border-primary/40 bg-primary/15 text-primary-ink"
         : muted ? "border-border bg-muted text-muted-foreground"
           : "border-warning/30 bg-warning/15 text-warning"
     )}>
@@ -398,37 +400,33 @@ function SidePanel({
   return (
     /* On desktop the panel is laid over its grid cell, so the wall alone sets the
        row's height and the panel's list scrolls inside it — the two end flush. */
-    <div className="relative lg:min-h-[420px]">
+    <div data-slot="side-panel" className="relative lg:min-h-[420px]">
       <aside
         aria-label={panelName}
         className="flex max-h-[80vh] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card lg:absolute lg:inset-0 lg:max-h-none"
       >
         {tabs.length > 1 ? (
-        <div role="tablist" aria-label="Side panel" className="flex flex-shrink-0 border-b border-border">
+        <Tabs data-slot="side-panel-tabs" value={tab} onValueChange={(v) => setTab(v as PanelTab)} className="flex-shrink-0 gap-0">
+          <TabsList variant="line" aria-label="Side panel" className="w-full items-stretch rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-auto gap-0">
           {tabs.map((t) => (
-            <button
+            <TabsTrigger
               key={t}
-              type="button"
-              role="tab"
-              aria-selected={tab === t}
-              onClick={() => setTab(t)}
-              className={cn(
-                "-mb-px inline-flex flex-1 items-center justify-center gap-1.5 border-b-2 py-2.5 text-xs font-semibold transition-colors",
-                tab === t ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
-              )}
+              value={t}
+              className="h-auto rounded-none border-0 border-b-2 border-transparent -mb-px gap-1.5 py-2.5 font-semibold text-muted-foreground hover:text-foreground after:hidden data-[state=active]:border-primary data-[state=active]:text-foreground dark:group-data-[variant=line]/tabs-list:data-[state=active]:border-primary text-xs"
             >
               {t === "cameras" && "Cameras"}
               {t === "tracking" && <><Crosshair className="size-3.5" /> Tracking</>}
               {t === "detections" && <><Radar className="size-3.5" /> Detections</>}
               {t === "tracking" && trackCount > 0 && (
-                <span className="rounded-full bg-sev-critical/15 px-1.5 text-3xs font-bold text-sev-critical">{trackCount}</span>
+                <span className="rounded-full bg-severity-critical/15 px-1.5 text-3xs font-bold text-severity-critical">{trackCount}</span>
               )}
               {t === "detections" && detectionCount > 0 && (
                 <span className="rounded-full bg-warning/15 px-1.5 text-3xs font-bold text-warning">{detectionCount}</span>
               )}
-            </button>
+            </TabsTrigger>
           ))}
-        </div>
+          </TabsList>
+        </Tabs>
         ) : (
           /* One tab is not a choice — it is just the panel's heading. */
           <div className="flex flex-shrink-0 items-center gap-1.5 border-b border-border px-3 py-2.5 text-xs font-semibold text-foreground">
@@ -452,7 +450,7 @@ function SidePanel({
                 </p>
                 <p className="text-xs text-muted-foreground">
                   <strong className="text-foreground">{cameras.length}</strong> · <strong className="text-success">{onlineCount}</strong> on
-                  {offlineCount > 0 && <> · <strong className="text-sev-critical">{offlineCount}</strong> off</>}
+                  {offlineCount > 0 && <> · <strong className="text-severity-critical">{offlineCount}</strong> off</>}
                 </p>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -540,8 +538,8 @@ function SyncGrid({
   const expanded = cameras.find((c) => c.id === expandedId) ?? null;
   const cols = cameras.length === 1 ? 1 : cameras.length <= 4 ? 2 : 3;
   return (
-    <div className="min-h-full rounded-xl border border-primary/40 bg-card p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div data-slot="sync-grid" className="min-h-full rounded-xl border border-primary/40 bg-card p-4">
+      <div data-slot="sync-grid-header" className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-base font-semibold text-foreground">
             Synchronised playback · {cameras.length} camera{cameras.length === 1 ? "" : "s"}
@@ -552,13 +550,13 @@ function SyncGrid({
         </div>
         <span className={cn(
           "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-2xs font-semibold",
-          pb.offsetSec <= 0 ? "border-sev-critical/40 bg-sev-critical/10 text-sev-critical" : "border-warning/30 bg-warning/10 text-warning"
+          pb.offsetSec <= 0 ? "border-severity-critical/40 bg-severity-critical/10 text-severity-critical" : "border-warning/30 bg-warning/10 text-warning"
         )}>
-          <span className={cn("size-1.5 rounded-full", pb.offsetSec <= 0 ? "animate-pulse bg-sev-critical" : "bg-warning")} />
+          <span className={cn("size-1.5 rounded-full", pb.offsetSec <= 0 ? "animate-pulse bg-severity-critical" : "bg-warning")} />
           {pb.offsetSec <= 0 ? "LIVE" : `−${fmtOffset(pb.offsetSec)} · ${timestampAt(now, pb.offsetSec)}`}
         </span>
       </div>
-      <div className="grid gap-2.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+      <div data-slot="sync-grid-tiles" className="grid gap-2.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {cameras.map((c) => (
           <CameraTile
             key={c.id}
@@ -594,15 +592,15 @@ function SelectionBar({ count, onClear, onOpenPlayback }: { count: number; onCle
   if (count === 0) return null;
   return (
     <FloatingBar className="flex flex-wrap items-center gap-3 rounded-xl border border-primary bg-card px-4 py-3 shadow-[0_16px_48px_hsl(var(--primary)/0.25)]">
-      <div className="flex items-center gap-2">
-        <div className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+      <div data-slot="selection-bar-summary" className="flex items-center gap-2">
+        <div className="flex size-7 items-center justify-center rounded-lg bg-primary-fill text-primary-foreground">
           <CheckSquare className="size-3.5" />
         </div>
         <span className="text-base font-semibold text-foreground">
           {count} camera{count > 1 ? "s" : ""} selected
         </span>
       </div>
-      <div className="ml-auto flex flex-wrap items-center gap-1.5">
+      <div data-slot="selection-bar-actions" className="ml-auto flex flex-wrap items-center gap-1.5">
         <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={onClear}>
           <X className="size-3.5" />
           Clear selection
@@ -630,17 +628,17 @@ function SyncPlaybackBar({
   return (
     <FloatingBar className="rounded-xl border border-primary bg-card px-4 py-3 shadow-[0_16px_48px_hsl(var(--primary)/0.25)]">
       {/* Shared timeline */}
-      <div className="flex items-center gap-3">
+      <div data-slot="sync-playback-bar-timeline" className="flex items-center gap-3">
         <span className="shrink-0 font-mono text-2xs text-muted-foreground">−06:00:00</span>
-        <div className="flex-1 rounded-md bg-neutral-950 px-2 py-2">
+        <div className="flex-1 rounded-md bg-media px-2 py-2">
           <ScrubTrack offsetSec={pb.offsetSec} onChange={(v) => onChange({ offsetSec: v })} now={now} label="Synchronised playback position" />
         </div>
         <span className="shrink-0 font-mono text-2xs text-muted-foreground">LIVE</span>
       </div>
 
-      <div className="mt-2.5 flex flex-wrap items-center gap-3">
+      <div data-slot="sync-playback-bar-controls" className="mt-2.5 flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2">
-          <div className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <div className="flex size-7 items-center justify-center rounded-lg bg-primary-fill text-primary-foreground">
             <SlidersHorizontal className="size-3.5" />
           </div>
           <div className="leading-tight">
@@ -655,41 +653,41 @@ function SyncPlaybackBar({
         <div className="flex items-center gap-1">
           <Tooltip>
             <TooltipTrigger asChild>
-              <button aria-label="Back 30 seconds"
+              <Button variant="ghost" size="icon" aria-label="Back 30 seconds"
                 onClick={() => onChange({ offsetSec: Math.min(BUFFER_SEC, pb.offsetSec + 30) })}
                 className="flex size-8 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-muted">
                 <RotateCcw className="size-3.5" />
-              </button>
+              </Button>
             </TooltipTrigger>
             <TooltipContent>Back 30s</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <button aria-label={pb.playing ? "Pause all" : "Play all"}
+              <Button variant="ghost" size="icon" aria-label={pb.playing ? "Pause all" : "Play all"}
                 onClick={() => onChange({ playing: !pb.playing })}
-                className="flex size-8 items-center justify-center rounded-md border border-primary bg-primary text-primary-foreground hover:opacity-90">
+                className="flex size-8 items-center justify-center rounded-md border border-primary bg-primary-fill text-primary-foreground hover:opacity-90">
                 {pb.playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-              </button>
+              </Button>
             </TooltipTrigger>
             <TooltipContent>{pb.playing ? "Pause all" : "Play all"}</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <button aria-label="Forward 30 seconds" disabled={live}
+              <Button variant="ghost" size="icon" aria-label="Forward 30 seconds" disabled={live}
                 onClick={() => onChange({ offsetSec: Math.max(0, pb.offsetSec - 30) })}
                 className="flex size-8 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-muted disabled:opacity-40">
                 <RotateCw className="size-3.5" />
-              </button>
+              </Button>
             </TooltipTrigger>
             <TooltipContent>Forward 30s</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <button aria-label={pb.muted ? "Unmute" : "Mute"}
+              <Button variant="ghost" size="icon" aria-label={pb.muted ? "Unmute" : "Mute"}
                 onClick={() => onChange({ muted: !pb.muted })}
                 className="flex size-8 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-muted">
                 {pb.muted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
-              </button>
+              </Button>
             </TooltipTrigger>
             <TooltipContent>{pb.muted ? "Unmute" : "Mute"}</TooltipContent>
           </Tooltip>
@@ -747,36 +745,36 @@ function MultiSiteSelector({ sites, selected, onChange, noun = "site" }: {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button aria-label={`Filter by ${noun}`} className={cn(
+        <Button variant="ghost" aria-label={`Filter by ${noun}`} className={cn(
           "inline-flex h-9 items-center justify-between gap-2 rounded-md border bg-background pl-3 pr-2 text-base font-semibold transition-colors",
           open ? "border-primary" : "border-input",
           isAll ? "text-muted-foreground" : "text-foreground"
         )} style={{ minWidth: "160px" }}>
           {display}
           <ChevronDown className={cn("size-3.5 text-muted-foreground transition-transform", open && "rotate-180")} />
-        </button>
+        </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="max-h-[280px] w-56 overflow-y-auto p-1.5">
-        <button onClick={() => onChange([])}
+        <ItemButton variant="plain" onClick={() => onChange([])}
           className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-muted hover:text-foreground">
           <div className={cn("flex size-3.5 flex-shrink-0 items-center justify-center rounded border transition-colors",
             isAll ? "border-primary bg-primary" : "border-muted-foreground/40")}>
             {isAll && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
           </div>
           {allLabel}
-        </button>
+        </ItemButton>
         <div className="my-1 border-t border-border" />
         {sites.map((s) => {
           const checked = !isAll && selected.includes(s.id);
           return (
-            <button key={s.id} onClick={() => toggle(s.id)}
+            <ItemButton variant="plain" key={s.id} onClick={() => toggle(s.id)}
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-muted hover:text-foreground">
               <div className={cn("flex size-3.5 flex-shrink-0 items-center justify-center rounded border transition-colors",
                 checked ? "border-primary bg-primary" : "border-muted-foreground/40")}>
                 {checked && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
               </div>
               {s.name}
-            </button>
+            </ItemButton>
           );
         })}
       </PopoverContent>
@@ -1015,7 +1013,7 @@ export function ReidLiveMonitoring({
   const siteLabel = siteFilter.length === 1 ? sites.find((s) => s.id === siteFilter[0])?.name ?? "" : "All sites";
 
   return (
-    <div className={cn("flex flex-col gap-4 lg:h-full", checkedIds.length > 0 && (inSync ? "pb-44" : "pb-24"))}>
+    <div data-slot="reid-live-monitoring-page" className={cn("flex flex-col gap-4 lg:h-full", checkedIds.length > 0 && (inSync ? "pb-44" : "pb-24"))}>
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>Live Monitoring</PageHeader.Title>
@@ -1034,19 +1032,19 @@ export function ReidLiveMonitoring({
             aria-pressed={panelOpen}
             aria-expanded={panelOpen}
             title={`${panelOpen ? "Hide" : "Show"} the ${panelName} panel`}
-            className={cn("gap-1.5", panelOpen && "border-primary/50 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary")}
+            className={cn("gap-1.5", panelOpen && "border-primary/50 bg-primary/10 text-primary-ink hover:bg-primary/15 hover:text-primary-ink")}
           >
             {panelOpen ? <PanelRightClose className="size-3.5" /> : <PanelRightOpen className="size-3.5" />}
             {panelName}
             {trackStates.length > 0 && (
-              <span className="rounded-full bg-sev-critical/15 px-1.5 text-3xs font-bold text-sev-critical">{trackStates.length}</span>
+              <span className="rounded-full bg-severity-critical/15 px-1.5 text-3xs font-bold text-severity-critical">{trackStates.length}</span>
             )}
           </Button>
         </PageHeader.Actions>
       </PageHeader>
 
       {/* Filter bar — sites · areas · grid view · search */}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5">
+      <div data-slot="reid-live-monitoring-page-filters" className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5">
         <MultiSiteSelector
           sites={sites.map((s) => ({ id: s.id, name: s.name }))}
           selected={siteFilter}
@@ -1081,7 +1079,7 @@ export function ReidLiveMonitoring({
             className="h-9 w-full border-0 bg-transparent pl-9 text-base focus-visible:ring-0" />
         </div>
         {checkedIds.length > 0 && (
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs font-semibold text-primary-ink">
             <CheckSquare className="size-3" />
             {checkedIds.length} selected
           </span>
@@ -1089,24 +1087,24 @@ export function ReidLiveMonitoring({
       </div>
 
       {/* Summary — and the pager when a fixed grid can't fit every camera */}
-      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+      <div data-slot="reid-live-monitoring-page-summary" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         {mapView && shownMap ? (
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="inline-flex items-center gap-1 rounded-md border border-sev-critical/30 bg-sev-critical/10 px-1.5 py-0.5 text-2xs font-semibold text-sev-critical">
+            <span className="inline-flex items-center gap-1 rounded-md border border-severity-critical/30 bg-severity-critical/10 px-1.5 py-0.5 text-2xs font-semibold text-severity-critical">
               <Crosshair className="size-3" /> Map view
             </span>
             <span>
               <strong className="text-foreground">{mapLabel(shownMap)}</strong> · {wallCameras.length} camera
               {wallCameras.length === 1 ? "" : "s"} on this map · {onlineCount} online
             </span>
-            <button type="button" onClick={() => setPanelTab(homeTab)} className="text-xs font-semibold text-primary hover:underline">
+            <Button variant="link" type="button" onClick={() => setPanelTab(homeTab)} className="h-auto p-0 border-0 text-xs font-semibold text-primary-ink hover:underline">
               Show all cameras
-            </button>
+            </Button>
           </span>
         ) : (
           <span>
             <strong className="text-foreground">{siteLabel}</strong> · {filteredCameras.length} cameras total · {onlineCount} online
-            {inSync && <> · <strong className="text-primary">{checkedCameras.length} in synchronised playback</strong></>}
+            {inSync && <> · <strong className="text-primary-ink">{checkedCameras.length} in synchronised playback</strong></>}
           </span>
         )}
         {!inSync && pageCount > 1 && (
@@ -1114,20 +1112,20 @@ export function ReidLiveMonitoring({
             <span className="text-xs">
               Cameras {shownFrom}–{shownTo} of {wallCameras.length}
             </span>
-            <button onClick={() => setPage(Math.max(1, currentPage - 1))} disabled={currentPage === 1} aria-label="Previous page"
+            <Button variant="ghost" size="icon-sm" onClick={() => setPage(Math.max(1, currentPage - 1))} disabled={currentPage === 1} aria-label="Previous page"
               className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40">
               <ChevronLeft className="size-3.5" />
-            </button>
-            <button onClick={() => setPage(Math.min(pageCount, currentPage + 1))} disabled={currentPage === pageCount} aria-label="Next page"
+            </Button>
+            <Button variant="ghost" size="icon-sm" onClick={() => setPage(Math.min(pageCount, currentPage + 1))} disabled={currentPage === pageCount} aria-label="Next page"
               className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40">
               <ChevronRight className="size-3.5" />
-            </button>
+            </Button>
           </div>
         )}
       </div>
 
-      <div className={cn("grid min-h-0 flex-1 grid-cols-1 gap-4", panelOpen && "lg:grid-cols-[minmax(0,1fr)_340px]")}>
-        <div className={cn("min-w-0", !inSync && "rounded-xl border border-border bg-card p-3")}>
+      <div data-slot="reid-live-monitoring-page-content" className={cn("grid min-h-0 flex-1 grid-cols-1 gap-4", panelOpen && "lg:grid-cols-[minmax(0,1fr)_340px]")}>
+        <div data-slot="reid-live-monitoring-page-wall" className={cn("min-w-0", !inSync && "rounded-xl border border-border bg-card p-3")}>
           {inSync ? (
             <SyncGrid
               cameras={checkedCameras}

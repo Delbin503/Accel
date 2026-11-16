@@ -1,6 +1,7 @@
 import * as React from "react";
 import { FlaskConical } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn } from "@accel/ui/lib/utils";
+import { Button } from "@accel/ui/components/ui/button";
 
 /* ──────────────────────────────────────────────────────────────────────────
    PROTOTYPE-ONLY. Shared chrome for every prototype's State Tester:
@@ -47,6 +48,7 @@ export function TesterShell({
     <>
       {visible && (
         <div
+          data-slot="tester-shell"
           className={cn(
             "fixed z-[var(--z-tooltip)] opacity-30 transition-opacity duration-[var(--duration-normal)] ease-standard hover:opacity-100",
             position
@@ -56,22 +58,25 @@ export function TesterShell({
         </div>
       )}
 
-      <button
+      <Button
+        variant="ghost"
+        size="icon"
+        data-slot="tester-shell-toggle"
         type="button"
         onClick={() => setVisible((v) => !v)}
         aria-pressed={visible}
         aria-label={visible ? "Hide the state tester" : "Show the state tester"}
         title={visible ? "Hide the state tester" : "Show the state tester"}
         className={cn(
-          "fixed bottom-3 left-3 z-[var(--z-tooltip)] flex size-8 items-center justify-center rounded-full border shadow-lg",
+          "fixed bottom-3 left-3 z-[var(--z-tooltip)] flex size-8 items-center justify-center rounded-full border shadow-floating",
           "transition-[color,background-color,border-color,opacity] duration-[var(--duration-normal)] ease-standard",
           visible
-            ? "border-warning/50 bg-warning/15 text-warning hover:bg-warning/25"
-            : "border-border bg-card text-muted-foreground opacity-40 hover:opacity-100 hover:text-foreground"
+            ? "border-warning/50 bg-warning/15 text-warning hover:bg-warning/25 dark:hover:bg-warning/25"
+            : "border-border bg-card text-muted-foreground opacity-40 hover:opacity-100 hover:text-foreground hover:bg-card dark:hover:bg-card"
         )}
       >
         <FlaskConical className="size-4" />
-      </button>
+      </Button>
     </>
   );
 }

@@ -1,4 +1,5 @@
 import * as React from "react";
+import { ItemButton } from "@accel/ui/components/ui/item";
 import {
   ChevronRight,
   ChevronLeft,
@@ -22,13 +23,13 @@ import {
   ModalSubheader,
   ModalBody,
   ModalFooter,
-} from "@/components/shared/Modal";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { TimeSelect } from "@/components/shared/TimeSelect";
-import { cn } from "@/lib/utils";
+} from "@accel/ui/components/shared/Modal";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
+import { Textarea } from "@accel/ui/components/ui/textarea";
+import { TimeSelect } from "@accel/ui/components/shared/TimeSelect";
+import { cn } from "@accel/ui/lib/utils";
 import { TIMEZONES, DEFAULT_TIMEZONE } from "@/lib/timezones";
 import { makeBlankSite, generatedFloorPlan, AREA_PALETTE } from "@/mocks/sites";
 import type { AreaShape, SiteData } from "@/types/sites";
@@ -54,8 +55,8 @@ function StepBadge({ index, current, label }: { index: number; current: number; 
   return (
     <div className="flex items-center gap-2">
       <div className={cn("flex size-7 items-center justify-center rounded-full border text-xs font-bold transition-colors",
-        done   ? "border-primary bg-primary text-primary-foreground" :
-        active ? "border-primary bg-primary/10 text-primary" :
+        done   ? "border-primary bg-primary-fill text-primary-foreground" :
+        active ? "border-primary bg-primary/10 text-primary-ink" :
                  "border-border bg-card text-muted-foreground")}>
         {done ? <Check className="size-3.5" strokeWidth={3} /> : index + 1}
       </div>
@@ -89,7 +90,10 @@ export function CreateSiteWizard({ open, onClose, onCreate, accentChoices }: Pro
   const [errors, setErrors] = React.useState<{ name?: string; address?: string; area?: string }>({});
   const fileRef = React.useRef<HTMLInputElement | null>(null);
 
-  React.useEffect(() => {
+  // Reset the wizard each time it opens.
+  const [prevReset, setPrevReset] = React.useState({ open, accentChoices });
+  if (prevReset.open !== open || prevReset.accentChoices !== accentChoices) {
+    setPrevReset({ open, accentChoices });
     if (open) {
       setStep("details");
       setName(""); setAddress(""); setTimezone(DEFAULT_TIMEZONE); setDescription("");
@@ -98,7 +102,7 @@ export function CreateSiteWizard({ open, onClose, onCreate, accentChoices }: Pro
       setFloorPlanUrl(null); setFloorPlanName(""); setFloorPlanLabel("");
       setErrors({});
     }
-  }, [open, accentChoices]);
+  }
 
   const stepIdx = STEPS.findIndex((s) => s.key === step);
 
@@ -219,14 +223,14 @@ export function CreateSiteWizard({ open, onClose, onCreate, accentChoices }: Pro
 
         <ModalBody>
           {step === "details" && (
-            <div className="space-y-4">
+            <div data-slot="create-site-wizard-details" className="space-y-4">
               <div>
                 <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   <Building2 className="size-3" />
                   Site Name
                 </label>
                 <Input value={name} onChange={(e) => { setName(e.target.value); setErrors((er) => ({ ...er, name: undefined })); }} placeholder="e.g. Astra HQ" className="h-9 text-base" aria-invalid={!!errors.name} />
-                {errors.name && <p className="mt-1 text-xs text-sev-critical">{errors.name}</p>}
+                {errors.name && <p className="mt-1 text-xs text-severity-critical">{errors.name}</p>}
               </div>
               <div>
                 <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -234,7 +238,7 @@ export function CreateSiteWizard({ open, onClose, onCreate, accentChoices }: Pro
                   Address
                 </label>
                 <Input value={address} onChange={(e) => { setAddress(e.target.value); setErrors((er) => ({ ...er, address: undefined })); }} placeholder="8 Marina Boulevard, Singapore 018984" className="h-9 text-base" aria-invalid={!!errors.address} />
-                {errors.address && <p className="mt-1 text-xs text-sev-critical">{errors.address}</p>}
+                {errors.address && <p className="mt-1 text-xs text-severity-critical">{errors.address}</p>}
               </div>
               <div>
                 <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -260,7 +264,7 @@ export function CreateSiteWizard({ open, onClose, onCreate, accentChoices }: Pro
                   <span className="text-sm text-muted-foreground">to</span>
                   <TimeSelect value={opTo} onChange={setOpTo} aria-label="Closing time" className="min-w-0 flex-1" />
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground/70">Daily window when this site is operational.</p>
+                <p className="mt-1 text-xs text-muted-foreground">Daily window when this site is operational.</p>
               </div>
               <div>
                 <label className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -274,13 +278,13 @@ export function CreateSiteWizard({ open, onClose, onCreate, accentChoices }: Pro
                 <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Card Accent</p>
                 <div className="flex flex-wrap gap-2">
                   {accentChoices.map((c) => (
-                    <button key={c} onClick={() => setAccent(c)}
-                      className={cn("relative size-9 overflow-hidden rounded-lg border-2 transition-colors",
+                    <ItemButton variant="plain" selected={accent === c} key={c} onClick={() => setAccent(c)}
+                      className={cn("relative size-9 gap-0 overflow-hidden rounded-lg border-2 transition-colors",
                         accent === c ? "border-primary" : "border-border hover:border-primary/40")}
                       style={{ background: c }}
                       aria-label="Choose accent color">
                       {accent === c && <Check className="absolute inset-0 m-auto size-4 text-foreground drop-shadow" strokeWidth={3} />}
-                    </button>
+                    </ItemButton>
                   ))}
                 </div>
               </div>
@@ -288,7 +292,7 @@ export function CreateSiteWizard({ open, onClose, onCreate, accentChoices }: Pro
           )}
 
           {step === "areas" && (
-            <div className="space-y-4">
+            <div data-slot="create-site-wizard-areas" className="space-y-4">
               <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/[0.06] px-3 py-2.5">
                 <AlertTriangle className="mt-0.5 size-4 flex-shrink-0 text-warning" />
                 <p className="text-sm leading-snug text-muted-foreground">
@@ -316,13 +320,13 @@ export function CreateSiteWizard({ open, onClose, onCreate, accentChoices }: Pro
                     Add
                   </Button>
                 </div>
-                {errors.area && <p className="mt-1 text-xs text-sev-critical">{errors.area}</p>}
+                {errors.area && <p className="mt-1 text-xs text-severity-critical">{errors.area}</p>}
                 <p className="mt-1 text-2xs text-muted-foreground">Press Enter to add quickly</p>
               </div>
 
               <div>
                 <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Areas ({areas.length}) <span className={cn("ml-1 normal-case", areas.length === 0 ? "text-sev-critical" : "text-success")}>
+                  Areas ({areas.length}) <span className={cn("ml-1 normal-case", areas.length === 0 ? "text-severity-critical" : "text-success")}>
                     {areas.length === 0 ? "· at least one required" : "· ready"}
                   </span>
                 </p>
@@ -339,18 +343,18 @@ export function CreateSiteWizard({ open, onClose, onCreate, accentChoices }: Pro
                         <span className="flex-1 text-base font-semibold text-foreground">{a.name}</span>
                         <div className="flex items-center gap-1">
                           {AREA_PALETTE.slice(0, 6).map((c) => (
-                            <button key={c} onClick={() => setAreaColor(a.id, c)}
+                            <ItemButton variant="plain" selected={a.color === c} key={c} onClick={() => setAreaColor(a.id, c)}
                               title="Change color"
-                              className={cn("size-3.5 rounded border-2 transition-colors",
+                              className={cn("size-3.5 gap-0 rounded border-2 transition-colors",
                                 a.color === c ? "border-foreground" : "border-transparent opacity-60 hover:opacity-100 hover:border-foreground/40")}
                               style={{ background: c }} />
                           ))}
                         </div>
-                        <button onClick={() => removeArea(a.id)}
-                          className="flex size-6 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-sev-critical/10 hover:text-sev-critical group-hover:opacity-100"
+                        <Button variant="ghost" size="icon-xs" onClick={() => removeArea(a.id)}
+                          className="size-6 rounded text-muted-foreground opacity-0 dark:hover:bg-severity-critical/10 transition-opacity hover:bg-severity-critical/10 hover:text-severity-critical group-hover:opacity-100"
                           aria-label="Remove area">
                           <Trash2 className="size-3" />
-                        </button>
+                        </Button>
                       </div>
                     ))}
                   </div>
@@ -360,7 +364,7 @@ export function CreateSiteWizard({ open, onClose, onCreate, accentChoices }: Pro
           )}
 
           {step === "floor-plan" && (
-            <div className="space-y-4">
+            <div data-slot="create-site-wizard-floor-plan" className="space-y-4">
               <div className="flex items-start gap-2 rounded-lg border border-info/30 bg-info/[0.06] px-3 py-2.5">
                 <SkipForward className="mt-0.5 size-4 flex-shrink-0 text-info" />
                 <p className="text-sm leading-snug text-muted-foreground">
@@ -371,13 +375,13 @@ export function CreateSiteWizard({ open, onClose, onCreate, accentChoices }: Pro
 
               {floorPlanUrl ? (
                 <div className="space-y-3">
-                  <div className="relative overflow-hidden rounded-xl border border-border bg-neutral-950">
+                  <div className="relative overflow-hidden rounded-xl border border-border bg-media">
                     <img src={floorPlanUrl} alt="Floor plan preview" className="block w-full" />
-                    <button onClick={() => { setFloorPlanUrl(null); setFloorPlanName(""); }}
-                      className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-md border border-white/20 bg-black/70 px-2 py-1 text-2xs font-semibold text-white backdrop-blur-sm hover:bg-black/90">
+                    <Button variant="outline" size="xs" onClick={() => { setFloorPlanUrl(null); setFloorPlanName(""); }}
+                      className="absolute right-2 top-2 h-auto gap-1 rounded-md border border-media-foreground/20 bg-scrim/70 px-2 py-1 text-2xs font-semibold text-media-foreground backdrop-blur-sm hover:bg-scrim/90 hover:text-media-foreground dark:border-media-foreground/20 dark:bg-scrim/70 dark:hover:bg-scrim/90">
                       <Trash2 className="size-3" />
                       Remove
-                    </button>
+                    </Button>
                   </div>
                   <div>
                     <label className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -391,35 +395,36 @@ export function CreateSiteWizard({ open, onClose, onCreate, accentChoices }: Pro
                   </p>
                 </div>
               ) : (
-                <button
+                <ItemButton variant="plain"
                   onClick={() => fileRef.current?.click()}
-                  className="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-border bg-background py-10 transition-colors hover:border-primary/40 hover:bg-muted/40 w-full"
+                  className="flex-col gap-2 rounded-xl border-2 border-dashed border-border bg-background py-10 text-center transition-colors hover:border-primary/40 hover:bg-muted/40"
                 >
                   <UploadCloud className="size-8 text-muted-foreground" />
                   <p className="text-base font-semibold text-foreground">Click to upload a floor plan</p>
                   <p className="text-xs text-muted-foreground">PNG, JPG or SVG · up to 10 MB</p>
-                </button>
+                </ItemButton>
               )}
+              {/* eslint-disable-next-line no-restricted-syntax -- hidden file input, no visible UI */}
               <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/svg+xml" className="hidden" onChange={handleFileChange} />
 
               {!floorPlanUrl && (
-                <button onClick={useSampleFloorPlan}
-                  className="flex w-full items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2.5 text-left transition-colors hover:border-primary/40">
+                <ItemButton variant="plain" onClick={useSampleFloorPlan}
+                  className="gap-2.5 rounded-lg border border-border bg-background px-3 py-2.5 transition-colors hover:border-primary/40">
                   <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10">
-                    <ImageIcon className="size-4 text-primary" />
+                    <ImageIcon className="size-4 text-primary-ink" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-foreground">Use Sample Blueprint</p>
                     <p className="text-xs text-muted-foreground">A generic floor plan to use while you wait for the real one.</p>
                   </div>
                   <ChevronRight className="size-4 text-muted-foreground" />
-                </button>
+                </ItemButton>
               )}
             </div>
           )}
 
           {step === "review" && (
-            <div className="space-y-4">
+            <div data-slot="create-site-wizard-review" className="space-y-4">
               <div className="overflow-hidden rounded-xl border border-border bg-card">
                 <div className="border-b border-border px-4 py-3">
                   <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Site Details</p>
@@ -459,7 +464,7 @@ export function CreateSiteWizard({ open, onClose, onCreate, accentChoices }: Pro
                 )}
               </div>
               {floorPlanUrl ? (
-                <div className="overflow-hidden rounded-xl border border-border bg-neutral-950">
+                <div className="overflow-hidden rounded-xl border border-border bg-media">
                   <img src={floorPlanUrl} alt="Floor plan preview" className="block w-full opacity-80" />
                 </div>
               ) : (

@@ -2,10 +2,12 @@ import * as React from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowRight, ArrowLeft, AlertCircle, Play } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@accel/ui/components/ui/button";
 import { AuthLayout } from "../AuthLayout";
 import { useAuthStore } from "@/stores/useAuthStore";
-import { cn } from "@/lib/utils";
+import { cn } from "@accel/ui/lib/utils";
+import { Input } from "@accel/ui/components/ui/input";
+import { Checkbox } from "@accel/ui/components/ui/checkbox";
 
 /**
  * On-Premise sign-in 2FA step.
@@ -81,19 +83,20 @@ export default function OnPremSignInVerifyPage() {
 
   return (
     <AuthLayout hideBrand>
-      <div>
-        <button
+      <div data-slot="on-prem-sign-in-verify-page">
+        <Button
+          variant="link"
           type="button"
           onClick={() => navigate("/on-premise/signin")}
-          className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"
+          className="mb-4 h-auto gap-1.5 border-0 p-0 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground hover:no-underline"
         >
           <ArrowLeft className="size-3.5" />
           Back
-        </button>
+        </Button>
 
-        <div className="mb-6 flex flex-col items-center text-center">
+        <div data-slot="on-prem-sign-in-verify-page-header" className="mb-6 flex flex-col items-center text-center">
           <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-secondary shadow-lg shadow-secondary/25">
-            <Play className="size-7 fill-white text-white" />
+            <Play className="size-7 fill-media-foreground text-media-foreground" />
           </div>
           <h1 className="text-3xl font-bold tracking-tight text-foreground">Verify your email</h1>
           <p className="mt-2 text-base text-muted-foreground">
@@ -101,10 +104,10 @@ export default function OnPremSignInVerifyPage() {
           </p>
         </div>
 
-        <form onSubmit={submit} className="mt-6 space-y-4">
-          <div onPaste={onPaste} className="flex items-center justify-center gap-2">
+        <form data-slot="on-prem-sign-in-verify-page-form" onSubmit={submit} className="mt-6 space-y-4">
+          <div data-slot="on-prem-sign-in-verify-page-otp" onPaste={onPaste} className="flex items-center justify-center gap-2">
             {otp.map((d, i) => (
-              <input
+              <Input
                 key={i}
                 ref={(el) => {
                   refs.current[i] = el;
@@ -116,25 +119,24 @@ export default function OnPremSignInVerifyPage() {
                 maxLength={1}
                 className={cn(
                   "h-12 w-11 rounded-md border border-input bg-background text-center font-mono text-2xl font-bold text-foreground outline-none transition-colors",
-                  "focus:border-primary focus:ring-2 focus:ring-primary/30"
+                  "px-0 py-0 shadow-none focus:border-primary focus:ring-2 focus:ring-primary/30 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 md:text-2xl dark:bg-background"
                 )}
               />
             ))}
           </div>
 
           {error && (
-            <div className="flex items-center gap-2 rounded-md border border-sev-critical/30 bg-sev-critical/[0.08] px-3 py-2 text-sm text-sev-critical">
+            <div className="flex items-center gap-2 rounded-md border border-severity-critical/30 bg-severity-critical/[0.08] px-3 py-2 text-sm text-severity-critical">
               <AlertCircle className="size-3.5 flex-shrink-0" />
               {error}
             </div>
           )}
 
           <label className="flex items-start gap-2 text-sm text-muted-foreground">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={trustDevice}
-              onChange={(e) => setTrustDevice(e.target.checked)}
-              className="mt-0.5 size-3.5 accent-primary"
+              onCheckedChange={(c) => setTrustDevice(c === true)}
+              className="mt-0.5 size-3.5"
             />
             Don't ask for a verification code again on this device for 14 days.
           </label>
@@ -143,15 +145,16 @@ export default function OnPremSignInVerifyPage() {
             Verify &amp; Continue <ArrowRight className="size-3.5" />
           </Button>
 
-          <button
+          <Button
+            variant="link"
             type="button"
             onClick={() =>
               toast.message("Code re-sent", { description: `A new code was sent to ${email}.` })
             }
-            className="group block w-full text-center text-sm text-muted-foreground"
+            className="group h-auto w-full gap-1 border-0 p-0 text-sm font-normal text-muted-foreground hover:no-underline"
           >
-            Didn't get it? <span className="font-semibold underline transition-colors group-hover:text-primary">Resend code</span>
-          </button>
+            Didn't get it? <span className="font-semibold underline transition-colors group-hover:text-primary-ink">Resend code</span>
+          </Button>
         </form>
       </div>
     </AuthLayout>

@@ -9,13 +9,14 @@ import {
   X,
 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
-import { SectionCard } from "@/components/shared/SectionCard";
-import { StatusBadge } from "@/components/shared/StatusBadge";
-import { EmptyState } from "@/components/shared/EmptyState";
-import { cn } from "@/lib/utils";
+import { Button } from "@accel/ui/components/ui/button";
+import { Switch } from "@accel/ui/components/ui/switch";
+import { Label } from "@accel/ui/components/ui/label";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
+import { SectionCard } from "@accel/ui/components/shared/SectionCard";
+import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
+import { EmptyState } from "@accel/ui/components/shared/EmptyState";
+import { cn } from "@accel/ui/lib/utils";
 import {
   QUICK_ACTIONS,
   actionsForRole,
@@ -59,7 +60,7 @@ function PinnedRow({
   const Icon = action.icon;
 
   return (
-    <li className="flex items-center gap-2.5 rounded-md border border-border bg-background px-3 py-2">
+    <li data-slot="pinned-row" className="flex items-center gap-2.5 rounded-md border border-border bg-background px-3 py-2">
       <span className="w-4 shrink-0 text-2xs tabular-nums text-muted-foreground">{index + 1}</span>
       <Icon className="size-4 shrink-0 text-muted-foreground" />
 
@@ -114,7 +115,7 @@ function ActionRow({ action, previewRole }: { action: QuickAction; previewRole: 
   const pinFull = !pinned && pinnedIds.length >= maxPins;
 
   return (
-    <div
+    <div data-slot="action-row"
       className={cn(
         "flex items-center gap-3 px-4 py-2.5",
         !visibleToRole && "opacity-50"
@@ -182,7 +183,7 @@ export function QuickActionsSection() {
   const visibleCount = actionsForRole(role).filter((a) => !disabledIds.includes(a.id)).length;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="quick-actions-section" className="flex flex-col gap-4">
       {/* Behaviour ------------------------------------------------------- */}
       <SectionCard
         title="Palette behaviour"
@@ -208,23 +209,22 @@ export function QuickActionsSection() {
                 Past six, the pinned row stops being a shortcut and becomes a second nav.
               </p>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
+            <SegmentedControl
+              type="single"
+              value={String(maxPins)}
+              onValueChange={(next) => next && setMaxPins(Number(next))}
+              className="flex shrink-0 items-center gap-1 rounded-none bg-transparent p-0"
+            >
               {[3, 4, 5, 6, 7, 8].map((n) => (
-                <button
+                <SegmentedControlItem
                   key={n}
-                  type="button"
-                  onClick={() => setMaxPins(n)}
-                  className={cn(
-                    "size-8 rounded-md border text-base transition-colors duration-[var(--duration-fast)] ease-standard",
-                    n === maxPins
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
-                  )}
+                  value={String(n)}
+                  className="size-8 rounded-md border border-border px-0 text-base font-normal text-muted-foreground transition-colors duration-[var(--duration-fast)] ease-standard hover:bg-muted hover:text-foreground data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary-ink data-[state=on]:shadow-none"
                 >
                   {n}
-                </button>
+                </SegmentedControlItem>
               ))}
-            </div>
+            </SegmentedControl>
           </div>
 
           <div className="flex items-start justify-between gap-4 border-t border-border pt-4">
@@ -249,23 +249,22 @@ export function QuickActionsSection() {
                 Role-gated actions are hidden from the palette, not shown-and-refused.
               </p>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
+            <SegmentedControl
+              type="single"
+              value={role}
+              onValueChange={(next) => next && user && setUser({ ...user, role: next as UserRole })}
+              className="flex shrink-0 items-center gap-1 rounded-none bg-transparent p-0"
+            >
               {ROLES.map((r) => (
-                <button
+                <SegmentedControlItem
                   key={r.value}
-                  type="button"
-                  onClick={() => user && setUser({ ...user, role: r.value })}
-                  className={cn(
-                    "rounded-md border px-2.5 py-1 text-sm transition-colors duration-[var(--duration-fast)] ease-standard",
-                    r.value === role
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
-                  )}
+                  value={r.value}
+                  className="h-auto rounded-md border border-border px-2.5 py-1 text-sm font-normal text-muted-foreground transition-colors duration-[var(--duration-fast)] ease-standard hover:bg-muted hover:text-foreground data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary-ink data-[state=on]:shadow-none"
                 >
                   {r.label}
-                </button>
+                </SegmentedControlItem>
               ))}
-            </div>
+            </SegmentedControl>
           </div>
         </div>
       </SectionCard>
@@ -282,7 +281,7 @@ export function QuickActionsSection() {
             description="Pin an action below, or from the palette itself with the pin icon on any row."
           />
         ) : (
-          <ol className="flex flex-col gap-2">
+          <ol data-slot="quick-actions-section-pinned-list" className="flex flex-col gap-2">
             {pinned.map((a, i) => (
               <PinnedRow key={a.id} action={a} index={i} total={pinned.length} />
             ))}
@@ -296,7 +295,7 @@ export function QuickActionsSection() {
         description="Switch an action off to remove it from the palette for everyone."
         flushBody
       >
-        <div className="divide-y divide-border">
+        <div data-slot="quick-actions-section-availability" className="divide-y divide-border">
           {GROUP_ORDER.map((group) => {
             const rows = QUICK_ACTIONS.filter((a) => a.group === group);
             if (rows.length === 0) return null;

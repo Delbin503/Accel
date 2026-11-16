@@ -1,4 +1,5 @@
 import * as React from "react";
+import { ItemButton } from "@accel/ui/components/ui/item";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -14,7 +15,6 @@ import {
   X,
   RotateCw,
   MousePointer2,
-  Save,
   Wifi,
   WifiOff,
   Clock,
@@ -25,30 +25,40 @@ import {
   ChevronDown,
   Info,
 } from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import {
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerDescription,
+  DetailDrawerFooter,
+  DetailDrawerFooterStart,
+  DetailDrawerHeader,
+  DetailDrawerSection,
+  DetailDrawerTitle,
+} from "@accel/ui/components/shared/DetailDrawer";
+import { DescriptionItem, DescriptionList } from "@accel/ui/components/shared/DescriptionList";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
 import {
   Modal,
   ModalContent,
   ModalHeader,
   ModalBody,
   ModalFooter,
-} from "@/components/shared/Modal";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { KpiCard as SharedKpiCard } from "@/components/shared/KpiCard";
-import { TruncatedText } from "@/components/shared/TruncatedText";
-import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { EmptyState } from "@/components/shared/EmptyState";
-import { TimeSelect } from "@/components/shared/TimeSelect";
-import { CoachMark } from "@/components/custom/coach-mark";
-import { GuideGifModal } from "@/components/custom/guide-gif-modal";
+} from "@accel/ui/components/shared/Modal";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
+import { Textarea } from "@accel/ui/components/ui/textarea";
+import { KpiCard as SharedKpiCard } from "@accel/ui/components/shared/KpiCard";
+import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
+import { ConfirmDialog } from "@accel/ui/components/shared/ConfirmDialog";
+import { EmptyState } from "@accel/ui/components/shared/EmptyState";
+import { TimeSelect } from "@accel/ui/components/shared/TimeSelect";
+import { CoachMark } from "@accel/ui/components/custom/coach-mark";
+import { GuideGifModal } from "@accel/ui/components/custom/guide-gif-modal";
 import {
   renderDrawAreaFrame, DRAW_AREA_FRAME_COUNT,
   renderPlaceCameraFrame, PLACE_CAMERA_FRAME_COUNT,
 } from "./FloorPlanGuide";
-import { cn } from "@/lib/utils";
+import { cn } from "@accel/ui/lib/utils";
 import { TIMEZONES, DEFAULT_TIMEZONE, timezoneLabel } from "@/lib/timezones";
 import { useSitesStore } from "@/stores/useSitesStore";
 import { useCamerasStore } from "@/stores/useCamerasStore";
@@ -65,9 +75,9 @@ const HOLD_TO_MOVE_MS = 220;
 
 
 const CAMERA_STATUS_STYLES: Record<CameraStatus, { bg: string; text: string; dot: string; label: string; icon: React.ElementType; markerFill: string }> = {
-  online:              { bg: "bg-success/15 border-success/30",            text: "text-success",          dot: "bg-success",          label: "Online",  icon: Wifi,    markerFill: "#22C55E" },
+  online:              { bg: "bg-success/15 border-success/30",            text: "text-success",          dot: "bg-success",          label: "Online",  icon: Wifi,    markerFill: "var(--success)" },
   offline:             { bg: "bg-muted border-border",                     text: "text-muted-foreground", dot: "bg-muted-foreground", label: "Offline", icon: WifiOff, markerFill: "#9CA3AF" },
-  "connection-failed": { bg: "bg-sev-critical/15 border-sev-critical/30",  text: "text-sev-critical",     dot: "bg-sev-critical",     label: "Failed",  icon: WifiOff, markerFill: "#E15554" },
+  "connection-failed": { bg: "bg-severity-critical/15 border-severity-critical/30",  text: "text-severity-critical",     dot: "bg-severity-critical",     label: "Failed",  icon: WifiOff, markerFill: "var(--severity-critical)" },
 };
 
 function uid(prefix: string) {
@@ -101,7 +111,7 @@ function CameraMarker({
     <g transform={`translate(${cx} ${cy})`}>
       {/* Pulsing ring for selected */}
       {isSelected && (
-        <circle cx={0} cy={0} r={bodyR + 1.4} fill="none" stroke="#DD7224" strokeWidth={0.45} strokeDasharray="0.9 0.7">
+        <circle cx={0} cy={0} r={bodyR + 1.4} fill="none" stroke="var(--primary)" strokeWidth={0.45} strokeDasharray="0.9 0.7">
           <animate attributeName="r" values={`${bodyR + 1.1};${bodyR + 1.9};${bodyR + 1.1}`} dur="2s" repeatCount="indefinite" />
         </circle>
       )}
@@ -176,8 +186,8 @@ function RotationHandle({ cx, cy, rotation, onChange }: { cx: number; cy: number
         handle's own hit area) in an invisible shield and make the marker
         impossible to grab.
       */}
-      <circle cx={cx} cy={cy} r={radius} fill="none" stroke="#DD7224" strokeOpacity={0.35} strokeWidth={0.3} strokeDasharray="0.6 0.6" pointerEvents="none" />
-      <line x1={cx} y1={cy} x2={hx} y2={hy} stroke="#DD7224" strokeWidth={0.3} strokeOpacity={0.8} pointerEvents="none" />
+      <circle cx={cx} cy={cy} r={radius} fill="none" stroke="var(--primary)" strokeOpacity={0.35} strokeWidth={0.3} strokeDasharray="0.6 0.6" pointerEvents="none" />
+      <line x1={cx} y1={cy} x2={hx} y2={hy} stroke="var(--primary)" strokeWidth={0.3} strokeOpacity={0.8} pointerEvents="none" />
       {/* Invisible grab target — generous next to the 1.6-unit dot it fronts. */}
       <circle
         ref={handleRef}
@@ -187,7 +197,7 @@ function RotationHandle({ cx, cy, rotation, onChange }: { cx: number; cy: number
         onMouseDown={onMouseDown}
         style={{ cursor: "grab" }}
       />
-      <circle cx={hx} cy={hy} r={1.6} fill="#DD7224" stroke="#fff" strokeWidth={0.35} pointerEvents="none" />
+      <circle cx={hx} cy={hy} r={1.6} fill="var(--primary)" stroke="#fff" strokeWidth={0.35} pointerEvents="none" />
     </g>
   );
 }
@@ -306,9 +316,9 @@ function FloorPlanCanvas({
   const selPlacement = selCam ? site.cameraPlacements[selCam.id] : undefined;
 
   return (
-    <div
+    <div data-slot="floor-plan-canvas"
       className={cn(
-        "relative w-full overflow-hidden rounded-xl border-2 bg-neutral-950 select-none",
+        "relative w-full overflow-hidden rounded-xl border-2 bg-media select-none",
         tool === "draw-area" ? "border-primary cursor-crosshair" : "border-border cursor-default"
       )}
       style={{ aspectRatio: aspect }}
@@ -320,14 +330,14 @@ function FloorPlanCanvas({
               on-image actions in the app (see live-monitoring tile actions):
               translucent dark chip, tinted critical on hover, never a solid
               fill. */}
-          <button
+          <Button variant="ghost" size="icon-xs"
             type="button"
             onClick={onDeleteFloorPlan}
             title="Remove floor plan"
-            className="absolute top-3 right-3 z-[var(--z-dropdown)] flex size-6 items-center justify-center rounded bg-black/70 text-white/90 backdrop-blur-sm transition-colors hover:bg-sev-critical/80"
+            className="absolute top-3 right-3 z-[var(--z-dropdown)] size-6 rounded bg-scrim/70 text-media-foreground/90 backdrop-blur-sm transition-colors hover:bg-severity-critical/80 hover:text-media-foreground/90 dark:hover:bg-severity-critical/80"
           >
             <Trash2 className="size-3" />
-          </button>
+          </Button>
         </>
       )}
 
@@ -386,7 +396,7 @@ function FloorPlanCanvas({
               <line x1={0} y1={-2.2} x2={0} y2={2} stroke="#444" strokeWidth={0.2} pointerEvents="none" />
               <g onClick={(e) => { e.stopPropagation(); onAreaDelete(a.id); setAreaMenu(null); }} style={{ cursor: "pointer" }}>
                 <rect x={0} y={-2.2} width={8} height={4.2} fill="transparent" />
-                <text x={4} y={0.7} fontSize="2.2" fill="#E15554" textAnchor="middle" pointerEvents="none">Delete</text>
+                <text x={4} y={0.7} fontSize="2.2" fill="var(--destructive)" textAnchor="middle" pointerEvents="none">Delete</text>
               </g>
             </g>
           );
@@ -459,7 +469,7 @@ function FloorPlanCanvas({
         )}
       </svg>
 
-      <div className="pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-md bg-black/65 px-2 py-1 text-2xs font-semibold text-white/90 backdrop-blur-sm">
+      <div className="pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-md bg-scrim/65 px-2 py-1 text-2xs font-semibold text-media-foreground/90 backdrop-blur-sm">
         {tool === "draw-area" && <><Shapes className="size-3" /> Click to add points · Double-click to close shape</>}
         {tool === "select"    && (draggingCam
           ? <><MousePointer2 className="size-3" /> Moving camera — release to drop it</>
@@ -484,9 +494,9 @@ function FloorPlanEmpty({
     e.target.value = "";
   }
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-border bg-card py-16">
+    <div data-slot="floor-plan-empty" className="flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-border bg-card py-16">
       <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10">
-        <UploadCloud className="size-6 text-primary" />
+        <UploadCloud className="size-6 text-primary-ink" />
       </div>
       <h3 className="text-md font-bold text-foreground">Upload a Floor Plan</h3>
       <p className="max-w-md text-center text-sm text-muted-foreground">
@@ -503,6 +513,7 @@ function FloorPlanEmpty({
           <ImageIcon className="size-3.5" />
           Use Sample
         </Button>
+        {/* eslint-disable-next-line no-restricted-syntax -- hidden file input, no visible UI */}
         <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/svg+xml" className="hidden" onChange={handleFile} />
       </div>
     </div>
@@ -515,7 +526,12 @@ export function EditAreaModal({ area, open, onClose, onSave }: { area: AreaShape
   const [name, setName] = React.useState("");
   const [color, setColor] = React.useState(AREA_PALETTE[0]);
   const [nameErr, setNameErr] = React.useState<string | null>(null);
-  React.useEffect(() => { if (open && area) { setName(area.name); setColor(area.color); setNameErr(null); } }, [open, area]);
+  // Load the area's values when the modal opens (or the area changes while open).
+  const [prevLoad, setPrevLoad] = React.useState<{ open: boolean; area: AreaShape | null }>({ open: false, area: null });
+  if (prevLoad.open !== open || prevLoad.area !== area) {
+    setPrevLoad({ open, area });
+    if (open && area) { setName(area.name); setColor(area.color); setNameErr(null); }
+  }
   if (!area) return null;
   const dirty = name !== area.name || color !== area.color;
   function handleSave() {
@@ -533,28 +549,32 @@ export function EditAreaModal({ area, open, onClose, onSave }: { area: AreaShape
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Area Name</label>
             <Input value={name} onChange={(e) => { setName(e.target.value); if (nameErr) setNameErr(null); }} aria-invalid={!!nameErr} className="h-9 text-base" />
-            {nameErr && <p className="mt-1 text-xs text-sev-critical">{nameErr}</p>}
+            {nameErr && <p className="mt-1 text-xs text-severity-critical">{nameErr}</p>}
           </div>
           <div>
             <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Color</p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {AREA_PALETTE.map((c) => (
-                <button key={c} onClick={() => setColor(c)}
-                  className={cn("relative size-7 rounded-md border-2 transition-colors",
-                    color === c ? "border-foreground" : "border-transparent hover:border-foreground/30")}
-                  style={{ background: c }}>
-                  {color === c && <Check className="absolute inset-0 m-auto size-3.5 text-white drop-shadow" strokeWidth={3} />}
-                </button>
+                <ItemButton
+                  variant="plain"
+                  key={c}
+                  type="button"
+                  aria-label={`Color ${c}`}
+                  selected={color === c}
+                  onClick={() => setColor(c)}
+                  className={cn(
+                    "size-7 gap-0 rounded-md ring-offset-2 ring-offset-background transition-shadow",
+                    color === c ? "ring-2 ring-foreground" : "hover:ring-2 hover:ring-foreground/30"
+                  )}
+                  // Swatch fill is the area's own colour value from the palette data.
+                  style={{ background: c }}
+                />
               ))}
             </div>
           </div>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={!dirty} onClick={handleSave} className="gap-1.5">
-            <Save className="size-3.5" />
-            Save
-          </Button>
+          <Button size="sm" disabled={!dirty} onClick={handleSave}>Save</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>
@@ -572,14 +592,17 @@ export function EditSiteModal({ site, open, onClose, onSave }: { site: SiteData 
   const [opFrom, setOpFrom] = React.useState(DEFAULT_OPERATING_HOURS.from);
   const [opTo, setOpTo] = React.useState(DEFAULT_OPERATING_HOURS.to);
   const [errors, setErrors] = React.useState<{ name?: string; address?: string }>({});
-  React.useEffect(() => {
+  // Load the site's values when the modal opens (or the site changes while open).
+  const [prevLoad, setPrevLoad] = React.useState<{ open: boolean; site: SiteData | null }>({ open: false, site: null });
+  if (prevLoad.open !== open || prevLoad.site !== site) {
+    setPrevLoad({ open, site });
     if (open && site) {
       setName(site.name); setAddress(site.address); setDescription(site.description ?? ""); setTimezone(site.timezone);
       setOpFrom(site.operatingHours?.from ?? DEFAULT_OPERATING_HOURS.from);
       setOpTo(site.operatingHours?.to ?? DEFAULT_OPERATING_HOURS.to);
       setErrors({});
     }
-  }, [open, site]);
+  }
   if (!site) return null;
   const dirty = name !== site.name || address !== site.address || description !== (site.description ?? "") || timezone !== site.timezone
     || opFrom !== (site.operatingHours?.from ?? DEFAULT_OPERATING_HOURS.from)
@@ -604,13 +627,13 @@ export function EditSiteModal({ site, open, onClose, onSave }: { site: SiteData 
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Site Name</label>
             <Input value={name} onChange={(e) => { setName(e.target.value); if (errors.name) setErrors((p) => ({ ...p, name: undefined })); }}
               aria-invalid={!!errors.name} placeholder="e.g. Astra HQ" className="h-9 text-base" />
-            {errors.name && <p className="mt-1 text-xs text-sev-critical">{errors.name}</p>}
+            {errors.name && <p className="mt-1 text-xs text-severity-critical">{errors.name}</p>}
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Address</label>
             <Input value={address} onChange={(e) => { setAddress(e.target.value); if (errors.address) setErrors((p) => ({ ...p, address: undefined })); }}
               aria-invalid={!!errors.address} placeholder="8 Marina Boulevard, Singapore 018984" className="h-9 text-base" />
-            {errors.address && <p className="mt-1 text-xs text-sev-critical">{errors.address}</p>}
+            {errors.address && <p className="mt-1 text-xs text-severity-critical">{errors.address}</p>}
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Timezone</label>
@@ -630,7 +653,6 @@ export function EditSiteModal({ site, open, onClose, onSave }: { site: SiteData 
               <span className="text-sm text-muted-foreground">to</span>
               <TimeSelect value={opTo} onChange={setOpTo} aria-label="Closing time" className="min-w-0 flex-1" />
             </div>
-            <p className="mt-1 text-xs text-muted-foreground/70">Daily window when this site is operational.</p>
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Description (Optional)</label>
@@ -640,11 +662,7 @@ export function EditSiteModal({ site, open, onClose, onSave }: { site: SiteData 
           </div>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={!dirty} onClick={handleSave} className="gap-1.5">
-            <Save className="size-3.5" />
-            Save Changes
-          </Button>
+          <Button size="sm" disabled={!dirty} onClick={handleSave}>Save Changes</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>
@@ -653,20 +671,22 @@ export function EditSiteModal({ site, open, onClose, onSave }: { site: SiteData 
 
 export function DeleteSiteModal({ site, open, onClose, onConfirm }: { site: SiteData | null; open: boolean; onClose: () => void; onConfirm: () => void }) {
   const [confirm, setConfirm] = React.useState("");
-  React.useEffect(() => { if (open) setConfirm(""); }, [open]);
+  // Clear the confirmation each time the modal opens.
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) setConfirm("");
+  }
   if (!site) return null;
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
-      <ModalContent size="lg">
-        <ModalHeader
-          title={<>Delete {site.name}?</>}
-          description="This action cannot be undone."
-          tone="destructive"
-        />
-        <ModalBody className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            This will permanently remove the site, its <strong className="text-foreground">{site.areas.length}</strong> area{site.areas.length === 1 ? "" : "s"} and floor plan.
-            Cameras assigned to this site will remain in the Cameras module but will be unassigned.
+      <ModalContent size="sm">
+        <ModalHeader title={`Delete ${site.name}?`} />
+        <ModalBody className="space-y-4">
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Are you sure you want to delete <strong className="text-foreground">{site.name}</strong>? Its{" "}
+            <strong className="text-foreground">{site.areas.length}</strong> area{site.areas.length === 1 ? "" : "s"} and floor plan go too;
+            its cameras stay, unassigned.
           </p>
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -676,11 +696,7 @@ export function DeleteSiteModal({ site, open, onClose, onConfirm }: { site: Site
           </div>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={confirm.trim() !== site.name}
-            onClick={onConfirm}
-            className="gap-1.5 border-sev-critical/40 bg-sev-critical/15 text-sev-critical hover:bg-sev-critical/25">
-            <Trash2 className="size-3.5" />
+          <Button variant="destructive" size="sm" disabled={confirm.trim() !== site.name} onClick={onConfirm}>
             Delete Site
           </Button>
         </ModalFooter>
@@ -704,28 +720,32 @@ export function SiteDetailDrawer({ siteId, open, onClose, initialEdit = false }:
   const [drafting, setDrafting] = React.useState<{ points: [number, number][]; color: string } | null>(null);
   const [selected, setSelected] = React.useState<{ type: "area" | "camera"; id: string } | null>(null);
   const [editAreaTarget, setEditAreaTarget] = React.useState<AreaShape | null>(null);
-  const [editSiteOpen, setEditSiteOpen] = React.useState(false);
-  const [deleteSiteOpen, setDeleteSiteOpen] = React.useState(false);
-
   // Open the Edit Site modal straight away when launched from the table "Edit Site" action.
-  React.useEffect(() => {
-    if (open && initialEdit) setEditSiteOpen(true);
-  }, [open, initialEdit, siteId]);
+  const [editSiteOpen, setEditSiteOpen] = React.useState(open && initialEdit);
+  const [deleteSiteOpen, setDeleteSiteOpen] = React.useState(false);
   const [pendingCameraId, setPendingCameraId] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
-    if (open) {
+  // Reset the drawer whenever it opens or switches to another site.
+  const [prevOpenState, setPrevOpenState] = React.useState({ open, siteId, initialEdit });
+  if (prevOpenState.open !== open || prevOpenState.siteId !== siteId || prevOpenState.initialEdit !== initialEdit) {
+    const openOrSiteChanged = prevOpenState.open !== open || prevOpenState.siteId !== siteId;
+    setPrevOpenState({ open, siteId, initialEdit });
+    if (open && initialEdit) setEditSiteOpen(true);
+    if (openOrSiteChanged && open) {
       setFloorPlanOpen(false);
       setTool("select");
       setDrafting(null);
       setSelected(null);
       setPendingCameraId(null);
     }
-  }, [open, siteId]);
+  }
 
-  React.useEffect(() => {
+  // Leaving the draw-area tool discards any half-drawn area.
+  const [prevTool, setPrevTool] = React.useState(tool);
+  if (tool !== prevTool) {
+    setPrevTool(tool);
     if (tool !== "draw-area") setDrafting(null);
-  }, [tool]);
+  }
 
   React.useEffect(() => {
     // When a pending camera is set, auto-drop near the centre of the canvas.
@@ -809,27 +829,19 @@ export function SiteDetailDrawer({ siteId, open, onClose, initialEdit = false }:
   }
 
   return (
-    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-      <SheetContent side="right" showCloseButton={false} className="flex w-[min(860px,58vw)] max-w-[95vw] flex-col gap-0 p-0">
+    <DetailDrawer open={open} onOpenChange={(v) => !v && onClose()} size="lg">
         {/* Header — site title with identifying metadata. */}
-        <SheetHeader className="border-b border-border bg-card px-5 py-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <SheetTitle className="text-lg font-bold leading-snug">{site.name}</SheetTitle>
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                {site.id} · {site.address || "No address yet"} · {site.timezone}
-              </p>
-            </div>
-            <button onClick={onClose} className="mt-0.5 flex size-7 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">
-              <X className="size-4" />
-            </button>
-          </div>
-        </SheetHeader>
+        <DetailDrawerHeader data-slot="site-detail-drawer-header">
+          <DetailDrawerTitle className="leading-snug">{site.name}</DetailDrawerTitle>
+          <DetailDrawerDescription>
+            {site.id} · {site.address || "No address yet"} · {site.timezone}
+          </DetailDrawerDescription>
+        </DetailDrawerHeader>
 
-        <div className="flex-1 overflow-y-auto p-5">
+        <DetailDrawerBody data-slot="site-detail-drawer-body">
           <OverviewTab site={site} siteCameras={siteCameras} onlineCount={onlineCount} placedCount={placedCount}
             onGoFloorPlan={() => setFloorPlanOpen(true)} />
-        </div>
+        </DetailDrawerBody>
 
         {/* Floor plan lives in its own modal so the editor gets the full width
             it needs instead of being squeezed into the drawer. */}
@@ -882,19 +894,20 @@ export function SiteDetailDrawer({ siteId, open, onClose, initialEdit = false }:
           onConfirm={confirmDeleteSite} />
 
         {/* Footer */}
-        <div className="flex items-center gap-2 border-t border-border bg-card px-5 py-3.5">
-          <Button className="gap-1.5" onClick={() => setEditSiteOpen(true)}>
-            <Edit3 className="size-3.5" />
-            Edit Site
-          </Button>
-          <Button variant="outline" className="ml-auto gap-1.5 border-sev-critical/40 text-sev-critical hover:bg-sev-critical/10"
+        <DetailDrawerFooter data-slot="site-detail-drawer-footer" className="gap-2">
+          <DetailDrawerFooterStart className="gap-2">
+            <Button className="gap-1.5" onClick={() => setEditSiteOpen(true)}>
+              <Edit3 className="size-3.5" />
+              Edit Site
+            </Button>
+          </DetailDrawerFooterStart>
+          <Button variant="outline" className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
             onClick={() => setDeleteSiteOpen(true)}>
             <Trash2 className="size-3.5" />
             Delete Site
           </Button>
-        </div>
-      </SheetContent>
-    </Sheet>
+        </DetailDrawerFooter>
+    </DetailDrawer>
   );
 }
 
@@ -924,9 +937,9 @@ function OverviewTab({
   };
 
   return (
-    <div className="space-y-5">
+    <div data-slot="site-detail-overview" className="space-y-5">
       {/* ── Hero floor plan banner (mirrors EventDrawer.DrawerThumb) ── */}
-      <div className="relative h-[360px] overflow-hidden rounded-xl border border-border bg-[linear-gradient(135deg,#2a1a0e_0%,#1a1a1a_100%)]">
+      <div data-slot="site-detail-overview-floor-plan" className="relative h-[360px] overflow-hidden rounded-xl border border-border bg-[linear-gradient(135deg,#2a1a0e_0%,#1a1a1a_100%)]">
         {site.floorPlan?.imageUrl ? (
           <img src={site.floorPlan.imageUrl} alt="" className="absolute inset-0 size-full object-contain opacity-80" />
         ) : null}
@@ -939,19 +952,19 @@ function OverviewTab({
           {siteCameras.map((c) => {
             const p = site.cameraPlacements[c.id];
             if (!p) return null;
-            const col = c.status === "online" ? "#22C55E" : "#9CA3AF";
+            const col = c.status === "online" ? "var(--success)" : "#9CA3AF";
             return <CameraMarker key={c.id} cx={p.x * 100} cy={p.y * 100} rotation={p.rotation} color={col} isSelected={false} scale={0.55}
               fovAngle={p.fovAngle ?? 90} range={p.range ?? 14} />;
           })}
         </svg>
 
         {/* Top-left meta chip */}
-        <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-md bg-black/65 px-2 py-0.5 text-2xs font-bold uppercase tracking-widest text-white backdrop-blur-sm">
+        <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-md bg-scrim/65 px-2 py-0.5 text-2xs font-bold uppercase tracking-widest text-media-foreground backdrop-blur-sm">
           <ImageIcon className="size-3" />
           {site.floorPlan ? (site.floorPlan.label ?? "Floor Plan") : "No floor plan"}
         </span>
         {/* Top-right meta chip */}
-        <span className="absolute right-3 top-3 rounded bg-black/65 px-2 py-0.5 font-mono text-2xs text-white/85 backdrop-blur-sm">
+        <span className="absolute right-3 top-3 rounded bg-scrim/65 px-2 py-0.5 font-mono text-2xs text-media-foreground/85 backdrop-blur-sm">
           {placedCount} / {siteCameras.length} placed
         </span>
 
@@ -962,21 +975,21 @@ function OverviewTab({
           </div>
         )}
 
-        <button onClick={onGoFloorPlan}
-          className="absolute inset-x-0 bottom-0 inline-flex items-center justify-center gap-1.5 bg-black/65 py-2.5 text-sm font-semibold text-white backdrop-blur-sm transition-colors hover:bg-black/85">
+        <Button variant="ghost" size="sm" onClick={onGoFloorPlan}
+          className="absolute inset-x-0 bottom-0 h-auto gap-1.5 rounded-none border-0 bg-scrim/65 px-0 py-2.5 text-sm font-semibold text-media-foreground backdrop-blur-sm transition-colors hover:bg-scrim/85 hover:text-media-foreground dark:hover:bg-scrim/85">
           <UploadCloud className="size-3.5" />
           Open Floor Plan Editor
-        </button>
+        </Button>
       </div>
 
       {/* ── Quick counts (Areas + Cameras + Placed) ── */}
-      <div>
+      <div data-slot="site-detail-overview-kpis">
         <div className="grid grid-cols-3 gap-2.5">
           <SharedKpiCard compact
             label="Areas"
             value={site.areas.length}
             sub={`${drawn} drawn · ${pending} pending`}
-            accent="info"
+            tone="info"
           />
           <SharedKpiCard compact
             label="Cameras"
@@ -985,82 +998,68 @@ function OverviewTab({
               : onlineCount > 0 ? `${onlineCount} online`
               : offline > 0 ? `${offline} offline`
               : "—"}
-            accent={offline === 0 && siteCameras.length > 0 ? "success" : offline > 0 ? "warning" : "muted"}
+            tone={offline === 0 && siteCameras.length > 0 ? "success" : offline > 0 ? "warning" : "muted"}
           />
           <SharedKpiCard compact
             label="Placed"
             value={<>{placedCount}<span className="text-md text-muted-foreground"> / {siteCameras.length}</span></>}
             sub="On the floor plan"
-            accent={placedCount === siteCameras.length && siteCameras.length > 0 ? "success" : "warning"}
+            tone={placedCount === siteCameras.length && siteCameras.length > 0 ? "success" : "warning"}
           />
         </div>
       </div>
 
       {/* ── Site Details — directly under quick counts ── */}
-      <div>
-        <SiteSectionTitle>Site Details</SiteSectionTitle>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border border-border bg-card p-4">
-          {([
-            ["Site ID",        <span className="font-mono text-xs text-primary">{site.id}</span>],
-            ["Name",           <span>{site.name}</span>],
-            ["Address",        <span>{site.address || "—"}</span>],
-            ["Timezone",       <span>{timezoneLabel(site.timezone)}</span>],
-            ["Operating Hours",
-              site.operatingHours
-                ? <span className="font-mono text-xs">{site.operatingHours.from} – {site.operatingHours.to}</span>
-                : <span className="text-muted-foreground">—</span>
-            ],
-            ["Created",        <span>{site.createdAtDisplay}</span>],
-            ["Floor Plan",     <span>{site.floorPlan ? (site.floorPlan.label ?? "Uploaded") : "Not uploaded"}</span>],
-          ] as [string, React.ReactNode][]).map(([label, value]) => (
-            <div key={label as string} className="flex flex-col gap-0.5">
-              <span className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">{label}</span>
-              <span className="text-base font-medium text-foreground">{value}</span>
-            </div>
-          ))}
-          <div className="col-span-2 flex flex-col gap-0.5">
-            <span className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Description</span>
-            <span className={cn("text-base font-medium", site.description ? "text-foreground" : "text-muted-foreground")}>
-              {site.description || "—"}
-            </span>
-          </div>
-        </div>
-      </div>
+      <DetailDrawerSection data-slot="site-detail-overview-details" title="Site Details">
+        <DescriptionList columns={2} variant="card">
+          <DescriptionItem label="Site ID" mono><span className="text-primary-ink">{site.id}</span></DescriptionItem>
+          <DescriptionItem label="Name">{site.name}</DescriptionItem>
+          <DescriptionItem label="Address">{site.address || "—"}</DescriptionItem>
+          <DescriptionItem label="Timezone">{timezoneLabel(site.timezone)}</DescriptionItem>
+          <DescriptionItem label="Operating Hours" mono={!!site.operatingHours}>
+            {site.operatingHours ? <>{site.operatingHours.from} – {site.operatingHours.to}</> : undefined}
+          </DescriptionItem>
+          <DescriptionItem label="Created">{site.createdAtDisplay}</DescriptionItem>
+          <DescriptionItem label="Floor Plan">{site.floorPlan ? (site.floorPlan.label ?? "Uploaded") : "Not uploaded"}</DescriptionItem>
+          <DescriptionItem label="Description" wide>{site.description || undefined}</DescriptionItem>
+        </DescriptionList>
+      </DetailDrawerSection>
 
       {/* ── Camera Health — expandable rows; click a row to see the cameras in that bucket ── */}
-      <div>
-        <SiteSectionTitle
-          aside={
-            <span className="inline-flex items-center gap-1.5 rounded bg-success-soft px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-success">
-              <span className={cn("size-1.5 rounded-full",
-                failed > 0 ? "bg-sev-critical" :
-                offlineOnly > 0 ? "bg-muted-foreground" :
-                "bg-success"
-              )} />
-              Live status
-            </span>
-          }
-        >
+      <DetailDrawerSection
+        data-slot="site-detail-overview-camera-health"
+        title={
           <span className="flex items-center gap-2">
             <Video className="size-3.5 text-info" />
             Camera Health
           </span>
-        </SiteSectionTitle>
+        }
+        action={
+          <span className="inline-flex items-center gap-1.5 rounded bg-success/15 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-success">
+            <span className={cn("size-1.5 rounded-full",
+              failed > 0 ? "bg-severity-critical" :
+              offlineOnly > 0 ? "bg-muted-foreground" :
+              "bg-success"
+            )} />
+            Live status
+          </span>
+        }
+      >
         <div className="overflow-hidden rounded-lg border border-border bg-card">
           {([
             { key: "online",  label: "Online",  dot: "bg-success",          accent: "text-success",       items: camerasByStatus.online },
             { key: "offline", label: "Offline", dot: "bg-muted-foreground", accent: "text-muted-foreground", items: camerasByStatus.offline },
-            { key: "failed",  label: "Failed",  dot: "bg-sev-critical",     accent: "text-sev-critical",  items: camerasByStatus.failed },
+            { key: "failed",  label: "Failed",  dot: "bg-severity-critical",     accent: "text-severity-critical",  items: camerasByStatus.failed },
           ] as const).map((row, i) => {
             const expanded = expandedStatus === row.key;
             const disabled = row.items.length === 0;
             return (
               <div key={row.key} className={cn(i > 0 && "border-t border-border")}>
-                <button
+                <ItemButton variant="plain"
                   onClick={() => !disabled && toggleStatus(row.key)}
                   disabled={disabled}
                   className={cn(
-                    "flex w-full items-center justify-between px-4 py-2.5 text-left transition-colors",
+                    "justify-between gap-0 px-4 py-2.5 transition-colors",
                     !disabled && "hover:bg-muted/30",
                     disabled && "cursor-default"
                   )}
@@ -1075,7 +1074,7 @@ function OverviewTab({
                       <ChevronDown className={cn("size-3 text-muted-foreground transition-transform", expanded && "rotate-180")} />
                     )}
                   </span>
-                </button>
+                </ItemButton>
                 {expanded && row.items.length > 0 && (
                   <ul className="bg-background/40 px-4 py-2">
                     {row.items.map((c) => (
@@ -1083,7 +1082,7 @@ function OverviewTab({
                         <Video className="size-3 flex-shrink-0 text-muted-foreground/60" />
                         <span className="font-mono text-foreground">{c.id}</span>
                         <TruncatedText text={c.name} className="text-muted-foreground" />
-                        <span className="ml-auto text-2xs text-muted-foreground/70">{c.areaName}</span>
+                        <span className="ml-auto text-2xs text-muted-foreground">{c.areaName}</span>
                       </li>
                     ))}
                   </ul>
@@ -1092,23 +1091,24 @@ function OverviewTab({
             );
           })}
         </div>
-      </div>
+      </DetailDrawerSection>
 
       {/* ── NVR Health (one site can have multiple NVRs) ── */}
-      <div>
-        <SiteSectionTitle
-          aside={
-            <span className="inline-flex items-center gap-1.5 rounded bg-info/15 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-info">
-              <HardDrive className="size-3" />
-              {siteNvrs.length} unit{siteNvrs.length === 1 ? "" : "s"}
-            </span>
-          }
-        >
+      <DetailDrawerSection
+        data-slot="site-detail-overview-nvr-health"
+        title={
           <span className="flex items-center gap-2">
             <HardDrive className="size-3.5 text-info" />
             NVR Health
           </span>
-        </SiteSectionTitle>
+        }
+        action={
+          <span className="inline-flex items-center gap-1.5 rounded bg-info/15 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-info">
+            <HardDrive className="size-3" />
+            {siteNvrs.length} unit{siteNvrs.length === 1 ? "" : "s"}
+          </span>
+        }
+      >
         {siteNvrs.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border bg-card px-4 py-6 text-center text-sm italic text-muted-foreground">
             No NVRs linked to this site.
@@ -1118,17 +1118,17 @@ function OverviewTab({
             {siteNvrs.map((n) => {
               const linkedChannels = n.channels.filter((ch) => ch.cameraId).length;
               const usagePct = n.totalStorageGb > 0 ? Math.round((n.usedStorageGb / n.totalStorageGb) * 100) : 0;
-              const usageTone = usagePct >= 90 ? "text-sev-critical" : usagePct >= 70 ? "text-warning" : "text-success";
+              const usageTone = usagePct >= 90 ? "text-severity-critical" : usagePct >= 70 ? "text-warning" : "text-success";
               const statusTone =
                 n.status === "online" ? { dot: "bg-success",      txt: "text-success",      label: "Online" } :
                 n.status === "offline" ? { dot: "bg-muted-foreground", txt: "text-muted-foreground", label: "Offline" } :
-                                         { dot: "bg-sev-critical", txt: "text-sev-critical", label: "Degraded" };
+                                         { dot: "bg-severity-critical", txt: "text-severity-critical", label: "Degraded" };
               const expanded = expandedStatus === `nvr-${n.id}`;
               return (
                 <div key={n.id} className="overflow-hidden rounded-lg border border-border bg-card">
-                  <button
+                  <ItemButton variant="plain"
                     onClick={() => toggleStatus(`nvr-${n.id}`)}
-                    className="flex w-full items-start gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-muted/30"
+                    className="items-start gap-3 px-3.5 py-2.5 transition-colors hover:bg-muted/30"
                   >
                     <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-md bg-info/10 text-info">
                       <HardDrive className="size-3.5" />
@@ -1153,7 +1153,7 @@ function OverviewTab({
                       </div>
                     </div>
                     <ChevronDown className={cn("mt-1 size-3 flex-shrink-0 text-muted-foreground transition-transform", expanded && "rotate-180")} />
-                  </button>
+                  </ItemButton>
                   {expanded && (
                     <div className="border-t border-border bg-background/40 px-3.5 py-2">
                       <p className="mb-1 text-3xs font-semibold uppercase tracking-widest text-muted-foreground">Linked channels</p>
@@ -1173,23 +1173,11 @@ function OverviewTab({
             })}
           </div>
         )}
-      </div>
+      </DetailDrawerSection>
 
       {/* hidden — keeps lint happy for unused imports referenced via children below if any */}
       <span className="hidden">
         <Building2 /><MapPin /><Clock /><Calendar /><CircleDot />{onGoFloorPlan === undefined ? null : null}<HardDrive /></span>
-    </div>
-  );
-}
-
-/* ── Small section title, matches EventDrawer.SectionTitle ──────────── */
-function SiteSectionTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
-  return (
-    <div className="mb-2.5 flex items-center justify-between">
-      <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-        {children}
-      </span>
-      {aside}
     </div>
   );
 }
@@ -1293,10 +1281,10 @@ export function FloorPlanModal({
         />
 
         <ModalBody className="flex min-h-0 flex-col gap-4 overflow-hidden">
-          <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row lg:items-start">
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <div data-slot="floor-plan-modal-content" className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row lg:items-start">
+      <div data-slot="floor-plan-modal-editor" className="flex min-w-0 flex-1 flex-col gap-3">
         {tool === "draw-area" && drafting && drafting.points.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2">
+          <div data-slot="floor-plan-modal-toolbar" className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2">
             <span className="mr-auto text-xs text-muted-foreground">
               {drafting.points.length} point{drafting.points.length === 1 ? "" : "s"} placed
             </span>
@@ -1333,7 +1321,7 @@ export function FloorPlanModal({
             {pendingCameraId && (
               <div className="rounded-md border border-info/30 bg-info/[0.06] px-3 py-2 text-xs text-muted-foreground">
                 Placing camera at the centre of the plan… drag it to the right spot, then rotate using the orange handle.
-                <button onClick={() => setPendingCameraId(null)} className="ml-2 underline">Cancel</button>
+                <Button variant="link" onClick={() => setPendingCameraId(null)} className="ml-2 h-auto border-0 p-0 text-xs font-normal text-muted-foreground underline">Cancel</Button>
               </div>
             )}
           </>
@@ -1343,9 +1331,9 @@ export function FloorPlanModal({
       </div>
 
       {/* Areas / Cameras — tabbed side panel */}
-      <div className="flex max-h-[60vh] w-full flex-col overflow-hidden rounded-xl border border-border bg-card lg:max-h-full lg:w-[380px] lg:flex-shrink-0">
+      <div data-slot="floor-plan-modal-sidebar" className="flex max-h-[60vh] w-full flex-col overflow-hidden rounded-xl border border-border bg-card lg:max-h-full lg:w-[380px] lg:flex-shrink-0">
         {/* Tabs — same pattern as the NVR / Cameras detail drawers. */}
-        <div className="flex items-center gap-1 border-b border-border px-2">
+        <div data-slot="floor-plan-modal-tabs" className="flex items-center gap-1 border-b border-border px-2">
           {[
             { key: "areas"   as const, label: "Areas",   icon: Shapes, badge: site.areas.length },
             { key: "cameras" as const, label: "Cameras", icon: Video,  badge: siteCameras.length },
@@ -1355,11 +1343,11 @@ export function FloorPlanModal({
               active={guideStep === "cameras-tab" && key === "cameras"}
               message="Now switch to the Cameras tab to start placing your cameras."
             >
-              <button
+              <ItemButton variant="plain" selected={panelTab === key}
                 onClick={() => setPanelTab(key)}
                 className={cn(
-                  "relative flex items-center gap-1.5 px-3 py-2 text-base font-semibold transition-colors",
-                  panelTab === key ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                  "relative w-auto gap-1.5 px-3 py-2 text-base font-semibold transition-colors",
+                  panelTab === key ? "text-primary-ink" : "text-muted-foreground hover:text-foreground"
                 )}
               >
                 <Icon className="size-3.5" />
@@ -1368,7 +1356,7 @@ export function FloorPlanModal({
                   {badge}
                 </span>
                 {panelTab === key && <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-primary" />}
-              </button>
+              </ItemButton>
             </CoachMark>
           ))}
         </div>
@@ -1380,11 +1368,11 @@ export function FloorPlanModal({
               <span className="font-semibold text-foreground">{site.areas.filter((a) => a.points.length >= 3).length}</span> drawn
               {" · "}
               <span className="font-semibold text-warning">{site.areas.filter((a) => a.points.length === 0).length}</span> pending
-              <button onClick={() => setShowDrawAreaDemo(true)}
-                className="flex size-4 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+              <Button variant="ghost" size="icon-xs" onClick={() => setShowDrawAreaDemo(true)}
+                className="size-4 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:bg-muted"
                 title="How to draw an area">
                 <Info className="size-3" />
-              </button>
+              </Button>
             </span>
             <CoachMark active={guideStep === "add-area"} message="Click Add Area, then click around the map to outline a space.">
               <Button onClick={handleStartNewArea} className="gap-1.5">
@@ -1403,7 +1391,7 @@ export function FloorPlanModal({
                   <div key={a.id}
                     className={cn("group flex items-center gap-2.5 border-b border-border/60 px-3.5 py-2 last:border-b-0 transition-colors",
                       isSel ? "bg-primary/5" : "hover:bg-muted/40")}>
-                    <button onClick={() => onSelectArea(a.id)} className="flex flex-1 items-center gap-2.5 text-left">
+                    <ItemButton variant="plain" onClick={() => onSelectArea(a.id)} className="w-auto flex-1 gap-2.5">
                       <span className="size-3 flex-shrink-0 rounded" style={{ background: a.color }} />
                       <TruncatedText text={a.name} className="text-sm font-semibold text-foreground" />
                       <span className="ml-auto inline-flex items-center gap-2 text-2xs text-muted-foreground">
@@ -1411,18 +1399,18 @@ export function FloorPlanModal({
                           ? <span className="inline-flex items-center gap-0.5 rounded bg-warning/15 px-1.5 py-0.5 font-semibold text-warning">Not drawn</span>
                           : <CircleDot className="size-2.5 text-success" />}
                       </span>
-                    </button>
+                    </ItemButton>
                     <div className="flex flex-shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                      <button onClick={() => onEditArea(a)}
-                        className="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                      <Button variant="ghost" size="icon-xs" onClick={() => onEditArea(a)}
+                        className="size-6 rounded text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:bg-muted"
                         title="Edit color">
                         <Edit3 className="size-3" />
-                      </button>
-                      <button onClick={() => onDeleteArea(a.id)}
-                        className="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-sev-critical/10 hover:text-sev-critical"
+                      </Button>
+                      <Button variant="ghost" size="icon-xs" onClick={() => onDeleteArea(a.id)}
+                        className="size-6 rounded text-muted-foreground hover:bg-severity-critical/10 hover:text-severity-critical dark:hover:bg-severity-critical/10"
                         title="Delete area">
                         <Trash2 className="size-3" />
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 );
@@ -1435,11 +1423,11 @@ export function FloorPlanModal({
           <div className="flex items-center justify-start gap-2 border-b border-border px-3.5 py-2">
             <span className="flex items-center gap-1.5 text-2xs text-muted-foreground">
               <span className="font-semibold text-success">{placedCameras.length}</span> on plan · <span className="font-semibold text-warning">{unplacedCameras.length}</span> unplaced
-              <button onClick={() => setShowPlaceCameraDemo(true)}
-                className="flex size-4 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+              <Button variant="ghost" size="icon-xs" onClick={() => setShowPlaceCameraDemo(true)}
+                className="size-4 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:bg-muted"
                 title="How to place a camera">
                 <Info className="size-3" />
-              </button>
+              </Button>
             </span>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -1468,7 +1456,7 @@ export function FloorPlanModal({
                   return (
                     <div key={c.id} className={cn("border-b border-border/60 last:border-b-0 transition-colors", isSel && "bg-primary/5")}>
                       <div className={cn("flex items-center gap-2.5 px-3.5 py-2", !isSel && "hover:bg-muted/40")}>
-                        <button onClick={() => setSelected({ type: "camera", id: c.id })} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+                        <ItemButton variant="plain" onClick={() => setSelected({ type: "camera", id: c.id })} className="w-auto flex-1 gap-2.5">
                           <span className={cn("flex size-6 flex-shrink-0 items-center justify-center rounded-full", cs.bg)}>
                             <Video className={cn("size-3", cs.text)} />
                           </span>
@@ -1478,7 +1466,7 @@ export function FloorPlanModal({
                               {area ? area.name : "Unassigned"} · <span className="font-mono">{c.id}</span>
                             </TruncatedText>
                           </div>
-                        </button>
+                        </ItemButton>
                         {placed ? (
                           <span className="inline-flex flex-shrink-0 items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-2xs font-semibold text-success">
                             <CircleDot className="size-2.5" /> On plan
@@ -1501,14 +1489,14 @@ export function FloorPlanModal({
                       {isSel && placed && placement && (
                         <div className="space-y-2 border-t border-border/60 bg-background/40 px-3.5 py-2.5">
                           <p className="flex items-start gap-1.5 text-2xs leading-relaxed text-muted-foreground">
-                            <RotateCw className="mt-px size-3 flex-shrink-0 text-primary" />
+                            <RotateCw className="mt-px size-3 flex-shrink-0 text-primary-ink" />
                             <span>
                               Facing <span className="font-mono text-foreground">{placement.rotation}°</span> — drag the orange
                               handle on the plan to change it.
                             </span>
                           </p>
                           <div className="flex justify-end">
-                            <Button variant="outline" className="gap-1.5 border-sev-critical/40 text-sev-critical hover:bg-sev-critical/10"
+                            <Button variant="outline" className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
                               onClick={() => onRemovePlacement(c.id)}>
                               <Trash2 className="size-3" />
                               Remove from plan
@@ -1555,7 +1543,12 @@ export function FloorPlanModal({
       open={deleteFloorPlanOpen}
       onOpenChange={setDeleteFloorPlanOpen}
       title="Remove floor plan?"
-      description="The image will be removed from this site. Areas and camera positions stay saved, but you'll need to re-upload a plan to see them on the map again."
+      description={
+        <>
+          Are you sure you want to remove the floor plan for <strong className="text-foreground">{site.name}</strong>? Areas and camera positions stay
+          saved.
+        </>
+      }
       confirmLabel="Remove"
       destructive
       onConfirm={() => { onDeleteFloorPlan(); setDeleteFloorPlanOpen(false); }}

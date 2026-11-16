@@ -1,9 +1,10 @@
 import * as React from "react";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
 import { useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import {
   Plus,
-  Search,
   ChevronDown,
   ChevronUp,
   X,
@@ -17,27 +18,28 @@ import {
   Check,
   SlidersHorizontal,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
 import {
   Modal,
   ModalContent,
   ModalHeader,
   ModalBody,
   ModalFooter,
-} from "@/components/shared/Modal";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+} from "@accel/ui/components/shared/Modal";
+import { ToolbarSearch } from "@accel/ui/components/shared/Toolbar";
+import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { TruncatedText } from "@/components/shared/TruncatedText";
+} from "@accel/ui/components/ui/select";
+import { Textarea } from "@accel/ui/components/ui/textarea";
+import { cn } from "@accel/ui/lib/utils";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
 import {
   MOCK_RULES,
   ALL_TAGS,
@@ -52,7 +54,7 @@ import { RuleConditions } from "./RuleConditions";
 const SEV_BADGE: Record<RuleSeverity, { bg: string; text: string; dot: string; label: string }> = {
   low:      { bg: "bg-info/15",         text: "text-info",         dot: "bg-info",         label: "Low" },
   medium:   { bg: "bg-warning/15",      text: "text-warning",      dot: "bg-warning",      label: "Medium" },
-  critical: { bg: "bg-sev-critical/15", text: "text-sev-critical", dot: "bg-sev-critical", label: "Critical" },
+  critical: { bg: "bg-severity-critical/15", text: "text-severity-critical", dot: "bg-severity-critical", label: "Critical" },
 };
 
 function SeverityBadge({ severity }: { severity: RuleSeverity }) {
@@ -77,7 +79,7 @@ function ExpandableTags({ tags }: { tags: string[] }) {
   const visible = tags.slice(0, 4);
   const rest = tags.slice(4);
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div data-slot="expandable-tags" className="flex flex-wrap items-center gap-1">
       {visible.map((t) => (
         <span
           key={t}
@@ -89,14 +91,14 @@ function ExpandableTags({ tags }: { tags: string[] }) {
       {rest.length > 0 && (
         <Popover>
           <PopoverTrigger asChild>
-            <button
+            <Button variant="outline" size="xs"
               onClick={(e) => e.stopPropagation()}
-              className="rounded border border-primary/30 bg-primary/10 px-1.5 py-px text-2xs font-semibold text-primary hover:bg-primary/15"
+              className="h-auto rounded border border-primary/30 bg-primary/10 px-1.5 py-px text-2xs font-semibold text-primary-ink hover:bg-primary/15 hover:text-primary-ink aria-expanded:bg-primary/10 aria-expanded:text-primary-ink dark:border-primary/30 dark:bg-primary/10 dark:hover:bg-primary/15"
             >
               +{rest.length} more tags
-            </button>
+            </Button>
           </PopoverTrigger>
-          <PopoverContent align="start" sideOffset={6} className="z-[100] w-64 p-3">
+          <PopoverContent align="start" sideOffset={6} className="z-[var(--z-popover)] w-64 p-3">
             <p className="mb-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
               All Tags
             </p>
@@ -142,11 +144,11 @@ function FilterDropdown({ label, options, selected, onChange }: FilterDropdownPr
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
+        <ItemButton variant="plain"
           className={cn(
-            "flex w-full items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-base transition-colors hover:border-primary",
+            "justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-base transition-colors hover:border-primary",
             open ? "border-primary" : "border-border",
-            hasValue ? "text-primary" : "text-muted-foreground"
+            hasValue ? "text-primary-ink" : "text-muted-foreground"
           )}
         >
           <TruncatedText text={displayLabel} className="truncate font-medium" />
@@ -156,16 +158,16 @@ function FilterDropdown({ label, options, selected, onChange }: FilterDropdownPr
               open && "rotate-180"
             )}
           />
-        </button>
+        </ItemButton>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-52 p-1.5">
         {options.map((opt) => {
           const checked = selected.includes(opt.value);
           return (
-            <button
+            <ItemButton variant="plain"
               key={opt.value}
               onClick={() => toggle(opt.value)}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="gap-2 rounded px-2 py-1.5 text-base text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <div
                 className={cn(
@@ -176,7 +178,7 @@ function FilterDropdown({ label, options, selected, onChange }: FilterDropdownPr
                 {checked && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
               </div>
               {opt.label}
-            </button>
+            </ItemButton>
           );
         })}
       </PopoverContent>
@@ -222,15 +224,15 @@ function RuleFilterPanel({
   }
 
   return (
-    <div className="rounded-xl border border-border bg-card">
-      <div
+    <div data-slot="rule-filter-panel" className="rounded-xl border border-border bg-card">
+      <div data-slot="rule-filter-panel-header"
         className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left transition-colors hover:bg-muted/30"
       >
-        <button type="button" onClick={() => setOpen((v) => !v)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+        <ItemButton variant="plain" type="button" onClick={() => setOpen((v) => !v)} className="w-auto flex-1 gap-2.5">
           <SlidersHorizontal className="size-4 flex-shrink-0 text-muted-foreground" />
           <span className="text-base font-semibold text-foreground">Filters</span>
           {activeCount > 0 ? (
-            <span className="rounded-full bg-primary px-2 py-px text-xs font-semibold text-primary-foreground">
+            <span className="rounded-full bg-primary-fill px-2 py-px text-xs font-semibold text-primary-foreground">
               {activeCount} active
             </span>
           ) : (
@@ -245,29 +247,21 @@ function RuleFilterPanel({
               ))}
             </div>
           )}
-        </button>
+        </ItemButton>
         <div className="flex items-center gap-3">
-          <button type="button" aria-label={open ? "Collapse filters" : "Expand filters"} onClick={() => setOpen((v) => !v)}>
+          <Button variant="ghost" size="icon-xs" className="size-auto rounded-none p-0 hover:bg-transparent dark:hover:bg-transparent" type="button" aria-label={open ? "Collapse filters" : "Expand filters"} onClick={() => setOpen((v) => !v)}>
             {open ? (
               <ChevronUp className="size-4 text-muted-foreground" />
             ) : (
               <ChevronDown className="size-4 text-muted-foreground" />
             )}
-          </button>
+          </Button>
         </div>
       </div>
 
       {open && (
-        <div className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search by rule ID, name, tag…"
-              className="h-9 w-full pl-9 text-base"
-            />
-          </div>
+        <div data-slot="rule-filter-panel-body" className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
+          <ToolbarSearch value={search} onChange={onSearchChange} placeholder="Search by rule ID, name, tag…" className="sm:w-full" />
           <div className="grid grid-cols-2 gap-3">
             {[
               { key: "severity" as const, label: "Severity",  opts: SEVERITY_OPTS },
@@ -307,30 +301,30 @@ function RowActionMenu({ onEdit, onDelete }: { onEdit: () => void; onDelete: () 
   }, [open]);
 
   return (
-    <div className="relative" ref={ref}>
-      <button
+    <div data-slot="row-action-menu" className="relative" ref={ref}>
+      <Button variant="ghost" size="icon-sm"
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
-        className="flex size-7 items-center justify-center rounded border border-transparent text-muted-foreground/50 transition-colors hover:border-border hover:bg-muted hover:text-foreground"
+        className="size-7 rounded border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground dark:hover:bg-muted"
       >
         <MoreHorizontal className="size-4" />
-      </button>
+      </Button>
       {open && (
-        <div className="absolute right-0 top-8 z-50 min-w-[160px] overflow-hidden rounded-lg border border-border bg-card py-1 shadow-xl">
-          <button
+        <div data-slot="row-action-menu-content" className="absolute right-0 top-8 z-50 min-w-[160px] overflow-hidden rounded-lg border border-border bg-card py-1 shadow-floating">
+          <ItemButton variant="plain"
             onClick={() => { setOpen(false); onEdit(); }}
-            className="flex w-full items-center gap-2 px-3 py-2 text-base text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="gap-2 px-3 py-2 text-base text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <Edit2 className="size-3.5" />
             Edit Rule
-          </button>
+          </ItemButton>
           <div className="my-1 h-px bg-border" />
-          <button
+          <ItemButton variant="plain"
             onClick={() => { setOpen(false); onDelete(); }}
-            className="flex w-full items-center gap-2 px-3 py-2 text-base text-sev-critical hover:bg-sev-critical/10"
+            className="gap-2 px-3 py-2 text-base text-severity-critical hover:bg-severity-critical/10"
           >
             <Trash2 className="size-3.5" />
             Delete Rule
-          </button>
+          </ItemButton>
         </div>
       )}
     </div>
@@ -371,11 +365,11 @@ function TagInput({
   const showCreate = q && !suggestions.some((s) => s.toLowerCase() === q) && !tags.includes(val.trim());
 
   return (
-    <div className="relative">
+    <div data-slot="tag-input" className="relative">
       <div
         className={cn(
           "flex min-h-[42px] cursor-text flex-wrap items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 transition-colors focus-within:border-primary",
-          invalid && "border-sev-critical"
+          invalid && "border-severity-critical"
         )}
         onClick={() => { ref.current?.focus(); setOpen(true); }}
       >
@@ -385,15 +379,15 @@ function TagInput({
             className="inline-flex items-center gap-1 rounded border border-border bg-muted px-2 py-0.5 text-sm font-medium text-foreground"
           >
             {t}
-            <button
+            <Button variant="ghost" size="icon-xs"
               onClick={(e) => { e.stopPropagation(); onRemove(t); }}
-              className="flex size-4 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+              className="size-4 rounded text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
             >
               <X className="size-2.5" />
-            </button>
+            </Button>
           </span>
         ))}
-        <input
+        <Input
           ref={ref}
           value={val}
           onChange={(e) => { setVal(e.target.value); setOpen(true); }}
@@ -405,36 +399,36 @@ function TagInput({
             if (e.key === "Backspace" && !val && tags.length > 0) onRemove(tags[tags.length - 1]);
           }}
           placeholder={tags.length === 0 ? "+ Add tag" : ""}
-          className="min-w-[80px] flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
+          className="h-auto w-auto min-w-[80px] flex-1 rounded-none border-0 bg-transparent px-0 py-0 text-base text-foreground shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-0 md:text-base dark:bg-transparent"
         />
       </div>
       {open && (filteredSuggestions.length > 0 || showCreate) && (
-        <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-[220px] overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-lg">
+        <div data-slot="tag-input-suggestions" className="absolute left-0 right-0 top-full z-30 mt-1 max-h-[220px] overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-floating">
           {filteredSuggestions.length > 0 && (
             <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-widest text-muted-foreground">
               Existing tags
             </div>
           )}
           {filteredSuggestions.slice(0, 10).map((sg) => (
-            <button
+            <ItemButton variant="plain"
               key={sg}
               onMouseDown={(e) => { e.preventDefault(); commit(sg); }}
-              className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-base text-foreground hover:bg-muted"
+              className="gap-1.5 rounded px-2 py-1.5 text-base text-foreground hover:bg-muted"
             >
               <span className="inline-block size-1.5 rounded-full bg-primary/60" />
               {sg}
-            </button>
+            </ItemButton>
           ))}
           {showCreate && (
             <>
               {filteredSuggestions.length > 0 && <div className="my-1 border-t border-border" />}
-              <button
+              <ItemButton variant="plain"
                 onMouseDown={(e) => { e.preventDefault(); commit(); }}
-                className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-base text-primary hover:bg-primary/10"
+                className="gap-1.5 rounded px-2 py-1.5 text-base text-primary-ink hover:bg-primary/10"
               >
                 <Plus className="size-3" />
                 Create "{val.trim()}"
-              </button>
+              </ItemButton>
             </>
           )}
         </div>
@@ -448,7 +442,7 @@ function TagInput({
 const SEV_OPTS: { sev: RuleSeverity; label: string; active: string; dot: string }[] = [
   { sev: "low",      label: "Low",      active: "border-info/50 bg-info/10 text-info",                         dot: "bg-info" },
   { sev: "medium",   label: "Medium",   active: "border-warning/50 bg-warning/10 text-warning",                dot: "bg-warning" },
-  { sev: "critical", label: "Critical", active: "border-sev-critical/50 bg-sev-critical/10 text-sev-critical", dot: "bg-sev-critical" },
+  { sev: "critical", label: "Critical", active: "border-severity-critical/50 bg-severity-critical/10 text-severity-critical", dot: "bg-severity-critical" },
 ];
 
 /* ── Builder state ───────────────────────────────────────────────────────── */
@@ -580,17 +574,17 @@ function RuleBuilder({
 
 
   return (
-    <div className="flex flex-col gap-5 pb-20">
-      <div className="flex items-center gap-3">
+    <div data-slot="rule-builder" className="flex flex-col gap-5 pb-20">
+      <div data-slot="rule-builder-header" className="flex items-center gap-3">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           {sourceModel ?? (mode === "create" ? "Create Rule" : "Edit Rule")}
         </h1>
       </div>
 
-      <div className="flex flex-col gap-6">
+      <div data-slot="rule-builder-content" className="flex flex-col gap-6">
         <div>
           <h2 className="mb-4 text-lg font-bold text-foreground">Rule Information</h2>
-          <div className="space-y-4">
+          <div data-slot="rule-builder-info-form" className="space-y-4">
             {/* Name and description share a row, as do tags and severity. */}
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
@@ -604,7 +598,7 @@ function RuleBuilder({
                   className="h-10 text-base"
                   aria-invalid={!!s.errors.name}
                 />
-                {s.errors.name && <p className="mt-1 text-xs text-sev-critical">{s.errors.name}</p>}
+                {s.errors.name && <p className="mt-1 text-xs text-severity-critical">{s.errors.name}</p>}
               </div>
               <div>
                 <label className="mb-1.5 block text-base font-semibold text-foreground">
@@ -619,7 +613,7 @@ function RuleBuilder({
                   aria-invalid={!!s.errors.description}
                 />
                 {s.errors.description && (
-                  <p className="mt-1 text-xs text-sev-critical">{s.errors.description}</p>
+                  <p className="mt-1 text-xs text-severity-critical">{s.errors.description}</p>
                 )}
               </div>
             </div>
@@ -636,7 +630,7 @@ function RuleBuilder({
                   suggestions={existingTags}
                   invalid={!!s.errors.tags}
                 />
-                {s.errors.tags && <p className="mt-1 text-xs text-sev-critical">{s.errors.tags}</p>}
+                {s.errors.tags && <p className="mt-1 text-xs text-severity-critical">{s.errors.tags}</p>}
               </div>
               <div>
                 <label className="mb-1.5 block text-base font-semibold text-foreground">
@@ -676,7 +670,7 @@ function RuleBuilder({
       </div>
 
       {/* Sticky footer */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-6 py-3 backdrop-blur supports-[backdrop-filter]:bg-card/80 lg:left-[var(--sidebar-width,16rem)]">
+      <div data-slot="rule-builder-footer" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-6 py-3 backdrop-blur supports-[backdrop-filter]:bg-card/80 lg:left-[var(--sidebar-width,16rem)]">
         <div className="mx-auto flex max-w-6xl items-center justify-end gap-2">
           <Button variant="outline" size="sm" onClick={onBack} className="gap-1.5">
             <ArrowLeft className="size-3.5" />
@@ -710,25 +704,15 @@ export function DeleteModal({
   return (
     <Modal open onOpenChange={(v) => !v && onCancel()}>
       <ModalContent size="sm">
-        <ModalHeader
-          title="Delete Rule"
-          description="This action cannot be undone."
-          icon={Trash2}
-          tone="destructive"
-        />
-        <ModalBody className="text-base text-muted-foreground">
-          Are you sure you want to delete{" "}
-          <span className="font-semibold text-foreground">{ruleName}</span>? Any models that
-          reference this rule will need to be updated.
+        <ModalHeader title="Delete Rule" />
+        <ModalBody>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Are you sure you want to delete <strong className="text-foreground">{ruleName}</strong>? Models that reference it will need
+            updating.
+          </p>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button variant="destructive" size="sm" onClick={onConfirm} className="gap-1.5">
-            <Trash2 className="size-3.5" />
-            Delete Rule
-          </Button>
+          <Button variant="destructive" size="sm" onClick={onConfirm}>Delete Rule</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>
@@ -746,14 +730,29 @@ export default function RulesLibraryPage({
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
+  // Work out once, on mount, whether we arrived to edit a specific rule:
+  // - from Model Management "Edit" on a model-extracted rule (router state handoff) → edit it
+  //   on the full builder page; saving bounces back to the model editor.
+  // - from Model Management "Edit" on a library rule (?edit=<id>) → jump straight to its builder.
+  const [initialEntry] = React.useState(() => {
+    const handoff = (location.state as { extractedEdit?: { rule: RuleData; modelId: string; ruleId: string; returnTo: string; sourceModel?: string } } | null)?.extractedEdit ?? null;
+    if (handoff) return { handoff, rule: handoff.rule };
+    const editId = searchParams.get("edit");
+    const target = editId ? (isEmptyState ? [] : MOCK_RULES).find((r) => r.id === editId) : undefined;
+    return { handoff: null, rule: target ?? null };
+  });
   // Set when we arrived here to edit a model's extracted rule — save bounces back to the model.
-  const extractedHandoff = React.useRef<{ returnTo: string; modelId: string; ruleId: string } | null>(null);
+  const extractedHandoff = React.useRef<{ returnTo: string; modelId: string; ruleId: string } | null>(
+    initialEntry.handoff
+      ? { returnTo: initialEntry.handoff.returnTo, modelId: initialEntry.handoff.modelId, ruleId: initialEntry.handoff.ruleId }
+      : null
+  );
   /** Model file an extracted rule came from — titles the builder when set. */
-  const [sourceModel, setSourceModel] = React.useState<string | null>(null);
-  const initialView = searchParams.get("new") === "true" ? "builder" : "list";
+  const [sourceModel] = React.useState<string | null>(initialEntry.handoff?.sourceModel ?? null);
+  const initialView = initialEntry.rule || searchParams.get("new") === "true" ? "builder" : "list";
   const [view, setView] = React.useState<"list" | "builder">(initialView);
-  const [builderMode, setBuilderMode] = React.useState<"create" | "edit">("create");
-  const [editingRule, setEditingRule] = React.useState<RuleData | null>(null);
+  const [builderMode, setBuilderMode] = React.useState<"create" | "edit">(initialEntry.rule ? "edit" : "create");
+  const [editingRule, setEditingRule] = React.useState<RuleData | null>(initialEntry.rule);
   const [rules, setRules] = React.useState<RuleData[]>(isEmptyState ? [] : MOCK_RULES);
   const [search, setSearch] = React.useState("");
   const [filters, setFilters] = React.useState<RuleFilters>(EMPTY_RULE_FILTERS);
@@ -772,27 +771,13 @@ export default function RulesLibraryPage({
   const cameFromModel = React.useRef(searchParams.get("new") === "true");
   const returnModelId = React.useRef(searchParams.get("model"));
   React.useEffect(() => {
-    // Opened from Model Management "Edit" on a model-extracted rule → edit it on the full
-    // builder page; saving bounces back to the model editor.
-    const handoff = (location.state as { extractedEdit?: { rule: RuleData; modelId: string; ruleId: string; returnTo: string; sourceModel?: string } } | null)?.extractedEdit;
-    if (handoff) {
-      extractedHandoff.current = { returnTo: handoff.returnTo, modelId: handoff.modelId, ruleId: handoff.ruleId };
-      setSourceModel(handoff.sourceModel ?? null);
-      setEditingRule(handoff.rule);
-      setBuilderMode("edit");
-      setView("builder");
+    // The handoff / ?edit= entry was applied to the initial state above; just clear it.
+    if (initialEntry.handoff) {
       window.history.replaceState({}, "");
       return;
     }
-    // Opened from Model Management "Edit" on a library rule → jump straight to its builder.
     const editId = searchParams.get("edit");
     if (editId) {
-      const target = rules.find((r) => r.id === editId);
-      if (target) {
-        setEditingRule(target);
-        setBuilderMode("edit");
-        setView("builder");
-      }
       setSearchParams({}, { replace: true });
     } else if (searchParams.get("new") === "true") {
       setSearchParams({}, { replace: true });
@@ -912,8 +897,77 @@ export default function RulesLibraryPage({
     );
   }
 
+  const ruleColumns: DataTableColumn<RuleData>[] = [
+    {
+      key: "id",
+      header: "RULE ID",
+      headClassName: "w-[120px]",
+      cell: (rule) => (
+        <span className="font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary-ink">
+          {rule.id}
+        </span>
+      ),
+    },
+    {
+      key: "name",
+      header: "RULE NAME",
+      headClassName: "w-[210px]",
+      cell: (rule) => (
+        <div className="flex flex-col items-start gap-1.5">
+          <span className="text-base font-semibold text-foreground transition-colors group-hover:text-primary-ink">
+            {rule.name}
+          </span>
+          <SeverityBadge severity={rule.severity} />
+        </div>
+      ),
+    },
+    {
+      key: "description",
+      header: "RULE DESCRIPTION",
+      cell: (rule) => <TruncatedText text={rule.description} className="line-clamp-2 text-base text-muted-foreground" />,
+    },
+    {
+      key: "tags",
+      header: "TAG",
+      headClassName: "w-[260px]",
+      stopRowClick: true,
+      cell: (rule) => <ExpandableTags tags={rule.tags} />,
+    },
+    {
+      key: "created",
+      header: (
+        <Button variant="link"
+          onClick={() => setSortBy((s) => (s === "newest" ? "oldest" : "newest"))}
+          className="h-auto gap-1 rounded-none border-0 p-0 text-2xs font-bold text-muted-foreground hover:text-foreground hover:no-underline"
+        >
+          CREATED
+          <ArrowUpDown className="size-3 opacity-40" />
+        </Button>
+      ),
+      headClassName: "w-[180px]",
+      cell: (rule) => (
+        <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <Calendar className="size-3 flex-shrink-0" />
+          {rule.createdAtDisplay}
+        </div>
+      ),
+    },
+    {
+      key: "action",
+      header: "ACTION",
+      headClassName: "w-[64px]",
+      stopRowClick: true,
+      cell: (rule) => (
+        <RowActionMenu
+          onEdit={() => openEdit(rule)}
+          onDelete={() => setDeleteId(rule.id)}
+        />
+      ),
+    },
+  ];
+
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="rules-library-page" className="flex flex-col gap-4">
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>Rule Library</PageHeader.Title>
@@ -935,17 +989,17 @@ export default function RulesLibraryPage({
       />
 
       {/* Count + sort */}
-      <div className="flex items-center justify-between gap-3">
+      <div data-slot="rules-library-page-toolbar" className="flex items-center justify-between gap-3">
         <p className="text-base text-muted-foreground">
           <strong className="text-foreground">{filtered.length}</strong>{" "}
           Rule{filtered.length !== 1 ? "s" : ""}
           {(search || hasActiveFilters) && (
-            <button
+            <Button variant="link"
               onClick={() => { setSearch(""); setFilters(EMPTY_RULE_FILTERS); }}
-              className="ml-2 text-muted-foreground underline hover:text-primary"
+              className="ml-2 h-auto border-0 p-0 text-base font-normal text-muted-foreground underline hover:text-primary-ink"
             >
               Clear all
-            </button>
+            </Button>
           )}
         </p>
         <div className="flex-shrink-0">
@@ -966,7 +1020,7 @@ export default function RulesLibraryPage({
       {/* Table or empty */}
       {filtered.length === 0 ? (
         rules.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
+          <div data-slot="rules-library-page-empty" className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
             <BookOpen className="size-10 opacity-20" />
             <p className="text-base font-semibold text-foreground">No rules yet</p>
             <p className="max-w-sm text-center text-sm">
@@ -978,7 +1032,7 @@ export default function RulesLibraryPage({
             </Button>
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
+          <div data-slot="rules-library-page-no-results" className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
             <BookOpen className="size-10 opacity-20" />
             <p className="text-sm">No rules match the current filters.</p>
             <Button variant="ghost" size="sm" onClick={() => { setSearch(""); setFilters(EMPTY_RULE_FILTERS); }}>
@@ -987,97 +1041,16 @@ export default function RulesLibraryPage({
           </div>
         )
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] border-collapse">
-              <thead className="bg-muted/30">
-                <tr className="border-b border-border text-left">
-                  {(
-                    [
-                      { label: "RULE ID",          cls: "w-[120px]" },
-                      { label: "RULE NAME",        cls: "w-[210px]" },
-                      { label: "RULE DESCRIPTION", cls: "" },
-                      { label: "TAG",              cls: "w-[260px]" },
-                      { label: "CREATED",          cls: "w-[180px]", sort: true },
-                      { label: "ACTION",           cls: "w-[64px]" },
-                    ] as { label: string; cls: string; sort?: boolean }[]
-                  ).map(({ label, cls, sort }) => (
-                    <th
-                      key={label}
-                      className={cn(
-                        "px-4 py-2.5 font-mono text-2xs uppercase tracking-[0.15em] text-muted-foreground/60",
-                        cls
-                      )}
-                    >
-                      {sort ? (
-                        <button
-                          onClick={() => setSortBy((s) => (s === "newest" ? "oldest" : "newest"))}
-                          className="flex items-center gap-1 hover:text-foreground"
-                        >
-                          {label}
-                          <ArrowUpDown className="size-3 opacity-40" />
-                        </button>
-                      ) : (
-                        label
-                      )}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {filtered.map((rule) => (
-                  <tr
-                    key={rule.id}
-                    onClick={() => openEdit(rule)}
-                    className="group cursor-pointer text-base transition-colors hover:bg-muted/20"
-                  >
-                    {/* Rule ID */}
-                    <td className="px-4 py-3">
-                      <span className="font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary">
-                        {rule.id}
-                      </span>
-                    </td>
-
-                    {/* Rule Name + Severity badge */}
-                    <td className="px-4 py-3">
-                      <div className="flex flex-col items-start gap-1.5">
-                        <span className="text-base font-semibold text-foreground transition-colors group-hover:text-primary">
-                          {rule.name}
-                        </span>
-                        <SeverityBadge severity={rule.severity} />
-                      </div>
-                    </td>
-
-                    {/* Description */}
-                    <td className="px-4 py-3">
-                      <TruncatedText text={rule.description} className="line-clamp-2 text-base text-muted-foreground" />
-                    </td>
-
-                    {/* Tags */}
-                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                      <ExpandableTags tags={rule.tags} />
-                    </td>
-
-                    {/* Created */}
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                        <Calendar className="size-3 flex-shrink-0" />
-                        {rule.createdAtDisplay}
-                      </div>
-                    </td>
-
-                    {/* Action */}
-                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                      <RowActionMenu
-                        onEdit={() => openEdit(rule)}
-                        onDelete={() => setDeleteId(rule.id)}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <div data-slot="rules-library-page-table" className="overflow-hidden rounded-xl border border-border bg-card">
+          <DataTable
+            variant="list"
+            className="min-w-[820px] border-collapse"
+            columns={ruleColumns}
+            data={filtered}
+            getRowId={(rule) => rule.id}
+            onRowClick={openEdit}
+            getRowClassName={() => "transition-colors"}
+          />
         </div>
       )}
 

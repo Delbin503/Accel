@@ -13,29 +13,31 @@ import {
   Trash2,
   Send,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { Switch } from "@accel/ui/components/ui/switch";
 import {
   Modal,
   ModalContent,
   ModalHeader,
   ModalBody,
   ModalFooter,
-} from "@/components/shared/Modal";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { cn } from "@/lib/utils";
-import { useTheme } from "@/providers/ThemeProvider";
+} from "@accel/ui/components/shared/Modal";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { cn } from "@accel/ui/lib/utils";
+import { useTheme } from "@/providers/theme-context";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { MOCK_USERS } from "@/mocks/users";
 
 function SectionCard({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
-      <div className="border-b border-border px-5 py-4">
+    <div data-slot="settings-section-card" className="overflow-hidden rounded-xl border border-border bg-card">
+      <div data-slot="settings-section-card-header" className="border-b border-border px-5 py-4">
         <h2 className="text-md font-bold text-foreground">{title}</h2>
         {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
       </div>
-      <div className="px-5 py-4">{children}</div>
+      <div data-slot="settings-section-card-content" className="px-5 py-4">{children}</div>
     </div>
   );
 }
@@ -58,22 +60,13 @@ export function DeleteAccountModal({
 
   return (
     <Modal open onOpenChange={(v) => !v && onClose()}>
-      <ModalContent size="lg">
-        <ModalHeader
-          title="Delete account"
-          description={<>This permanently deletes <strong className="text-foreground">{orgName}</strong> and everything in it. It cannot be undone.</>}
-          icon={Trash2}
-        />
-        <ModalBody className="space-y-3">
-          <div className="flex items-start gap-2 rounded-lg border border-sev-critical/30 bg-sev-critical/[0.06] px-3 py-2.5">
-            <AlertTriangle className="mt-0.5 size-4 flex-shrink-0 text-sev-critical" />
-            <ul className="space-y-1 text-sm text-foreground">
-              <li>All sites, cameras and NVR links are removed.</li>
-              <li>Deployed models stop and their detection history is deleted.</li>
-              <li>Every member loses access immediately.</li>
-              <li>Active subscriptions are cancelled without refund.</li>
-            </ul>
-          </div>
+      <ModalContent size="sm">
+        <ModalHeader title="Delete account" />
+        <ModalBody className="space-y-4">
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Are you sure you want to delete <strong className="text-foreground">{orgName}</strong>? Everything in it is erased, members lose
+            access, and subscriptions aren&apos;t refunded.
+          </p>
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Type <span className="font-mono text-foreground">{DELETE_PHRASE}</span> to confirm
@@ -83,12 +76,10 @@ export function DeleteAccountModal({
               onChange={(e) => setTyped(e.target.value)}
               placeholder={DELETE_PHRASE}
               autoComplete="off"
-              className="h-9 font-mono text-base"
             />
           </div>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button
             variant="destructive"
             disabled={!canDelete}
@@ -98,9 +89,7 @@ export function DeleteAccountModal({
                 description: "You have 30 days to cancel before data is erased.",
               });
             }}
-            className="gap-1.5"
           >
-            <Trash2 className="size-3.5" />
             Delete account
           </Button>
         </ModalFooter>
@@ -111,15 +100,7 @@ export function DeleteAccountModal({
 
 function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <button
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full border transition-colors",
-        checked ? "border-primary bg-primary" : "border-border bg-muted"
-      )}
-    >
-      <span className={cn("inline-block size-3.5 rounded-full bg-card shadow-sm transition-transform", checked ? "translate-x-[18px]" : "translate-x-0.5")} />
-    </button>
+    <Switch checked={checked} onCheckedChange={(c) => onChange(c === true)} />
   );
 }
 
@@ -135,7 +116,7 @@ function PrefRow({
   control: React.ReactNode;
 }) {
   return (
-    <div className="flex items-start gap-3 rounded-lg border border-border bg-background px-3.5 py-3">
+    <div data-slot="pref-row" className="flex items-start gap-3 rounded-lg border border-border bg-background px-3.5 py-3">
       <Icon className="mt-0.5 size-4 flex-shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         <p className="text-base font-semibold text-foreground">{title}</p>
@@ -175,7 +156,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="settings-page" className="flex flex-col gap-4">
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>Settings</PageHeader.Title>
@@ -191,7 +172,7 @@ export default function SettingsPage() {
       <SectionCard title="Appearance" description="Choose how the dashboard looks.">
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Theme</p>
-          <div className="grid grid-cols-3 gap-2">
+          <div data-slot="settings-page-theme-options" className="grid grid-cols-3 gap-2">
             {([
               { v: "light",  label: "Light",  icon: Sun     },
               { v: "dark",   label: "Dark",   icon: Moon    },
@@ -199,23 +180,23 @@ export default function SettingsPage() {
             ] as { v: "light" | "dark" | "system"; label: string; icon: React.ElementType }[]).map(({ v, label, icon: Icon }) => {
               const active = v === "system" ? false : theme === v;
               return (
-                <button
+                <ItemButton variant="plain" selected={active}
                   key={v}
                   onClick={() => v !== "system" && setTheme(v)}
                   disabled={v === "system"}
-                  className={cn(
+                  className={cn("w-auto",
                     "flex flex-col items-center gap-1.5 rounded-lg border bg-background px-3 py-4 transition-colors disabled:opacity-50",
-                    active ? "border-primary bg-primary/5 text-primary" : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                    active ? "border-primary bg-primary/5 text-primary-ink" : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
                   )}
                 >
                   <Icon className="size-5" />
                   <span className="text-sm font-semibold">{label}</span>
-                </button>
+                </ItemButton>
               );
             })}
           </div>
         </div>
-        <div className="mt-4 space-y-2">
+        <div data-slot="settings-page-display-prefs" className="mt-4 space-y-2">
           <PrefRow icon={Bell} title="Denser tables" description="Reduce row spacing in lists and tables to show more at once." control={<Toggle checked={denserTables} onChange={setDenserTables} />} />
           <PrefRow icon={Bell} title="Auto-play recording clips" description="Play recordings automatically when opening the drawer." control={<Toggle checked={autoPlayClips} onChange={setAutoPlayClips} />} />
         </div>
@@ -223,13 +204,13 @@ export default function SettingsPage() {
 
       <SectionCard title="Notifications" description="Choose where and when we should reach you.">
         <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Email Notifications</p>
-        <div className="space-y-2">
+        <div data-slot="settings-page-email-prefs" className="space-y-2">
           <PrefRow icon={Mail} title="Critical incidents" description="Email me when a Critical severity incident is detected." control={<Toggle checked={notifEmailIncidents} onChange={setNotifEmailIncidents} />} />
           <PrefRow icon={Mail} title="Weekly summary" description="Get a digest of detections, cases and SLA performance every Monday." control={<Toggle checked={notifEmailWeekly} onChange={setNotifEmailWeekly} />} />
           <PrefRow icon={Mail} title="Daily activity digest" description="Once-daily recap of activity at end-of-day." control={<Toggle checked={notifEmailDigest} onChange={setNotifEmailDigest} />} />
         </div>
         <p className="mb-2 mt-4 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Push & In-App</p>
-        <div className="space-y-2">
+        <div data-slot="settings-page-push-prefs" className="space-y-2">
           <PrefRow icon={Smartphone} title="Critical alerts" description="Push notification for any Critical detection or escalation." control={<Toggle checked={notifPushCritical} onChange={setNotifPushCritical} />} />
           <PrefRow icon={Bell} title="Mentions and case assignments" description="When you are assigned a case or @-mentioned in a note." control={<Toggle checked={notifPushMentions} onChange={setNotifPushMentions} />} />
           <PrefRow icon={Volume2} title="Notification sound" description="Play a chime when a Critical detection arrives." control={<Toggle checked={notifSound} onChange={setNotifSound} />} />
@@ -238,7 +219,7 @@ export default function SettingsPage() {
       </SectionCard>
 
       <SectionCard title="Danger Zone" description="Irreversible account actions.">
-        <div className="space-y-2">
+        <div data-slot="settings-page-danger-zone" className="space-y-2">
           <div className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning/[0.06] px-3.5 py-3">
             <AlertTriangle className="mt-0.5 size-4 flex-shrink-0 text-warning" />
             <div className="min-w-0 flex-1">
@@ -252,8 +233,8 @@ export default function SettingsPage() {
             </Button>
           </div>
           {/* Owners delete the account outright; everyone else can only ask them to. */}
-          <div className="flex items-start gap-3 rounded-lg border border-sev-critical/30 bg-sev-critical/[0.06] px-3.5 py-3">
-            <Trash2 className="mt-0.5 size-4 flex-shrink-0 text-sev-critical" />
+          <div className="flex items-start gap-3 rounded-lg border border-severity-critical/30 bg-severity-critical/[0.06] px-3.5 py-3">
+            <Trash2 className="mt-0.5 size-4 flex-shrink-0 text-severity-critical" />
             <div className="min-w-0 flex-1">
               <p className="text-base font-semibold text-foreground">
                 {isOwner ? "Delete account" : "Request account deletion"}
@@ -288,7 +269,7 @@ export default function SettingsPage() {
                     description: `${ownerName} has been emailed at ${ownerEmail}.`,
                   });
                 }}
-                className="gap-1.5 border-sev-critical/40 text-sev-critical hover:bg-sev-critical/10 hover:text-sev-critical"
+                className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10 hover:text-severity-critical"
               >
                 <Send className="size-3.5" />
                 {requestSent ? "Request sent" : "Request deletion"}

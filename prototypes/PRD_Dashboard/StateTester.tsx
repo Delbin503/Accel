@@ -1,5 +1,6 @@
 import { FlaskConical } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn } from "@accel/ui/lib/utils";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
 import type { ForcedState, HealthMode, ScaleMode } from "./states";
 
 /* PROTOTYPE-ONLY. Forces the view state + System Health for testing. Not promoted to src. */
@@ -41,60 +42,72 @@ export function StateTester({
   const healthDisabled = value === "loading" || value === "error";
   const scaleDisabled = value === "loading" || value === "error";
   return (
-    <div className="flex flex-col gap-1.5 rounded-lg border border-dashed border-warning/50 bg-warning/[0.06] px-2.5 py-1.5">
+    <div data-slot="dashboard-state-tester" className="flex flex-col gap-1.5 rounded-lg border border-dashed border-warning/50 bg-warning/[0.06] px-2.5 py-1.5">
       <div className="flex items-center gap-2">
-        <span className="inline-flex w-14 items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-warning">
+        <span className="inline-flex w-14 items-center gap-1 text-2xs font-bold uppercase tracking-wider text-warning">
           <FlaskConical className="size-3" />
           State
         </span>
-        <div className="flex items-center gap-1">
+        <SegmentedControl
+          data-slot="dashboard-state-tester-options"
+          type="single"
+          size="sm"
+          value={value}
+          onValueChange={(next) => next && onChange(next as typeof value)}
+          className="flex items-center gap-1 rounded-none bg-transparent p-0"
+        >
           {STATE_OPTIONS.map((o) => (
-            <button
+            <SegmentedControlItem
               key={o.key}
-              onClick={() => onChange(o.key)}
-              className={cn(
-                "rounded-md px-2 py-1 text-[11px] font-semibold transition-colors",
-                value === o.key ? "bg-warning/20 text-warning" : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              )}
+              value={o.key}
+              className="h-auto rounded-md px-2 py-1 font-semibold transition-colors text-muted-foreground hover:bg-muted hover:text-foreground data-[state=on]:bg-warning/20 data-[state=on]:text-warning data-[state=on]:shadow-none"
             >
               {o.label}
-            </button>
+            </SegmentedControlItem>
           ))}
-        </div>
+        </SegmentedControl>
       </div>
       <div className={cn("flex items-center gap-2", healthDisabled && "pointer-events-none opacity-40")}>
-        <span className="w-14 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Health</span>
-        <div className="flex items-center gap-1">
+        <span className="w-14 text-2xs font-bold uppercase tracking-wider text-muted-foreground">Health</span>
+        <SegmentedControl
+          data-slot="dashboard-state-tester-options"
+          type="single"
+          size="sm"
+          value={health}
+          onValueChange={(next) => next && onHealthChange(next as typeof health)}
+          className="flex items-center gap-1 rounded-none bg-transparent p-0"
+        >
           {HEALTH_OPTIONS.map((o) => (
-            <button
+            <SegmentedControlItem
               key={o.key}
-              onClick={() => onHealthChange(o.key)}
-              className={cn(
-                "rounded-md px-2 py-1 text-[11px] font-semibold transition-colors",
-                health === o.key ? "bg-warning/20 text-warning" : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              )}
+              value={o.key}
+              className="h-auto rounded-md px-2 py-1 font-semibold transition-colors text-muted-foreground hover:bg-muted hover:text-foreground data-[state=on]:bg-warning/20 data-[state=on]:text-warning data-[state=on]:shadow-none"
             >
               {o.label}
-            </button>
+            </SegmentedControlItem>
           ))}
-        </div>
+        </SegmentedControl>
       </div>
       <div className={cn("flex items-center gap-2", scaleDisabled && "pointer-events-none opacity-40")}>
-        <span className="w-14 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Sites</span>
-        <div className="flex items-center gap-1">
+        <span className="w-14 text-2xs font-bold uppercase tracking-wider text-muted-foreground">Sites</span>
+        <SegmentedControl
+          data-slot="dashboard-state-tester-options"
+          type="single"
+          size="sm"
+          value={scale}
+          onValueChange={(next) => next && onScaleChange(next as typeof scale)}
+          className="flex items-center gap-1 rounded-none bg-transparent p-0"
+        >
           {SCALE_OPTIONS.map((o) => (
-            <button
+            <SegmentedControlItem
               key={o.key}
-              onClick={() => onScaleChange(o.key)}
-              className={cn(
-                "rounded-md px-2 py-1 text-[11px] font-semibold transition-colors",
-                scale === o.key ? "bg-warning/20 text-warning" : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              )}
+              value={o.key}
+              className="h-auto rounded-md px-2 py-1 font-semibold transition-colors text-muted-foreground hover:bg-muted hover:text-foreground data-[state=on]:bg-warning/20 data-[state=on]:text-warning data-[state=on]:shadow-none"
             >
               {o.label}
-            </button>
+            </SegmentedControlItem>
           ))}
-        </div>
+        </SegmentedControl>
       </div>
     </div>
   );

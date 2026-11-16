@@ -1,20 +1,28 @@
 import * as React from "react";
-import { X, Play, Settings, Sparkles, ChevronDown, ChevronUp } from "lucide-react";
+import { Play, Settings, Sparkles, ChevronDown, ChevronUp } from "lucide-react";
+import { Button } from "@accel/ui/components/ui/button";
 import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerDescription,
+  DetailDrawerFooter,
+  DetailDrawerFooterStart,
+  DetailDrawerHeader,
+  DetailDrawerSection,
+  DetailDrawerTitle,
+  type DetailDrawerSectionProps,
+} from "@accel/ui/components/shared/DetailDrawer";
+import { DescriptionItem, DescriptionList } from "@accel/ui/components/shared/DescriptionList";
+import { cn } from "@accel/ui/lib/utils";
 import { eventImage } from "@/mocks/detectionImages";
 import type { DetectionEvent } from "@/types/detection";
 import type { AnyEntity } from "@/types/entities";
-import { SeverityBadge, parseEventText } from "./shared";
+import { SeverityBadge } from "./shared";
+import { parseEventText } from "./shared-utils";
 import { EntityDrawer } from "@/pages/incident-cases/EntityDrawer";
 import { ENTITY_PROFILES } from "@/mocks/entities";
-import { KpiCard as SharedKpiCard, type KpiAccent } from "@/components/shared/KpiCard";
+import { KpiCard as SharedKpiCard, type KpiTone } from "@accel/ui/components/shared/KpiCard";
+import { ItemButton } from "@accel/ui/components/ui/item";
 
 /* ── Thumbnail with bounding boxes ──────────────────────────────────────── */
 
@@ -22,7 +30,7 @@ function DrawerThumb({ event }: { event: DetectionEvent }) {
   const frame = eventImage(event.id);
 
   return (
-    <div className="relative mb-4 h-[280px] overflow-hidden rounded-xl bg-camera-feed">
+    <div data-slot="event-drawer-media" className="relative h-[280px] shrink-0 overflow-hidden rounded-xl bg-camera-feed">
       {frame && (
         <img
           src={frame}
@@ -37,18 +45,18 @@ function DrawerThumb({ event }: { event: DetectionEvent }) {
           <div
             className={cn(
               "absolute border-2",
-              box.variant === "person"  ? "border-info bg-info-soft"
-              : box.variant === "vehicle" ? "border-purple bg-purple-soft"
-              : "border-primary bg-primary-muted"
+              box.variant === "person"  ? "border-info bg-info/15"
+              : box.variant === "vehicle" ? "border-violet bg-violet/15"
+              : "border-primary bg-primary/10"
             )}
             style={{ top: box.top, left: box.left, width: box.width, height: box.height }}
           />
           <span
             className={cn(
-              "absolute -translate-y-full rounded-sm px-1 py-0.5 text-3xs font-semibold text-white",
+              "absolute -translate-y-full rounded-sm px-1 py-0.5 text-3xs font-semibold text-status-foreground",
               box.variant === "person"  ? "bg-info"
-              : box.variant === "vehicle" ? "bg-purple"
-              : "bg-primary"
+              : box.variant === "vehicle" ? "bg-violet"
+              : "bg-primary-fill text-primary-foreground"
             )}
             style={{ top: box.top, left: box.left }}
           >
@@ -56,10 +64,10 @@ function DrawerThumb({ event }: { event: DetectionEvent }) {
           </span>
         </React.Fragment>
       ))}
-      <button className="absolute left-1/2 top-1/2 flex size-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-primary/90 text-white transition-colors hover:bg-primary">
-        <Play className="size-5 fill-white" />
-      </button>
-      <span className="absolute bottom-2.5 left-3 rounded bg-black/75 px-1.5 py-0.5 font-mono text-2xs text-white">
+      <Button variant="default" size="icon-lg" className="absolute left-1/2 top-1/2 size-14 -translate-x-1/2 -translate-y-1/2 rounded-full border-0 bg-primary/90 text-primary-foreground transition-colors hover:bg-primary-fill active:not-aria-[haspopup]:-translate-y-1/2">
+        <Play className="size-5 fill-media-foreground" />
+      </Button>
+      <span className="absolute bottom-2.5 left-3 rounded bg-scrim/75 px-1.5 py-0.5 font-mono text-2xs text-media-foreground">
         {event.time}
       </span>
     </div>
@@ -105,12 +113,16 @@ const ENTITY_CARD: Record<
   "default" | "person" | "vehicle",
   { label: string; accent: string; getId: (e: DetectionEvent) => string | undefined }
 > = {
-  default: { label: "Asset Box",   accent: "text-primary", getId: (e) => e.assetId },
+  default: { label: "Asset Box",   accent: "text-primary-ink", getId: (e) => e.assetId },
   person:  { label: "Person Box",  accent: "text-info",    getId: (e) => e.personId },
-  vehicle: { label: "Vehicle Box", accent: "text-purple",  getId: (e) => e.vehicleId },
+  vehicle: { label: "Vehicle Box", accent: "text-violet",  getId: (e) => e.vehicleId },
 };
 
-export function DetectionConfidenceSection({ event }: { event: DetectionEvent }) {
+export function DetectionConfidenceSection({
+  event,
+  className,
+  ...props
+}: { event: DetectionEvent } & Omit<DetailDrawerSectionProps, "title" | "action" | "children">) {
   const [evalExpanded, setEvalExpanded] = React.useState(false);
 
   function parseScore(label: string): number {
@@ -139,16 +151,16 @@ export function DetectionConfidenceSection({ event }: { event: DetectionEvent })
     : "grid-cols-1";
 
   return (
-    <div className="space-y-3">
-      {/* Header row */}
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-          Detection Confidence
-        </span>
+    <DetailDrawerSection
+      title="Detection Confidence"
+      action={
         <span className="font-mono text-2xs text-muted-foreground">
           trigger threshold ≥ {threshold / 100}
         </span>
-      </div>
+      }
+      className={cn("gap-3", className)}
+      {...props}
+    >
 
       {/* Entity score cards — uniform compact KPI pattern */}
       {entityCards.length === 0 ? (
@@ -160,15 +172,15 @@ export function DetectionConfidenceSection({ event }: { event: DetectionEvent })
           {entityCards.map((card) => {
             const scoreAccent =
               card.score >= 85 ? "success" :
-              card.score >= 70 ? "sev-medium" :
-              "sev-critical";
+              card.score >= 70 ? "severity-medium" :
+              "severity-critical";
             return (
               <SharedKpiCard key={card.variant}
                 compact
                 label={card.label}
                 value={(card.score / 100).toFixed(3)}
                 sub={card.id ?? undefined}
-                accent={scoreAccent as KpiAccent}
+                tone={scoreAccent as KpiTone}
               />
             );
           })}
@@ -178,9 +190,10 @@ export function DetectionConfidenceSection({ event }: { event: DetectionEvent })
       {/* Model Evaluation Performance */}
       <div className="overflow-hidden rounded-lg border border-border bg-card">
         {/* Collapsible header */}
-        <button
+        <ItemButton
+          variant="plain"
           onClick={() => setEvalExpanded((v) => !v)}
-          className="flex w-full items-center justify-between px-4 py-3 hover:bg-muted/30"
+          className="justify-between gap-0 px-4 py-3 hover:bg-muted/30"
         >
           <div className="flex items-center gap-2">
             <Settings className="size-3.5 text-muted-foreground" />
@@ -198,7 +211,7 @@ export function DetectionConfidenceSection({ event }: { event: DetectionEvent })
               <ChevronDown className="size-3.5 text-muted-foreground" />
             )}
           </div>
-        </button>
+        </ItemButton>
 
         {evalExpanded && (
           <div className="border-t border-border px-4 pb-4 pt-3">
@@ -247,7 +260,7 @@ export function DetectionConfidenceSection({ event }: { event: DetectionEvent })
               {/* Bar */}
               <div className="flex h-2 w-full overflow-hidden rounded-full">
                 <div className="bg-primary" style={{ width: `${eval_.trainPct}%` }} />
-                <div className="bg-purple" style={{ width: `${eval_.valPct}%` }} />
+                <div className="bg-violet" style={{ width: `${eval_.valPct}%` }} />
                 <div className="bg-success" style={{ width: `${eval_.testPct}%` }} />
               </div>
               {/* Legend */}
@@ -257,7 +270,7 @@ export function DetectionConfidenceSection({ event }: { event: DetectionEvent })
                   Train ({eval_.trainPct}%)
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="size-2 rounded-full bg-purple" />
+                  <span className="size-2 rounded-full bg-violet" />
                   Val ({eval_.valPct}%)
                 </span>
                 <span className="flex items-center gap-1">
@@ -269,7 +282,7 @@ export function DetectionConfidenceSection({ event }: { event: DetectionEvent })
           </div>
         )}
       </div>
-    </div>
+    </DetailDrawerSection>
   );
 }
 
@@ -277,22 +290,22 @@ export function DetectionConfidenceSection({ event }: { event: DetectionEvent })
 
 function ModelCard({ event }: { event: DetectionEvent }) {
   return (
-    <div className="rounded-lg border border-purple-soft bg-[linear-gradient(135deg,hsl(270_95%_65%/0.06),hsl(0_0%_9%))] p-4">
+    <div className="rounded-lg border border-violet/15 bg-[linear-gradient(135deg,hsl(270_95%_65%/0.06),hsl(0_0%_9%))] p-4">
       <div className="mb-2 flex items-center gap-2">
-        <Settings className="size-4 text-purple" />
-        <span className="font-mono text-base font-bold text-purple">{event.model}</span>
+        <Settings className="size-4 text-violet" />
+        <span className="font-mono text-base font-bold text-violet">{event.model}</span>
       </div>
       <div className="grid grid-cols-2 gap-x-3.5 gap-y-1.5 text-xs text-muted-foreground">
         <div>
-          <span className="font-semibold text-muted-foreground/70">Model ID: </span>
+          <span className="font-semibold text-muted-foreground">Model ID: </span>
           {event.useCaseId}
         </div>
         <div>
-          <span className="font-semibold text-muted-foreground/70">Trained: </span>
+          <span className="font-semibold text-muted-foreground">Trained: </span>
           {event.modelTrainedDate}
         </div>
         <div>
-          <span className="font-semibold text-muted-foreground/70">Last eval mAP: </span>
+          <span className="font-semibold text-muted-foreground">Last eval mAP: </span>
           {event.modelMaP}
         </div>
       </div>
@@ -300,53 +313,27 @@ function ModelCard({ event }: { event: DetectionEvent }) {
   );
 }
 
-/* ── Section heading ─────────────────────────────────────────────────────── */
-
-function SectionTitle({
-  children,
-  aside,
-}: {
-  children: React.ReactNode;
-  aside?: React.ReactNode;
-}) {
-  return (
-    <div className="mb-2.5 flex items-center justify-between">
-      <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-        {children}
-      </span>
-      {aside}
-    </div>
-  );
-}
-
 /* ── Detail grid ─────────────────────────────────────────────────────────── */
 
 function DetailGrid({ event }: { event: DetectionEvent }) {
-  const rows: Array<[string, React.ReactNode]> = [
-    ["Model ID", <span className="font-mono text-xs">{event.useCaseId}</span>],
-    ["Detection Type", event.typeLabel],
-    ...(event.assetId
-      ? [["Asset ID", <span className="font-mono text-xs text-primary">{event.assetId}</span>] as [string, React.ReactNode]]
-      : []),
-    ...(event.personId
-      ? [["Person ID", <span className="font-mono text-xs text-primary">{event.personId}</span>] as [string, React.ReactNode]]
-      : []),
-    ["Area", event.areaDisplay],
-    ["Camera", event.camera],
-    ["Site", event.siteDisplay],
-  ];
-
   return (
-    <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border border-border bg-card p-4">
-      {rows.map(([label, value]) => (
-        <div key={label as string} className="flex flex-col gap-0.5">
-          <span className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">
-            {label}
-          </span>
-          <span className="text-base font-medium text-foreground">{value}</span>
-        </div>
-      ))}
-    </div>
+    <DescriptionList columns={2} variant="card">
+      <DescriptionItem label="Model ID" mono>{event.useCaseId}</DescriptionItem>
+      <DescriptionItem label="Detection Type">{event.typeLabel}</DescriptionItem>
+      {event.assetId && (
+        <DescriptionItem label="Asset ID" mono>
+          <span className="text-primary-ink">{event.assetId}</span>
+        </DescriptionItem>
+      )}
+      {event.personId && (
+        <DescriptionItem label="Person ID" mono>
+          <span className="text-primary-ink">{event.personId}</span>
+        </DescriptionItem>
+      )}
+      <DescriptionItem label="Area">{event.areaDisplay}</DescriptionItem>
+      <DescriptionItem label="Camera">{event.camera}</DescriptionItem>
+      <DescriptionItem label="Site">{event.siteDisplay}</DescriptionItem>
+    </DescriptionList>
   );
 }
 
@@ -354,7 +341,7 @@ function DetailGrid({ event }: { event: DetectionEvent }) {
 
 function VlmBlock({ text }: { text: string }) {
   return (
-    <div className="relative rounded-lg border border-purple/25 bg-[linear-gradient(135deg,hsl(270_95%_65%/0.06),hsl(270_95%_65%/0.02))] p-4 text-base leading-relaxed text-muted-foreground">
+    <div className="relative rounded-lg border border-violet/25 bg-[linear-gradient(135deg,hsl(270_95%_65%/0.06),hsl(270_95%_65%/0.02))] p-4 text-base leading-relaxed text-muted-foreground">
       {parseEventText(text)}
     </div>
   );
@@ -364,11 +351,11 @@ function VlmBlock({ text }: { text: string }) {
 
 const EVENT_ENTITY_STYLE: Record<string, { borderColor: string; chipClass: string; label: string }> = {
   person:  { borderColor: "var(--info)",    chipClass: "border-info/25 bg-info/10 text-info",       label: "Person"  },
-  asset:   { borderColor: "var(--primary)", chipClass: "border-primary/25 bg-primary/10 text-primary", label: "Asset"   },
+  asset:   { borderColor: "var(--primary)", chipClass: "border-primary/25 bg-primary/10 text-primary-ink", label: "Asset"   },
   vehicle: { borderColor: "var(--success)", chipClass: "border-success/25 bg-success/10 text-success", label: "Vehicle" },
 };
 
-export function inferEntityKind(id: string): string {
+function inferEntityKind(id: string): string {
   if (id.startsWith("PER-")) return "person";
   if (id.startsWith("VEH-")) return "vehicle";
   return "asset";
@@ -414,11 +401,11 @@ export function EventEntityCard({
       return (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
-            <span className="font-semibold text-muted-foreground/70">RE-ID:</span>
+            <span className="font-semibold text-muted-foreground">RE-ID:</span>
             {(entity.reIdConfidence / 100).toFixed(3)}
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="font-semibold text-muted-foreground/70">Detections:</span>
+            <span className="font-semibold text-muted-foreground">Detections:</span>
             {entity.totalDetections}
           </span>
         </div>
@@ -429,7 +416,7 @@ export function EventEntityCard({
       return (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
-            <span className="font-semibold text-muted-foreground/70">Registered:</span>
+            <span className="font-semibold text-muted-foreground">Registered:</span>
             {entity.registeredTo}
           </span>
         </div>
@@ -439,7 +426,7 @@ export function EventEntityCard({
   }
 
   return (
-    <div
+    <div data-slot="event-entity-card"
       className="flex items-start justify-between gap-3 rounded-xl border bg-card p-3.5 transition-colors hover:bg-muted/20"
       style={{ borderLeftWidth: 3, borderLeftColor: style.borderColor }}
     >
@@ -459,12 +446,13 @@ export function EventEntityCard({
         {renderStats()}
       </div>
       {entity && onViewInfo && (
-        <button
+        <Button
+          variant="link"
           onClick={onViewInfo}
-          className="mt-0.5 flex-shrink-0 text-sm font-medium text-primary hover:underline"
+          className="mt-0.5 h-auto flex-shrink-0 border-0 p-0 text-sm font-medium text-primary-ink underline-offset-auto hover:underline"
         >
           View Info →
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -483,9 +471,14 @@ interface EventDrawerProps {
 export function EventDrawer({ event, open, onClose, onEscalate, onDismiss }: EventDrawerProps) {
   const [viewEntity, setViewEntity] = React.useState<AnyEntity | null>(null);
 
-  React.useEffect(() => {
+  // Close the entity sub-drawer when a different event is shown (adjusted
+  // during render rather than in an effect).
+  const eventId = event?.id;
+  const [prevEventId, setPrevEventId] = React.useState(eventId);
+  if (eventId !== prevEventId) {
+    setPrevEventId(eventId);
     setViewEntity(null);
-  }, [event?.id]);
+  }
 
   const eventEntities = React.useMemo(() => {
     if (!event) return [];
@@ -502,115 +495,94 @@ export function EventDrawer({ event, open, onClose, onEscalate, onDismiss }: Eve
 
   return (
     <>
-    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-      <SheetContent
-        side="right"
-        showCloseButton={false}
-        className="flex w-[min(860px,58vw)] max-w-[95vw] flex-col gap-0 p-0"
-      >
-        {/* Header */}
-        <SheetHeader className="border-b border-border bg-card px-5 py-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-                <SeverityBadge severity={event.severity} />
-              </div>
-              <SheetTitle className="text-lg font-bold leading-snug">
-                {event.typeLabel}
-              </SheetTitle>
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                {event.id} · {event.useCaseId} · {event.dateDisplay}, {event.time}
-              </p>
-            </div>
-            <button
-              onClick={onClose}
-              className="mt-0.5 flex size-7 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="size-4" />
-            </button>
-          </div>
-        </SheetHeader>
-
-        {/* Scrollable body */}
-        <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          <DrawerThumb event={event} />
-
-          {/* Event Summary */}
-          <div>
-            <SectionTitle>Event Summary</SectionTitle>
-            <div className="rounded-lg border border-border bg-card p-4 text-base leading-relaxed text-muted-foreground">
-              {parseEventText(event.summary)}
-            </div>
-          </div>
-
-          {/* VLM Reasoning */}
-          <div>
-            <SectionTitle
-              aside={
-                <span className="rounded bg-purple-soft px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-purple">
-                  AI-generated · 8s clip
-                </span>
-              }
-            >
-              <span className="flex items-center gap-2">
-                <Sparkles className="size-3.5 text-purple" />
-                VLM Reasoning
-              </span>
-            </SectionTitle>
-            <VlmBlock text={event.vlmReasoning} />
-          </div>
-
-          {/* Detected By */}
-          <div>
-            <SectionTitle
-              aside={
-                <button className="text-2xs text-purple hover:underline">View model →</button>
-              }
-            >
-              Detected By
-            </SectionTitle>
-            <ModelCard event={event} />
-          </div>
-
-          {/* Detection Details */}
-          <div>
-            <SectionTitle>Detection Details</SectionTitle>
-            <DetailGrid event={event} />
-          </div>
-
-          {/* Detection Confidence */}
-          <div>
-            <DetectionConfidenceSection event={event} />
-          </div>
-
-          {/* Entities Involved */}
-          {eventEntities.length > 0 && (
-            <div>
-              <SectionTitle
-                aside={
-                  <span className="rounded-full bg-muted px-2 py-px text-xs font-semibold text-muted-foreground">
-                    {eventEntities.length}
-                  </span>
-                }
-              >
-                Entities Involved
-              </SectionTitle>
-              <div className="space-y-2">
-                {eventEntities.map(({ id, entity }) => (
-                  <EventEntityCard
-                    key={id}
-                    entityId={id}
-                    entity={entity}
-                    onViewInfo={entity ? () => setViewEntity(entity) : undefined}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
+    <DetailDrawer open={open} onOpenChange={(v) => !v && onClose()} size="lg">
+      {/* Header */}
+      <DetailDrawerHeader data-slot="event-drawer-header">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <SeverityBadge severity={event.severity} />
         </div>
+        <DetailDrawerTitle className="leading-snug">{event.typeLabel}</DetailDrawerTitle>
+        <DetailDrawerDescription>
+          {event.id} · {event.useCaseId} · {event.dateDisplay}, {event.time}
+        </DetailDrawerDescription>
+      </DetailDrawerHeader>
 
-        {/* Footer */}
-        <div className="flex items-center gap-2 border-t border-border bg-card px-5 py-3.5">
+      {/* Scrollable body */}
+      <DetailDrawerBody data-slot="event-drawer-body">
+        <DrawerThumb event={event} />
+
+        {/* Event Summary */}
+        <DetailDrawerSection data-slot="event-drawer-summary" title="Event Summary">
+          <div className="rounded-lg border border-border bg-card p-4 text-base leading-relaxed text-muted-foreground">
+            {parseEventText(event.summary)}
+          </div>
+        </DetailDrawerSection>
+
+        {/* VLM Reasoning */}
+        <DetailDrawerSection
+          data-slot="event-drawer-reasoning"
+          title={
+            <span className="flex items-center gap-2">
+              <Sparkles className="size-3.5 text-violet" />
+              VLM Reasoning
+            </span>
+          }
+          action={
+            <span className="rounded bg-violet/15 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-violet">
+              AI-generated · 8s clip
+            </span>
+          }
+        >
+          <VlmBlock text={event.vlmReasoning} />
+        </DetailDrawerSection>
+
+        {/* Detected By */}
+        <DetailDrawerSection
+          data-slot="event-drawer-model"
+          title="Detected By"
+          action={
+            <Button variant="link" className="h-auto border-0 p-0 text-2xs font-normal text-violet underline-offset-auto hover:underline">View model →</Button>
+          }
+        >
+          <ModelCard event={event} />
+        </DetailDrawerSection>
+
+        {/* Detection Details */}
+        <DetailDrawerSection data-slot="event-drawer-details" title="Detection Details">
+          <DetailGrid event={event} />
+        </DetailDrawerSection>
+
+        {/* Detection Confidence */}
+        <DetectionConfidenceSection data-slot="event-drawer-confidence" event={event} />
+
+        {/* Entities Involved */}
+        {eventEntities.length > 0 && (
+          <DetailDrawerSection
+            data-slot="event-drawer-entities"
+            title="Entities Involved"
+            action={
+              <span className="rounded-full bg-muted px-2 py-px text-xs font-semibold text-muted-foreground">
+                {eventEntities.length}
+              </span>
+            }
+          >
+            <div className="space-y-2">
+              {eventEntities.map(({ id, entity }) => (
+                <EventEntityCard
+                  key={id}
+                  entityId={id}
+                  entity={entity}
+                  onViewInfo={entity ? () => setViewEntity(entity) : undefined}
+                />
+              ))}
+            </div>
+          </DetailDrawerSection>
+        )}
+      </DetailDrawerBody>
+
+      {/* Footer — case actions left, Dismiss right */}
+      <DetailDrawerFooter data-slot="event-drawer-footer">
+        <DetailDrawerFooterStart className="gap-2">
           {event.status === "escalated" && event.caseId ? (
             <Button variant="outline" size="sm">
               View {event.caseId} →
@@ -623,7 +595,7 @@ export function EventDrawer({ event, open, onClose, onEscalate, onDismiss }: Eve
                 onEscalate();
               }}
             >
-              Escalate Case
+              Escalate New Case
             </Button>
           )}
           {event.status !== "escalated" && (
@@ -632,23 +604,23 @@ export function EventDrawer({ event, open, onClose, onEscalate, onDismiss }: Eve
               size="sm"
               onClick={() => {}}
             >
-              Link Case
+              Link Existing Case
             </Button>
           )}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ml-auto text-sev-critical hover:bg-sev-critical/10 hover:text-sev-critical"
-            onClick={() => {
-              onClose();
-              onDismiss();
-            }}
-          >
-            Dismiss
-          </Button>
-        </div>
-      </SheetContent>
-    </Sheet>
+        </DetailDrawerFooterStart>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-severity-critical hover:bg-severity-critical/10 hover:text-severity-critical"
+          onClick={() => {
+            onClose();
+            onDismiss();
+          }}
+        >
+          Dismiss
+        </Button>
+      </DetailDrawerFooter>
+    </DetailDrawer>
 
     <EntityDrawer
       entity={viewEntity}

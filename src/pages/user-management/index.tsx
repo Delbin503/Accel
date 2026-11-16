@@ -2,13 +2,11 @@ import * as React from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
-  Search,
   ChevronDown,
   ChevronUp,
   ChevronLeft,
   SlidersHorizontal,
   Check,
-  X,
   Users as UsersIcon,
   Shield,
   ShieldCheck,
@@ -33,22 +31,35 @@ import {
   ArrowRight,
   LoaderCircle,
 } from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerDescription,
+  DetailDrawerFooter,
+  DetailDrawerFooterStart,
+  DetailDrawerHeader,
+  DetailDrawerSection,
+  DetailDrawerTitle,
+} from "@accel/ui/components/shared/DetailDrawer";
+import { DescriptionItem, DescriptionList } from "@accel/ui/components/shared/DescriptionList";
 import {
   Modal,
   ModalContent,
   ModalHeader,
   ModalBody,
   ModalFooter,
-} from "@/components/shared/Modal";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { cn } from "@/lib/utils";
-import { DEFAULT_DIAL_CODE, splitPhone } from "@/lib/dialCodes";
-import { PhoneField } from "@/components/shared/PhoneField";
+} from "@accel/ui/components/shared/Modal";
+import { ToolbarSearch } from "@accel/ui/components/shared/Toolbar";
+import { Button } from "@accel/ui/components/ui/button";
+import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { Input } from "@accel/ui/components/ui/input";
+import { Textarea } from "@accel/ui/components/ui/textarea";
+import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { cn } from "@accel/ui/lib/utils";
+import { DEFAULT_DIAL_CODE, splitPhone } from "@accel/ui/lib/dialCodes";
+import { PhoneField } from "@accel/ui/components/shared/PhoneField";
 import {
   MOCK_USERS,
   USER_SITES,
@@ -61,10 +72,10 @@ import {
 } from "@/mocks/users";
 import { MOCK_SEATS, ORG_LICENSE_INFO } from "@/mocks/licenses";
 import type { SitePermission, Suspension, UserData, UserRole, UserStatus } from "@/types/users";
-import { KpiCard, KpiGrid, type KpiAccent } from "@/components/shared/KpiCard";
-import { TruncatedText } from "@/components/shared/TruncatedText";
+import { KpiCard, KpiGrid, type KpiTone } from "@accel/ui/components/shared/KpiCard";
+import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
 import { DEPARTMENTS } from "@/mocks/departments";
-import { OtpField } from "@/components/shared/OtpField";
+import { OtpField } from "@accel/ui/components/shared/OtpField";
 
 const DEPARTMENT_OPTIONS: { value: string; label: string }[] = DEPARTMENTS.map((d) => ({
   value: d,
@@ -101,7 +112,7 @@ function RoleBadge({ role, withIcon = true }: { role: UserRole; withIcon?: boole
 const STATUS_STYLES: Record<UserStatus, { bg: string; text: string; dot: string }> = {
   active:    { bg: "bg-success/15 border-success/30",           text: "text-success",      dot: "bg-success" },
   pending:   { bg: "bg-info/15 border-info/30",                 text: "text-info",         dot: "bg-info" },
-  suspended: { bg: "bg-sev-critical/15 border-sev-critical/30", text: "text-sev-critical", dot: "bg-sev-critical" },
+  suspended: { bg: "bg-severity-critical/15 border-severity-critical/30", text: "text-severity-critical", dot: "bg-severity-critical" },
 };
 
 function StatusPill({ status }: { status: UserStatus }) {
@@ -140,7 +151,7 @@ function Avatar({ user, size = 36 }: { user: UserData; size?: number }) {
     .join("")
     .toUpperCase();
   return (
-    <div
+    <div data-slot="user-avatar"
       className="flex items-center justify-center rounded-full bg-muted font-mono text-sm font-semibold text-muted-foreground"
       style={{ width: size, height: size }}
     >
@@ -157,14 +168,14 @@ const KPI_CONFIGS: {
   key: KpiFilter;
   label: string;
   sub: string;
-  accent: KpiAccent;
+  accent: KpiTone;
   getValue: (items: UserData[]) => number;
 }[] = [
   { key: "all",       label: "Total Users",     sub: "All registered accounts",        accent: "primary",      getValue: (i) => i.length },
   { key: "owners",    label: "Owner",           sub: "Full control — billing & ownership", accent: "success",  getValue: (i) => i.filter((u) => u.role === "owner").length },
   { key: "admins",    label: "Admins",          sub: "Can grant any permission",       accent: "info",         getValue: (i) => i.filter((u) => u.role === "admin").length },
   { key: "users",     label: "Members",         sub: "Site-scoped daily members",      accent: "warning",      getValue: (i) => i.filter((u) => u.role === "user").length },
-  { key: "suspended", label: "Suspended Users", sub: "Sign-in blocked",                accent: "sev-critical", getValue: (i) => i.filter((u) => u.status === "suspended").length },
+  { key: "suspended", label: "Suspended Users", sub: "Sign-in blocked",                accent: "severity-critical", getValue: (i) => i.filter((u) => u.status === "suspended").length },
 ];
 
 /* ── Multi-select dropdown ───────────────────────────────────────────────── */
@@ -197,24 +208,24 @@ function FilterDropdown({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          className={cn(
+        <ItemButton variant="plain"
+          className={cn("text-center", 
             "flex w-full items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-base transition-colors hover:border-primary",
             open ? "border-primary" : "border-border",
-            hasValue ? "text-primary" : "text-muted-foreground"
+            hasValue ? "text-primary-ink" : "text-muted-foreground"
           )}
         >
           <TruncatedText text={displayLabel} className="font-medium" />
           <ChevronDown
             className={cn("size-3.5 flex-shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
           />
-        </button>
+        </ItemButton>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-52 p-1.5">
         {options.map((opt) => {
           const checked = selected.includes(opt.value);
           return (
-            <button
+            <ItemButton variant="plain"
               key={opt.value}
               onClick={() => toggle(opt.value)}
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -228,7 +239,7 @@ function FilterDropdown({
                 {checked && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
               </div>
               {opt.label}
-            </button>
+            </ItemButton>
           );
         })}
       </PopoverContent>
@@ -276,15 +287,15 @@ function FilterPanel({
   }
 
   return (
-    <div className="rounded-xl border border-border bg-card">
-      <div
+    <div data-slot="user-filter-panel" className="rounded-xl border border-border bg-card">
+      <div data-slot="user-filter-panel-header"
         className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left transition-colors hover:bg-muted/30"
       >
-        <button type="button" onClick={() => setOpen((v) => !v)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+        <ItemButton variant="plain" type="button" onClick={() => setOpen((v) => !v)} className="text-[length:inherit] text-inherit flex min-w-0 flex-1 items-center gap-2.5 text-left">
           <SlidersHorizontal className="size-4 flex-shrink-0 text-muted-foreground" />
           <span className="text-base font-semibold text-foreground">Filters</span>
           {activeCount > 0 ? (
-            <span className="rounded-full bg-primary px-2 py-px text-xs font-semibold text-primary-foreground">
+            <span className="rounded-full bg-primary-fill px-2 py-px text-xs font-semibold text-primary-foreground">
               {activeCount} active
             </span>
           ) : (
@@ -299,31 +310,23 @@ function FilterPanel({
               ))}
             </div>
           )}
-        </button>
+        </ItemButton>
         <div className="flex items-center gap-3">
-          <button type="button" aria-label={open ? "Collapse filters" : "Expand filters"} onClick={() => setOpen((v) => !v)}>
+          <Button variant="ghost" className="h-auto px-0 border-0 rounded-none font-normal gap-0 text-[length:inherit] whitespace-normal hover:bg-transparent dark:hover:bg-transparent" type="button" aria-label={open ? "Collapse filters" : "Expand filters"} onClick={() => setOpen((v) => !v)}>
             {open ? (
               <ChevronUp className="size-4 text-muted-foreground" />
             ) : (
               <ChevronDown className="size-4 text-muted-foreground" />
             )}
-          </button>
+          </Button>
         </div>
       </div>
 
       {open && (
-        <div className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search by name, email, or user ID…"
-              className="h-9 w-full pl-9 text-base"
-            />
-          </div>
+        <div data-slot="user-filter-panel-body" className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
+          <ToolbarSearch value={search} onChange={onSearchChange} placeholder="Search by name, email, or user ID…" className="sm:w-full" />
           {/* One row — three columns on the main view, two when Status is hidden. */}
-          <div
+          <div data-slot="user-filter-panel-grid"
             className={cn(
               "grid grid-cols-1 gap-3",
               filterGroups.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"
@@ -371,41 +374,30 @@ function SitesCell({ user }: { user: UserData }) {
 
 /* ── Drawer helpers ──────────────────────────────────────────────────────── */
 
-function SectionTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
-  return (
-    <div className="mb-2.5 flex items-center justify-between">
-      <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-        {children}
-      </span>
-      {aside}
-    </div>
-  );
-}
-
 function StatCard({ label, value, valueClass, sub }: { label: string; value: React.ReactNode; valueClass?: string; sub?: React.ReactNode }) {
   // Derive accent from valueClass so the shared accent bar matches the value tint.
-  const accent: KpiAccent =
+  const accent: KpiTone =
     valueClass?.includes("text-success")      ? "success" :
     valueClass?.includes("text-info")         ? "info" :
-    valueClass?.includes("text-sev-critical") ? "sev-critical" :
+    valueClass?.includes("text-severity-critical") ? "severity-critical" :
     valueClass?.includes("text-warning")      ? "warning" :
-    valueClass?.includes("text-purple")       ? "purple" :
+    valueClass?.includes("text-violet")       ? "violet" :
     "primary";
-  return <KpiCard compact label={label} value={value} sub={sub} accent={accent} />;
+  return <KpiCard compact label={label} value={value} sub={sub} tone={accent} />;
 }
 
 const ACTIVITY_CHIP_STYLES: Record<string, string> = {
   auth:          "bg-success/15 text-success",
   events:        "bg-info/15 text-info",
   cases:         "bg-warning/15 text-warning",
-  authorization: "bg-purple-soft text-purple",
+  authorization: "bg-violet/15 text-violet",
   models:        "bg-info/15 text-info",
   user:          "bg-success/15 text-success",
   config:        "bg-warning/15 text-warning",
   "data-access": "bg-info/15 text-info",
-  license:       "bg-purple-soft text-purple",
+  license:       "bg-violet/15 text-violet",
   system:        "bg-muted text-muted-foreground",
-  maintenance:   "bg-sev-critical/15 text-sev-critical",
+  maintenance:   "bg-severity-critical/15 text-severity-critical",
 };
 
 /* ── Update User dropdown (drawer footer) ────────────────────────────────── */
@@ -429,7 +421,7 @@ function UpdateUserMenu({
 
   function item(icon: React.ReactNode, label: string, handler: () => void, kind: "default" | "warn" | "success" = "default") {
     return (
-      <button
+      <ItemButton variant="plain"
         onClick={() => { setOpen(false); handler(); }}
         className={cn(
           "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-base transition-colors",
@@ -440,7 +432,7 @@ function UpdateUserMenu({
       >
         {icon}
         {label}
-      </button>
+      </ItemButton>
     );
   }
 
@@ -475,14 +467,14 @@ function UpdateUserMenu({
 
 function SuspensionInfoCard({ suspension, onReinstate }: { suspension: Suspension; onReinstate: () => void }) {
   return (
-    <div className="rounded-xl border border-sev-critical/30 bg-sev-critical/[0.05] p-4">
-      <div className="mb-3 flex items-start justify-between gap-3">
+    <div data-slot="suspension-info-card" className="rounded-xl border border-severity-critical/30 bg-severity-critical/[0.05] p-4">
+      <div data-slot="suspension-info-card-header" className="mb-3 flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5">
-          <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-lg border border-sev-critical/30 bg-sev-critical/10">
-            <Ban className="size-4 text-sev-critical" />
+          <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-lg border border-severity-critical/30 bg-severity-critical/10">
+            <Ban className="size-4 text-severity-critical" />
           </div>
           <div>
-            <p className="text-base font-bold text-sev-critical">Account Suspended</p>
+            <p className="text-base font-bold text-severity-critical">Account Suspended</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
               Sign-in is blocked. Active sessions are revoked on next refresh.
             </p>
@@ -498,26 +490,14 @@ function SuspensionInfoCard({ suspension, onReinstate }: { suspension: Suspensio
           Reinstate
         </Button>
       </div>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-sev-critical/15 pt-3">
-        <div>
-          <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Suspended From</p>
-          <p className="mt-0.5 text-sm font-medium text-foreground">{suspension.startedAtDisplay}</p>
-        </div>
-        <div>
-          <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Ends</p>
-          <p className="mt-0.5 text-sm font-semibold text-sev-critical">{suspension.endsAtDisplay}</p>
-        </div>
-        <div>
-          <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Suspended By</p>
-          <p className="mt-0.5 text-sm font-medium text-foreground">{suspension.suspendedBy}</p>
-        </div>
-        <div>
-          <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Duration</p>
-          <p className="mt-0.5 text-sm font-medium text-foreground">{SUSPEND_DURATION_LABEL[suspension.preset]}</p>
-        </div>
-      </div>
+      <DescriptionList data-slot="suspension-info-card-details" columns={2} className="border-t border-severity-critical/15 pt-3 text-sm">
+        <DescriptionItem label="Suspended From">{suspension.startedAtDisplay}</DescriptionItem>
+        <DescriptionItem label="Ends"><span className="font-semibold text-severity-critical">{suspension.endsAtDisplay}</span></DescriptionItem>
+        <DescriptionItem label="Suspended By">{suspension.suspendedBy}</DescriptionItem>
+        <DescriptionItem label="Duration">{SUSPEND_DURATION_LABEL[suspension.preset]}</DescriptionItem>
+      </DescriptionList>
       {suspension.note && (
-        <div className="mt-3 rounded-lg border border-sev-critical/15 bg-card px-3 py-2.5">
+        <div data-slot="suspension-info-card-note" className="mt-3 rounded-lg border border-severity-critical/15 bg-card px-3 py-2.5">
           <p className="mb-0.5 text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Note</p>
           <p className="text-sm leading-relaxed text-foreground">{suspension.note}</p>
         </div>
@@ -538,14 +518,14 @@ function DeletedAccountInfoCard({
   onRestore: () => void;
 }) {
   return (
-    <div className="rounded-xl border border-sev-critical/30 bg-sev-critical/[0.05] p-4">
-      <div className="mb-3 flex items-start justify-between gap-3">
+    <div data-slot="deleted-account-info-card" className="rounded-xl border border-severity-critical/30 bg-severity-critical/[0.05] p-4">
+      <div data-slot="deleted-account-info-card-header" className="mb-3 flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5">
-          <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-lg border border-sev-critical/30 bg-sev-critical/10">
-            <Trash2 className="size-4 text-sev-critical" />
+          <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-lg border border-severity-critical/30 bg-severity-critical/10">
+            <Trash2 className="size-4 text-severity-critical" />
           </div>
           <div>
-            <p className="text-base font-bold text-sev-critical">Account Deleted</p>
+            <p className="text-base font-bold text-severity-critical">Account Deleted</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
               This account is removed from active access. Restore it to make the user active again.
             </p>
@@ -561,22 +541,13 @@ function DeletedAccountInfoCard({
           Restore
         </Button>
       </div>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-sev-critical/15 pt-3">
-        <div>
-          <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Deleted On</p>
-          <p className="mt-0.5 text-sm font-semibold text-sev-critical">{deletedAtDisplay}</p>
-        </div>
-        <div>
-          <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Deleted By</p>
-          <p className="mt-0.5 text-sm font-medium text-foreground">{deletedBy}</p>
-        </div>
+      <DescriptionList data-slot="deleted-account-info-card-details" columns={2} className="border-t border-severity-critical/15 pt-3 text-sm">
+        <DescriptionItem label="Deleted On"><span className="font-semibold text-severity-critical">{deletedAtDisplay}</span></DescriptionItem>
+        <DescriptionItem label="Deleted By">{deletedBy}</DescriptionItem>
         {deleteReason && (
-          <div className="col-span-2">
-            <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Reason</p>
-            <p className="mt-0.5 text-sm leading-relaxed text-foreground">{deleteReason}</p>
-          </div>
+          <DescriptionItem label="Reason" wide><span className="font-normal leading-relaxed">{deleteReason}</span></DescriptionItem>
         )}
-      </div>
+      </DescriptionList>
     </div>
   );
 }
@@ -618,59 +589,38 @@ export function UserDrawer({
 }: UserDrawerProps) {
   const isDeleted = mode === "deleted";
   return (
-    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-      <SheetContent
-        side="right"
-        showCloseButton={false}
-        className="flex w-[min(860px,58vw)] max-w-[95vw] flex-col gap-0 p-0"
-      >
+    <DetailDrawer open={open} onOpenChange={(v) => !v && onClose()} size="lg">
         {/* ── Header ─────────────────────────────────────────────────────── */}
-        <SheetHeader className="border-b border-border bg-card px-5 py-4">
+        <DetailDrawerHeader data-slot="user-drawer-header">
           {user ? (
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 flex-1 items-start gap-3">
-                <Avatar user={user} size={44} />
-                <div className="min-w-0 flex-1">
-                  <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-                    <RoleBadge role={user.role} />
-                    {user.isCurrentUser && (
-                      <span className="inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 text-2xs font-bold uppercase tracking-wider text-muted-foreground">
-                        You
-                      </span>
-                    )}
-                  </div>
-                  <SheetTitle className="min-w-0 text-lg font-bold">
-                    <TruncatedText text={user.fullName} />
-                  </SheetTitle>
-                  <p className="mt-0.5 text-sm text-muted-foreground">
-                    {user.email}
-                    {user.lastSignInRelative && ` · Last sign-in: ${user.lastSignInRelative}`}
-                  </p>
+            <div className="flex min-w-0 items-start gap-3">
+              <Avatar user={user} size={44} />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <RoleBadge role={user.role} />
+                  {user.isCurrentUser && (
+                    <span className="inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 text-2xs font-bold uppercase tracking-wider text-muted-foreground">
+                      You
+                    </span>
+                  )}
                 </div>
+                <DetailDrawerTitle>
+                  <TruncatedText text={user.fullName} />
+                </DetailDrawerTitle>
+                <DetailDrawerDescription>
+                  {user.email}
+                  {user.lastSignInRelative && ` · Last sign-in: ${user.lastSignInRelative}`}
+                </DetailDrawerDescription>
               </div>
-              <button
-                onClick={onClose}
-                className="mt-0.5 flex size-7 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
             </div>
           ) : (
-            <div className="flex items-center justify-between">
-              <SheetTitle className="text-md text-muted-foreground">User not found</SheetTitle>
-              <button
-                onClick={onClose}
-                className="flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
+            <DetailDrawerTitle className="text-md font-normal text-muted-foreground">User not found</DetailDrawerTitle>
           )}
-        </SheetHeader>
+        </DetailDrawerHeader>
 
         {/* ── Body ───────────────────────────────────────────────────────── */}
         {user ? (
-          <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          <DetailDrawerBody data-slot="user-drawer-body">
             {isDeleted && deletedMeta && (
               <DeletedAccountInfoCard
                 deletedAtDisplay={deletedMeta.deletedAtDisplay}
@@ -686,8 +636,7 @@ export function UserDrawer({
             )}
 
             {/* Overview KPIs */}
-            <div>
-              <SectionTitle>Overview</SectionTitle>
+            <DetailDrawerSection data-slot="user-drawer-overview" title="Overview">
               <div className="grid grid-cols-3 gap-3">
                 <StatCard label="Cases Owned" value={user.cases30d} sub="Last 30 days" />
                 <StatCard
@@ -699,60 +648,46 @@ export function UserDrawer({
                       ? "text-success"
                       : user.slaMetPct >= 75
                       ? "text-warning"
-                      : "text-sev-critical"
+                      : "text-severity-critical"
                   }
                 />
                 <StatCard label="Sign-ins" value={user.signIns30d} sub="Last 30 days" />
               </div>
-            </div>
+            </DetailDrawerSection>
 
             {/* Member details */}
-            <div>
-              <SectionTitle>Member Details</SectionTitle>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border border-border bg-card p-4">
-                {(
-                  ([
-                    ["First Name",    user.firstName || "—"],
-                    ...(!isDeleted ? [["Status", <StatusPill status={user.status} />] as [string, React.ReactNode]] : []),
-                    ["Last Name",     user.lastName || "—"],
-                    ["Role",          <RoleBadge role={user.role} />],
-                    ["Phone",         <span className="font-mono text-xs">{user.phone ?? "—"}</span>],
-                    ["User ID",       <span className="font-mono text-xs text-primary">{user.id}</span>],
-                    [
-                      "Department",
-                      user.departments.length > 0 ? (
-                        <span className="flex flex-wrap gap-1">
-                          {user.departments.map((d) => (
-                            <span
-                              key={d}
-                              className="inline-flex items-center rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary"
-                            >
-                              {d}
-                            </span>
-                          ))}
+            <DetailDrawerSection data-slot="user-drawer-details" title="Member Details">
+              <DescriptionList columns={2} variant="card">
+                <DescriptionItem label="First Name">{user.firstName || "—"}</DescriptionItem>
+                {!isDeleted && <DescriptionItem label="Status"><StatusPill status={user.status} /></DescriptionItem>}
+                <DescriptionItem label="Last Name">{user.lastName || "—"}</DescriptionItem>
+                <DescriptionItem label="Role"><RoleBadge role={user.role} /></DescriptionItem>
+                <DescriptionItem label="Phone" mono>{user.phone ?? "—"}</DescriptionItem>
+                <DescriptionItem label="User ID" mono><span className="text-primary-ink">{user.id}</span></DescriptionItem>
+                <DescriptionItem label="Department">
+                  {user.departments.length > 0 ? (
+                    <span className="flex flex-wrap gap-1">
+                      {user.departments.map((d) => (
+                        <span
+                          key={d}
+                          className="inline-flex items-center rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary-ink"
+                        >
+                          {d}
                         </span>
-                      ) : (
-                        "—"
-                      ),
-                    ],
-                    ["Email",         user.email],
-                    ["Created On",    user.createdAtDisplay],
-                    ["Last Active",   user.lastActiveDisplay],
-                  ] as [string, React.ReactNode][])
-                ).map(([label, value]) => (
-                  <div key={label} className="flex flex-col gap-0.5">
-                    <span className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">
-                      {label}
+                      ))}
                     </span>
-                    <span className="text-base font-medium text-foreground">{value}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
+                  ) : (
+                    "—"
+                  )}
+                </DescriptionItem>
+                <DescriptionItem label="Email">{user.email}</DescriptionItem>
+                <DescriptionItem label="Created On">{user.createdAtDisplay}</DescriptionItem>
+                <DescriptionItem label="Last Active">{user.lastActiveDisplay}</DescriptionItem>
+              </DescriptionList>
+            </DetailDrawerSection>
 
             {/* Site permissions — no Manage button (Fix #2) */}
-            <div>
-              <SectionTitle>Site Permissions ({user.sitePermissions.length})</SectionTitle>
+            <DetailDrawerSection data-slot="user-drawer-sites" title={`Site Permissions (${user.sitePermissions.length})`}>
               {user.sitePermissions.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
                   No site access granted.
@@ -786,11 +721,10 @@ export function UserDrawer({
                   ))}
                 </div>
               )}
-            </div>
+            </DetailDrawerSection>
 
             {/* Role & Access */}
-            <div>
-              <SectionTitle>Role & Access</SectionTitle>
+            <DetailDrawerSection data-slot="user-drawer-role" title="Role & Access">
               <div className="rounded-xl border border-border bg-card p-4">
                 <div className="flex items-start gap-3">
                   <RoleBadge role={user.role} />
@@ -803,12 +737,11 @@ export function UserDrawer({
                   <span className="font-semibold text-foreground">System Configuration → Role Permissions</span>.
                 </p>
               </div>
-            </div>
+            </DetailDrawerSection>
 
             {/* Authentication — wired buttons (Fix #2) */}
             {!isDeleted && (
-            <div>
-              <SectionTitle>Authentication</SectionTitle>
+            <DetailDrawerSection data-slot="user-drawer-auth" title="Authentication">
               <div className="space-y-2">
                 <div className="flex items-center gap-3 rounded-lg border border-border bg-card px-3.5 py-3">
                   <KeyRound className="size-4 text-muted-foreground" />
@@ -846,12 +779,11 @@ export function UserDrawer({
                   </Button>
                 </div>
               </div>
-            </div>
+            </DetailDrawerSection>
             )}
 
             {/* Activities */}
-            <div>
-              <SectionTitle>User Activities</SectionTitle>
+            <DetailDrawerSection data-slot="user-drawer-activity" title="User Activities">
               {user.activities.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
                   No activity yet.
@@ -882,10 +814,10 @@ export function UserDrawer({
                   ))}
                 </div>
               )}
-            </div>
-          </div>
+            </DetailDrawerSection>
+          </DetailDrawerBody>
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
+          <div data-slot="user-drawer-empty" className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
             <AlertTriangle className="size-8 opacity-20" />
             <p className="text-sm">User not found.</p>
           </div>
@@ -893,12 +825,12 @@ export function UserDrawer({
 
         {/* ── Footer ─────────────────────────────────────────────────────── */}
         {user && (
-          <div className="flex items-center gap-2 border-t border-border bg-card px-5 py-3.5">
+          <DetailDrawerFooter data-slot="user-drawer-footer" className="gap-2">
             {isDeleted ? (
               <Button
                 variant="outline"
                 size="sm"
-                className="ml-auto gap-1.5 border-success/40 text-success hover:bg-success/10"
+                className="gap-1.5 border-success/40 text-success hover:bg-success/10"
                 onClick={() => onRestore?.()}
               >
                 <RotateCcw className="size-3.5" />
@@ -906,18 +838,20 @@ export function UserDrawer({
               </Button>
             ) : (
               <>
-                <UpdateUserMenu
-                  isSuspended={user.status === "suspended"}
-                  onEdit={onEdit}
-                  onChangeRole={onChangeRole}
-                  onManageSite={onManageSite}
-                  onSuspend={onSuspend}
-                  onReinstate={onReinstate}
-                />
+                <DetailDrawerFooterStart className="gap-2">
+                  <UpdateUserMenu
+                    isSuspended={user.status === "suspended"}
+                    onEdit={onEdit}
+                    onChangeRole={onChangeRole}
+                    onManageSite={onManageSite}
+                    onSuspend={onSuspend}
+                    onReinstate={onReinstate}
+                  />
+                </DetailDrawerFooterStart>
                 <Button
                   variant="outline"
                   size="sm"
-                  className="ml-auto gap-1.5 border-sev-critical/40 text-sev-critical hover:bg-sev-critical/10"
+                  className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
                   onClick={onDelete}
                 >
                   <Trash2 className="size-3.5" />
@@ -925,10 +859,9 @@ export function UserDrawer({
                 </Button>
               </>
             )}
-          </div>
+          </DetailDrawerFooter>
         )}
-      </SheetContent>
-    </Sheet>
+    </DetailDrawer>
   );
 }
 
@@ -970,9 +903,12 @@ export function InviteUsersModal({
   const [departments, setDepartments] = React.useState<string[]>([]);
   const [errors, setErrors] = React.useState<{ emails?: string; sites?: string; departments?: string }>({});
 
-  React.useEffect(() => {
+  // Reset the form each time the modal opens.
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) { setEmails(""); setRole("user"); setSites([]); setDepartments([]); setErrors({}); }
-  }, [open]);
+  }
 
   const parsed = React.useMemo(() => parseEmails(emails), [emails]);
   const seatsLeft = seatUsage[role].available;
@@ -980,7 +916,11 @@ export function InviteUsersModal({
   const noSeats = seatsLeft === 0;
 
   // Clear validation errors as the user edits emails / site selection.
-  React.useEffect(() => { setErrors({}); }, [emails, sites, departments]);
+  const [prevInputs, setPrevInputs] = React.useState({ emails, sites, departments });
+  if (prevInputs.emails !== emails || prevInputs.sites !== sites || prevInputs.departments !== departments) {
+    setPrevInputs({ emails, sites, departments });
+    setErrors({});
+  }
 
   function handleSend() {
     const next: { emails?: string; sites?: string; departments?: string } = {};
@@ -1010,7 +950,7 @@ export function InviteUsersModal({
         {/* Scrollable body — modal height is fixed; content scrolls inside. */}
         <ModalBody className="space-y-3.5">
           {/* Seat tiles double as the role selector — pick a tier to invite into. */}
-          <div>
+          <div data-slot="invite-users-modal-seats">
             <label className="mb-1 block text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
               Seat Type
             </label>
@@ -1022,12 +962,12 @@ export function InviteUsersModal({
                 // Owner is assigned only via ownership transfer — not invitable here.
                 const selectable = r !== "owner";
                 return (
-                  <button
+                  <ItemButton variant="plain" selected={isSelected}
                     key={r}
                     type="button"
                     disabled={!selectable}
                     onClick={() => selectable && setRole(r)}
-                    className={cn(
+                    className={cn("block w-auto text-[length:inherit] text-inherit", 
                       "rounded-md border px-2 py-1.5 text-left transition-colors",
                       isSelected ? "border-primary bg-primary/5" : "border-border bg-card",
                       selectable ? "hover:border-primary/40" : "cursor-not-allowed opacity-60"
@@ -1035,32 +975,32 @@ export function InviteUsersModal({
                   >
                     <div className="mb-0.5 flex items-center justify-between gap-1">
                       <RoleBadge role={r} withIcon={false} />
-                      <span className={cn("font-mono text-3xs font-bold", isLow ? "text-sev-critical" : "text-success")}>
+                      <span className={cn("font-mono text-3xs font-bold", isLow ? "text-severity-critical" : "text-success")}>
                         {s.available} left
                       </span>
                     </div>
                     <p className="font-mono text-2xs text-muted-foreground">
                       {s.assigned} / {s.total} used
                     </p>
-                  </button>
+                  </ItemButton>
                 );
               })}
             </div>
-            <p className="mt-1 text-2xs text-muted-foreground/70">
+            <p className="mt-1 text-2xs text-muted-foreground">
               Owner role can only be assigned via ownership transfer.
             </p>
           </div>
 
           {/* Site Access — moved ABOVE the email field, rendered as a dropdown */}
-          <div>
+          <div data-slot="invite-users-modal-sites">
             <label className="mb-1 block text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
               Site Access
             </label>
             <Popover>
               <PopoverTrigger asChild>
-                <button
+                <ItemButton variant="plain"
                   type="button"
-                  className={cn(
+                  className={cn("text-center", 
                     "flex h-9 w-full items-center justify-between gap-2 rounded-md border bg-background px-3 text-base transition-colors",
                     sites.length === 0
                       ? "border-input text-muted-foreground"
@@ -1072,35 +1012,35 @@ export function InviteUsersModal({
                     {siteLabel}
                   </span>
                   <ChevronDown className="size-3.5 text-muted-foreground" />
-                </button>
+                </ItemButton>
               </PopoverTrigger>
-              <PopoverContent align="start" className="w-[--radix-popover-trigger-width] p-1.5">
-                <button
+              <PopoverContent align="start" className="w-(--radix-popover-trigger-width) p-1.5">
+                <ItemButton variant="plain"
                   onClick={() => setSites(sites.length === USER_SITES.length ? [] : USER_SITES.map((s) => s.value))}
-                  className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs font-semibold text-primary hover:bg-primary/10"
+                  className="gap-0 flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs font-semibold text-primary-ink hover:bg-primary/10"
                 >
                   <span>{sites.length === USER_SITES.length ? "Clear all" : "Select all"}</span>
                   <span className="font-mono text-muted-foreground">{sites.length}/{USER_SITES.length}</span>
-                </button>
+                </ItemButton>
                 <div className="mt-1 max-h-48 overflow-y-auto border-t border-border pt-1">
                   {USER_SITES.map((s) => {
                     const checked = sites.includes(s.value);
                     return (
-                      <button
+                      <ItemButton variant="plain"
                         key={s.value}
                         onClick={() =>
                           setSites((curr) => (curr.includes(s.value) ? curr.filter((v) => v !== s.value) : [...curr, s.value]))
                         }
-                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted/60"
+                        className="text-inherit flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted/60"
                       >
                         <span className={cn(
                           "flex size-3.5 flex-shrink-0 items-center justify-center rounded-sm border",
-                          checked ? "border-primary bg-primary text-primary-foreground" : "border-input"
+                          checked ? "border-primary bg-primary-fill text-primary-foreground" : "border-input"
                         )}>
                           {checked && <Check className="size-2.5" strokeWidth={3} />}
                         </span>
                         <TruncatedText text={s.label} className="text-foreground" />
-                      </button>
+                      </ItemButton>
                     );
                   })}
                 </div>
@@ -1109,7 +1049,7 @@ export function InviteUsersModal({
           </div>
 
           {/* Department */}
-          <div>
+          <div data-slot="invite-users-modal-department">
             <label className="mb-1 block text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
               Department
             </label>
@@ -1117,21 +1057,21 @@ export function InviteUsersModal({
               value={departments.join(", ")}
               onChange={(e) => setDepartments(e.target.value.split(",").map((department) => department.trim()).filter(Boolean))}
               placeholder="e.g. Security Operations"
-              className={errors.departments ? "border-sev-critical/60" : undefined}
+              className={errors.departments ? "border-severity-critical/60" : undefined}
             />
-            {errors.departments && <p className="mt-1 text-xs text-sev-critical">{errors.departments}</p>}
+            {errors.departments && <p className="mt-1 text-xs text-severity-critical">{errors.departments}</p>}
           </div>
 
           {/* Emails */}
-          <div>
+          <div data-slot="invite-users-modal-emails">
             <div className="mb-1 flex items-center justify-between">
               <label className="block text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Email Addresses
               </label>
               {parsed.valid.length > 0 && (
                 <span className="text-2xs text-muted-foreground">
-                  <strong className={cn(overSeat ? "text-sev-critical" : "text-success")}>{parsed.valid.length}</strong> valid
-                  {parsed.invalid.length > 0 && <> · <strong className="text-sev-critical">{parsed.invalid.length}</strong> invalid</>}
+                  <strong className={cn(overSeat ? "text-severity-critical" : "text-success")}>{parsed.valid.length}</strong> valid
+                  {parsed.invalid.length > 0 && <> · <strong className="text-severity-critical">{parsed.invalid.length}</strong> invalid</>}
                   {parsed.duplicates.length > 0 && <> · <strong className="text-warning">{parsed.duplicates.length}</strong> duplicate</>}
                 </span>
               )}
@@ -1143,15 +1083,15 @@ export function InviteUsersModal({
               rows={2}
               className={cn(
                 "w-full",
-                parsed.invalid.length > 0 && "border-sev-critical/40 focus:border-sev-critical"
+                parsed.invalid.length > 0 && "border-severity-critical/40 focus:border-severity-critical"
               )}
             />
-            <p className="mt-0.5 text-2xs text-muted-foreground/70">
+            <p className="mt-0.5 text-2xs text-muted-foreground">
               Separate multiple emails with commas, spaces, or new lines.
             </p>
-            {errors.emails && <p className="mt-1 text-xs text-sev-critical">{errors.emails}</p>}
+            {errors.emails && <p className="mt-1 text-xs text-severity-critical">{errors.emails}</p>}
             {parsed.invalid.length > 0 && (
-              <div className="mt-2 flex items-start gap-2 rounded-md border border-sev-critical/30 bg-sev-critical/[0.05] px-2.5 py-1.5 text-xs text-sev-critical">
+              <div className="mt-2 flex items-start gap-2 rounded-md border border-severity-critical/30 bg-severity-critical/[0.05] px-2.5 py-1.5 text-xs text-severity-critical">
                 <AlertTriangle className="mt-0.5 size-3 flex-shrink-0" />
                 <div>
                   <p className="font-semibold">{parsed.invalid.length} invalid email{parsed.invalid.length === 1 ? "" : "s"}:</p>
@@ -1161,10 +1101,10 @@ export function InviteUsersModal({
             )}
           </div>
 
-          {errors.sites && <p className="text-xs text-sev-critical">{errors.sites}</p>}
+          {errors.sites && <p className="text-xs text-severity-critical">{errors.sites}</p>}
 
           {(noSeats || overSeat) && (
-            <div className="flex items-start gap-2 rounded-md border border-sev-critical/30 bg-sev-critical/[0.06] px-2.5 py-1.5 text-xs text-sev-critical">
+            <div className="flex items-start gap-2 rounded-md border border-severity-critical/30 bg-severity-critical/[0.06] px-2.5 py-1.5 text-xs text-severity-critical">
               <AlertTriangle className="mt-0.5 size-3 flex-shrink-0" />
               <div>
                 {noSeats ? (
@@ -1178,7 +1118,6 @@ export function InviteUsersModal({
         </ModalBody>
 
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
           <Button size="sm" onClick={handleSend} className="gap-1.5">
             <Mail className="size-3.5" />
             Send Invite
@@ -1232,11 +1171,11 @@ function SeatPill({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button className={cn("group flex w-full flex-col gap-1 rounded-lg border bg-card px-3 py-2 text-left transition-colors hover:border-primary/40")}>
+        <ItemButton variant="plain" className={cn("items-stretch text-[length:inherit] text-inherit", "group flex w-full flex-col gap-1 rounded-lg border bg-card px-3 py-2 text-left transition-colors hover:border-primary/40")}>
           <div className="flex items-center gap-1.5">
             <Icon className={cn("size-3", cfg.text)} />
             <span className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
-            <span className="ml-auto text-2xs text-muted-foreground/60">{pct}%</span>
+            <span className="ml-auto text-2xs text-muted-foreground">{pct}%</span>
           </div>
           <div className="flex items-baseline gap-1.5">
             <span className={cn("text-lg font-bold leading-none", cfg.text)}>{assigned}</span>
@@ -1245,7 +1184,7 @@ function SeatPill({
           <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
             <div className={cn("h-full rounded-full", cfg.barClass)} style={{ width: `${pct}%` }} />
           </div>
-        </button>
+        </ItemButton>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-60 p-3">
         <div className="mb-2 flex items-center gap-2">
@@ -1256,7 +1195,7 @@ function SeatPill({
             <p className="text-base font-bold text-foreground">{label}</p>
           </div>
         </div>
-        <div className="space-y-1.5 rounded-md border border-border bg-background p-2.5">
+        <div data-slot="seat-pill-details" className="space-y-1.5 rounded-md border border-border bg-background p-2.5">
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground">Total</span>
             <span className="font-mono font-semibold text-foreground">{total}</span>
@@ -1267,7 +1206,7 @@ function SeatPill({
           </div>
           {breakdown && breakdown.map((b) => (
             <div key={b.label} className="flex items-center justify-between text-xs">
-              <span className="flex items-center gap-1.5 text-muted-foreground/70">
+              <span className="flex items-center gap-1.5 text-muted-foreground">
                 {b.icon && <b.icon className={cn("size-3", b.iconClass)} />}
                 {b.label}
               </span>
@@ -1276,7 +1215,7 @@ function SeatPill({
           ))}
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground">Available</span>
-            <span className={cn("font-mono font-semibold", available === 0 ? "text-sev-critical" : "text-success")}>{available}</span>
+            <span className={cn("font-mono font-semibold", available === 0 ? "text-severity-critical" : "text-success")}>{available}</span>
           </div>
         </div>
         {kind !== "all" && kind !== "owner" && available === 0 && (
@@ -1306,14 +1245,14 @@ export function SeatStrip({ usage, billingCycle }: { usage: Record<UserRole, Sea
   const activatedAll = Math.max(0, assignedAll - pendingAll);
 
   return (
-    <div className="rounded-xl border border-border bg-card p-3">
-      <div className="mb-2 flex items-center justify-between gap-2">
+    <div data-slot="seat-strip" className="rounded-xl border border-border bg-card p-3">
+      <div data-slot="seat-strip-header" className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Seat Usage
         </div>
-        <span className="text-2xs text-muted-foreground/70">Hover or click each tier to see breakdown</span>
+        <span className="text-2xs text-muted-foreground">Hover or click each tier to see breakdown</span>
       </div>
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
+      <div data-slot="seat-strip-grid" className="grid grid-cols-2 gap-2 lg:grid-cols-3">
         <SeatPill
           kind="all"
           label="Total Seats"
@@ -1382,7 +1321,10 @@ export function ChangeRoleModal({
   const [verifyStep, setVerifyStep] = React.useState<"password" | "checking" | "code">("password");
   const isBulk = users.length > 1;
 
-  React.useEffect(() => {
+  // Reset when the modal opens (or the target role changes while open).
+  const [prevReset, setPrevReset] = React.useState({ open, initial });
+  if (prevReset.open !== open || prevReset.initial !== initial) {
+    setPrevReset({ open, initial });
     if (open) {
       setRole(initial);
       setShowPurchase(false);
@@ -1394,7 +1336,7 @@ export function ChangeRoleModal({
       setPassword("");
       setVerifyStep("password");
     }
-  }, [open, initial]);
+  }
 
   // Simulated password check — about a second, then the code is sent.
   const ownerEmail = allUsers.find((user) => user.role === "owner")?.email ?? users[0]?.email;
@@ -1532,7 +1474,7 @@ export function ChangeRoleModal({
                     <TruncatedText text={currentOwner.fullName} className="text-sm font-semibold text-foreground" />
                   </div>
                 </div>
-                <div className="flex size-7 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-primary">
+                <div className="flex size-7 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-primary-ink">
                   <ArrowRight className="size-3.5" />
                 </div>
                 <div className="flex min-w-0 items-center justify-end gap-2.5 text-right">
@@ -1544,8 +1486,8 @@ export function ChangeRoleModal({
                 </div>
               </div>
             )}
-            <div className="flex items-start gap-2 rounded-lg border border-sev-critical/30 bg-sev-critical/[0.06] px-3 py-2.5">
-              <AlertTriangle className="mt-0.5 size-4 flex-shrink-0 text-sev-critical" />
+            <div className="flex items-start gap-2 rounded-lg border border-severity-critical/30 bg-severity-critical/[0.06] px-3 py-2.5">
+              <AlertTriangle className="mt-0.5 size-4 flex-shrink-0 text-severity-critical" />
               <div>
                 <p className="text-sm font-semibold text-foreground">You are transferring ownership</p>
                 <p className="mt-0.5 text-sm leading-snug text-muted-foreground">
@@ -1577,9 +1519,9 @@ export function ChangeRoleModal({
                   <OtpField id="ownership-transfer-code" value={otp} onChange={setOtp} length={OTP_LENGTH} autoFocus />
                   <p className="mt-2 text-sm text-muted-foreground">
                     Sent to <strong className="text-foreground">{currentOwner.email}</strong> · expires in {OTP_EXPIRY_MINUTES} minutes.{" "}
-                    <button type="button" onClick={resendCode} className="font-semibold text-foreground underline underline-offset-2 hover:text-primary">
+                    <Button variant="link" type="button" onClick={resendCode} className="h-auto px-0 border-0 rounded-none gap-0 text-[length:inherit] whitespace-normal font-semibold text-foreground underline underline-offset-2 hover:text-primary-ink">
                       Resend code
-                    </button>
+                    </Button>
                   </p>
                 </div>
               </>
@@ -1621,17 +1563,7 @@ export function ChangeRoleModal({
               <label htmlFor="ownership-successor-search" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Search workspace users
               </label>
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="ownership-successor-search"
-                  value={successorSearch}
-                  onChange={(event) => setSuccessorSearch(event.target.value)}
-                  placeholder="Search by name, email, or user ID"
-                  className="h-9 pl-9 text-base"
-                  autoFocus
-                />
-              </div>
+              <ToolbarSearch value={successorSearch} onChange={setSuccessorSearch} id="ownership-successor-search" placeholder="Search by name, email, or user ID" autoFocus className="sm:w-full" />
             </div>
             <div className="space-y-2">
               {successorCandidates.length > 0 ? (
@@ -1639,12 +1571,12 @@ export function ChangeRoleModal({
                   const isEligible = candidate.status === "active";
                   const isSelected = candidate.id === selectedSuccessorId;
                   return (
-                    <button
+                    <ItemButton variant="plain" selected={isSelected}
                       key={candidate.id}
                       type="button"
                       disabled={!isEligible}
                       onClick={() => setSelectedSuccessorId(candidate.id)}
-                      className={cn(
+                      className={cn("text-[length:inherit] text-inherit", 
                         "flex w-full items-center gap-3 rounded-lg border bg-background p-3 text-left transition-colors",
                         isSelected ? "border-primary bg-primary/5" : "border-border hover:border-primary/40",
                         !isEligible && "cursor-not-allowed opacity-50 hover:border-border"
@@ -1667,7 +1599,7 @@ export function ChangeRoleModal({
                         <RoleBadge role={candidate.role} />
                         {!isEligible && <StatusPill status={candidate.status} />}
                       </div>
-                    </button>
+                    </ItemButton>
                   );
                 })
               ) : (
@@ -1702,10 +1634,10 @@ export function ChangeRoleModal({
                 ? (opt.value !== "owner" && opt.value !== users[0].role && u.available === 0)
                 : false;
               return (
-                <button
+                <ItemButton variant="plain" selected={role === opt.value}
                   key={opt.value}
                   onClick={() => setRole(opt.value)}
-                  className={cn(
+                  className={cn("text-[length:inherit] text-inherit", 
                     "flex w-full items-start gap-3 rounded-lg border bg-background p-3 text-left transition-colors",
                     role === opt.value ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"
                   )}
@@ -1727,7 +1659,7 @@ export function ChangeRoleModal({
                     </p>
                     <div className="mt-1.5 flex items-center gap-2 text-2xs">
                       <span className="text-muted-foreground">
-                        <strong className={cn(u.available === 0 ? "text-sev-critical" : "text-success")}>
+                        <strong className={cn(u.available === 0 ? "text-severity-critical" : "text-success")}>
                           {u.available}
                         </strong> available · {u.assigned}/{u.total} used
                       </span>
@@ -1739,7 +1671,7 @@ export function ChangeRoleModal({
                       )}
                     </div>
                   </div>
-                </button>
+                </ItemButton>
               );
             })}
 
@@ -1887,7 +1819,12 @@ export function ManageSiteModal({
   const isBulk = users.length > 1;
   const isDirty = sites.slice().sort().join("|") !== initialSitesKey;
 
-  React.useEffect(() => { if (open) { setSites(initialSites); setSiteSearch(""); } }, [open, initialSitesKey]);
+  // Reset when the modal opens (or the selected users' sites change while open).
+  const [prevReset, setPrevReset] = React.useState({ open, initialSitesKey });
+  if (prevReset.open !== open || prevReset.initialSitesKey !== initialSitesKey) {
+    setPrevReset({ open, initialSitesKey });
+    if (open) { setSites(initialSites); setSiteSearch(""); }
+  }
 
   if (users.length === 0) return null;
 
@@ -1934,22 +1871,18 @@ export function ManageSiteModal({
               Site Access ({sites.length}/{USER_SITES.length} selected)
             </p>
             <div className="flex items-center gap-1.5">
-              <button onClick={() => setSites(USER_SITES.map((s) => s.value))}
-                className="text-xs text-muted-foreground underline hover:text-primary">
+              <Button variant="link" onClick={() => setSites(USER_SITES.map((s) => s.value))}
+                className="h-auto px-0 border-0 rounded-none font-normal gap-0 whitespace-normal text-xs text-muted-foreground underline hover:text-primary-ink">
                 Select all
-              </button>
-              <span className="text-muted-foreground/40">·</span>
-              <button onClick={() => setSites([])}
-                className="text-xs text-muted-foreground underline hover:text-primary">
+              </Button>
+              <span className="text-muted-foreground">·</span>
+              <Button variant="link" onClick={() => setSites([])}
+                className="h-auto px-0 border-0 rounded-none font-normal gap-0 whitespace-normal text-xs text-muted-foreground underline hover:text-primary-ink">
                 Clear
-              </button>
+              </Button>
             </div>
           </div>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input value={siteSearch} onChange={(e) => setSiteSearch(e.target.value)}
-              placeholder="Search sites…" className="h-9 pl-9 text-base" />
-          </div>
+          <ToolbarSearch value={siteSearch} onChange={setSiteSearch} placeholder="Search sites…" className="sm:w-full" />
         </ModalBody>
         <ModalBody className="space-y-1.5">
           {visibleSites.length === 0 ? (
@@ -1958,10 +1891,10 @@ export function ManageSiteModal({
             visibleSites.map((s) => {
               const checked = sites.includes(s.value);
               return (
-                <button
+                <ItemButton variant="plain"
                   key={s.value}
                   onClick={() => toggle(s.value)}
-                  className="flex w-full items-center gap-3 rounded-lg border border-border bg-background px-3 py-2.5 text-left transition-colors hover:border-primary/40"
+                  className="text-[length:inherit] text-inherit flex w-full items-center gap-3 rounded-lg border border-border bg-background px-3 py-2.5 text-left transition-colors hover:border-primary/40"
                 >
                   <div
                     className={cn(
@@ -1975,13 +1908,12 @@ export function ManageSiteModal({
                     <MapPin className="size-4 text-info" />
                   </div>
                   <span className="text-base font-medium text-foreground">{s.label}</span>
-                </button>
+                </ItemButton>
               );
             })
           )}
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
           <Button size="sm" disabled={!isDirty} onClick={() => onConfirm(sites)}>
             Save Changes
           </Button>
@@ -2010,7 +1942,10 @@ export function EditUserModal({
   const [phoneNumber, setPhoneNumber] = React.useState("");
   const [departments, setDepartments] = React.useState<string[]>([]);
 
-  React.useEffect(() => {
+  // Load the user's details when the modal opens (or the user changes while open).
+  const [prevLoad, setPrevLoad] = React.useState<{ open: boolean; user: UserData | null }>({ open: false, user: null });
+  if (prevLoad.open !== open || prevLoad.user !== user) {
+    setPrevLoad({ open, user });
     if (open && user) {
       // Treat placeholder "—" values as empty so the placeholder text shows.
       const clean = (v: string) => (v === "—" || v.trim() === "" ? "" : v);
@@ -2021,7 +1956,7 @@ export function EditUserModal({
       setPhoneNumber(parsed.number);
       setDepartments(user.departments);
     }
-  }, [open, user]);
+  }
 
   if (!user) return null;
 
@@ -2042,7 +1977,7 @@ export function EditUserModal({
           description="Email and User ID are fixed after creation."
         />
         <ModalBody className="space-y-3">
-          <div className="flex items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2.5">
+          <div data-slot="edit-user-modal-user" className="flex items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2.5">
             <Avatar user={user} size={32} />
             <div className="min-w-0 flex-1">
               <TruncatedText text={user.email} className="text-base font-semibold text-foreground" />
@@ -2065,11 +2000,11 @@ export function EditUserModal({
               ) : (
                 <div className="relative">
                   <f.icon className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <input
+                  <Input
                     value={f.value}
                     onChange={(e) => f.set(e.target.value)}
                     placeholder={f.placeholder}
-                    className={cn(
+                    className={cn("py-0 shadow-none md:text-base dark:bg-background focus-visible:ring-0 focus-visible:border-primary", 
                       "h-9 w-full rounded-md border border-input bg-background px-9 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none",
                       f.mono && "font-mono"
                     )}
@@ -2093,7 +2028,6 @@ export function EditUserModal({
           </p>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
           <Button
             size="sm"
             disabled={unchanged || !firstName.trim()}
@@ -2163,7 +2097,10 @@ export function SuspendUserModal({
   const [endDate, setEndDate] = React.useState<string>(fmtInput(addDays(today, 7)));
   const [note, setNote] = React.useState("");
 
-  React.useEffect(() => {
+  // Reset the form each time the modal opens.
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) {
       const now = new Date();
       setPreset("7d");
@@ -2171,7 +2108,7 @@ export function SuspendUserModal({
       setEndDate(fmtInput(addDays(now, 7)));
       setNote("");
     }
-  }, [open]);
+  }
 
   if (users.length === 0) return null;
   const isBulk = users.length > 1;
@@ -2242,19 +2179,19 @@ export function SuspendUserModal({
             </p>
             <div className="grid grid-cols-4 gap-2">
               {PRESETS.map((p) => (
-                <button
+                <ItemButton variant="plain" selected={preset === p}
                   key={p}
                   onClick={() => setPreset(p)}
-                  className={cn(
+                  className={cn("w-auto text-center", 
                     "flex flex-col items-center gap-1 rounded-lg border px-2 py-2.5 text-xs font-semibold transition-colors",
                     preset === p
-                      ? "border-primary bg-primary/5 text-primary"
+                      ? "border-primary bg-primary/5 text-primary-ink"
                       : "border-border bg-background text-muted-foreground hover:border-primary/40"
                   )}
                 >
                   {p === "custom" ? <Calendar className="size-3.5" /> : p === "permanent" ? <ShieldOff className="size-3.5" /> : <Clock className="size-3.5" />}
                   {SUSPEND_DURATION_LABEL[p]}
-                </button>
+                </ItemButton>
               ))}
             </div>
           </div>
@@ -2265,23 +2202,23 @@ export function SuspendUserModal({
                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Start Date
                 </label>
-                <input
+                <Input
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground focus:border-primary focus:outline-none"
+                  className="py-0 shadow-none md:text-base dark:bg-background focus-visible:ring-0 focus-visible:border-primary h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground focus:border-primary focus:outline-none"
                 />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   End Date
                 </label>
-                <input
+                <Input
                   type="date"
                   value={endDate}
                   min={startDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground focus:border-primary focus:outline-none"
+                  className="py-0 shadow-none md:text-base dark:bg-background focus-visible:ring-0 focus-visible:border-primary h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground focus:border-primary focus:outline-none"
                 />
               </div>
             </div>
@@ -2300,15 +2237,14 @@ export function SuspendUserModal({
             />
           </div>
 
-          <div className="rounded-lg border border-sev-critical/25 bg-sev-critical/[0.05] px-3 py-2.5">
+          <div data-slot="suspend-user-modal-warning" className="rounded-lg border border-severity-critical/25 bg-severity-critical/[0.05] px-3 py-2.5">
             <p className="text-xs text-muted-foreground">
-              <Ban className="mr-1 inline-block size-3 text-sev-critical align-text-bottom" />
+              <Ban className="mr-1 inline-block size-3 text-severity-critical align-text-bottom" />
               Suspending blocks sign-in immediately. Active sessions revoke on next refresh.
             </p>
           </div>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
           <Button
             variant="destructive"
             size="sm"
@@ -2342,38 +2278,17 @@ export function ReinstateModal({
   const isBulk = users.length > 1;
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
-      <ModalContent size="lg">
-        <ModalHeader
-          title={isBulk ? `Reinstate User (${users.length})` : "Reinstate User"}
-          description="Sign-in is restored immediately and previous access is reapplied."
-        />
-        <ModalBody className="space-y-3">
-          {isBulk ? (
-            <p className="text-base text-muted-foreground">
-              Reinstating <strong className="text-foreground">{users.length}</strong> selected users.
-            </p>
-          ) : (
-            <div className="flex items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2.5">
-              <Avatar user={users[0]} size={32} />
-              <div className="min-w-0">
-                <TruncatedText text={users[0].fullName} className="text-base font-semibold text-foreground" />
-                <TruncatedText text={users[0].email} className="text-xs text-muted-foreground" />
-              </div>
-            </div>
-          )}
-          <div className="rounded-lg border border-success/25 bg-success/[0.06] px-3 py-2.5">
-            <p className="text-sm leading-snug text-muted-foreground">
-              <RotateCcw className="mr-1 inline-block size-3 text-success align-text-bottom" />
-              Access will be restored on next sign-in. Existing role and site permissions are unchanged.
-            </p>
-          </div>
+      <ModalContent size="sm">
+        <ModalHeader title={isBulk ? `Reinstate Users (${users.length})` : "Reinstate User"} />
+        <ModalBody>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Are you sure you want to reinstate{" "}
+            <strong className="text-foreground">{isBulk ? `${users.length} users` : users[0].fullName}</strong>? They regain access on next
+            sign-in with their existing role{isBulk ? "s" : ""}.
+          </p>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" onClick={onConfirm} className="gap-1.5">
-            <RotateCcw className="size-3.5" />
-            Reinstate
-          </Button>
+          <Button size="sm" onClick={onConfirm}>Reinstate</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>
@@ -2395,62 +2310,38 @@ export function DeleteUserModal({
 }) {
   const [note, setNote] = React.useState("");
 
-  React.useEffect(() => {
+  // Reset the note each time the modal opens.
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) setNote("");
-  }, [open]);
+  }
 
   if (users.length === 0) return null;
   const isBulk = users.length > 1;
 
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
-      <ModalContent size="lg">
-        <ModalHeader
-          title={isBulk ? `Delete Users (${users.length})` : "Delete User"}
-          description="This action cannot be undone."
-          tone="destructive"
-        />
-        <ModalBody>
-          <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-4">
-            <div className="flex items-start gap-3">
-              <Trash2 className="mt-0.5 size-4 flex-shrink-0 text-destructive" />
-              <div className="min-w-0">
-                <p className="text-base font-semibold text-foreground">
-                  You are about to permanently remove:
-                </p>
-                {isBulk ? (
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {users.length} selected users will lose access immediately.
-                  </p>
-                ) : (
-                  <>
-                    <p className="mt-1 font-mono text-sm text-muted-foreground">{users[0].id}</p>
-                    <p className="mt-0.5 text-base text-muted-foreground">{users[0].fullName} · {users[0].email}</p>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-          <p className="mt-3 text-sm text-muted-foreground">
-            Audit history remains preserved for compliance. You will need to re-invite the user to restore access.
+      <ModalContent size="sm">
+        <ModalHeader title={isBulk ? `Delete Users (${users.length})` : "Delete User"} />
+        <ModalBody className="space-y-4">
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Are you sure you want to delete{" "}
+            <strong className="text-foreground">{isBulk ? `${users.length} users` : users[0].fullName}</strong>? Audit history is kept;
+            re-invite {isBulk ? "them" : "them"} to restore access.
           </p>
-          <div className="mt-4">
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Note (Optional)
-            </label>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Note (Optional)</label>
             <Textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Reason for permanent deletion — preserved in the audit log."
               rows={3}
-              className="w-full"
             />
           </div>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" variant="destructive" className="gap-1.5" onClick={() => onConfirm(note)}>
-            <Trash2 className="size-3.5" />
+          <Button size="sm" variant="destructive" onClick={() => onConfirm(note)}>
             Delete {isBulk ? `${users.length} Users` : "User"}
           </Button>
         </ModalFooter>
@@ -2482,16 +2373,12 @@ export function ResetConfirmModal({
 }) {
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
-      <ModalContent size="lg">
+      <ModalContent size="sm">
         <ModalHeader title={title} description={description} />
         <ModalBody>
-          <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/[0.06] px-3 py-2.5">
-            <AlertTriangle className="mt-0.5 size-4 flex-shrink-0 text-warning" />
-            <div className="text-sm leading-snug text-muted-foreground">{detail}</div>
-          </div>
+          <p className="text-sm leading-relaxed text-muted-foreground">{detail}</p>
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
           <Button size="sm" onClick={onConfirm}>{confirmLabel}</Button>
         </ModalFooter>
       </ModalContent>
@@ -2580,8 +2467,73 @@ function DeletedUsersPage({
   const hasMore = visibleCount < filtered.length;
   const hasFilters = !!(search || Object.values(filters).some((a) => a.length > 0));
   const drawerUser = drawerId ? users.find((u) => u.id === drawerId) ?? null : null;
+  const deletedColumns: DataTableColumn<DeletedUserData>[] = [
+    {
+      key: "id",
+      header: "USER ID",
+      cell: (u) => (
+        <span className="font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary-ink">{u.id}</span>
+      ),
+    },
+    {
+      key: "user",
+      header: "USER",
+      cell: (u) => (
+        <div className="flex items-center gap-2.5">
+          <Avatar user={u} size={32} />
+          <div className="min-w-0">
+            <TruncatedText text={u.fullName} className="font-semibold text-foreground transition-colors group-hover:text-primary-ink" />
+            <TruncatedText text={u.email} className="text-xs text-muted-foreground" />
+          </div>
+        </div>
+      ),
+    },
+    { key: "role", header: "ROLE", cell: (u) => <RoleBadge role={u.role} /> },
+    { key: "sites", header: "SITES", cell: (u) => <SitesCell user={u} /> },
+    {
+      key: "deletedOn",
+      header: "DELETED ON",
+      className: "text-sm text-muted-foreground",
+      headClassName: "",
+      cell: (u) => u.deletedAtDisplay,
+    },
+    {
+      key: "action",
+      header: "ACTION",
+      stopRowClick: true,
+      cell: (u) => (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="icon-sm"
+              className="px-0 font-normal gap-0 text-[length:inherit] whitespace-normal dark:hover:bg-muted aria-expanded:bg-transparent flex size-7 items-center justify-center rounded border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground aria-expanded:text-muted-foreground/50"
+              aria-label={`Actions for ${u.fullName}`}
+            >
+              <MoreHorizontal className="size-4" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-44 p-1" align="end">
+            <ItemButton variant="plain"
+              onClick={() => setDrawerId(u.id)}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
+            >
+              <CircleUser className="size-3.5 text-muted-foreground" />
+              View details
+            </ItemButton>
+            <ItemButton variant="plain"
+              onClick={() => onRestore(u)}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-success hover:bg-success/10"
+            >
+              <RotateCcw className="size-3.5" />
+              Restore User
+            </ItemButton>
+          </PopoverContent>
+        </Popover>
+      ),
+    },
+  ];
+
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="deleted-users-page" className="flex flex-col gap-4">
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>Deleted Users List</PageHeader.Title>
@@ -2602,17 +2554,17 @@ function DeletedUsersPage({
         hideStatus
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div data-slot="deleted-users-page-toolbar" className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-base text-muted-foreground">
           <strong className="text-foreground">{filtered.length}</strong>{" "}
           {filtered.length === 1 ? "deleted user" : "deleted users"} match current filters
           {hasFilters && (
-            <button
+            <Button variant="link"
               onClick={() => { setSearch(""); setFilters(EMPTY_FILTERS); }}
-              className="ml-2 text-muted-foreground underline hover:text-primary"
+              className="h-auto px-0 border-0 rounded-none font-normal gap-0 text-[length:inherit] whitespace-normal ml-2 text-muted-foreground underline hover:text-primary-ink"
             >
               Clear all
-            </button>
+            </Button>
           )}
         </p>
         <Popover open={sortOpen} onOpenChange={setSortOpen}>
@@ -2624,24 +2576,24 @@ function DeletedUsersPage({
           </PopoverTrigger>
           <PopoverContent align="end" className="w-44 p-1">
             {SORT_OPTIONS.map((o) => (
-              <button
+              <ItemButton variant="plain"
                 key={o.key}
                 onClick={() => { setSort(o.key); setSortOpen(false); }}
                 className={cn(
                   "flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted",
-                  sort === o.key ? "text-primary" : "text-foreground"
+                  sort === o.key ? "text-primary-ink" : "text-foreground"
                 )}
               >
                 {o.label}
                 {sort === o.key && <Check className="size-3.5" />}
-              </button>
+              </ItemButton>
             ))}
           </PopoverContent>
         </Popover>
       </div>
 
       {filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
+        <div data-slot="deleted-users-page-empty" className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
           <Trash2 className="size-10 opacity-20" />
           <p className="text-sm">{users.length === 0 ? "No deleted users yet." : "No deleted users match the current filters."}</p>
           {hasFilters && (
@@ -2655,77 +2607,16 @@ function DeletedUsersPage({
           )}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-muted/30">
-                <tr className="border-b border-border text-left">
-                  {["USER ID", "USER", "ROLE", "SITES", "DELETED ON", "ACTION"].map((h) => (
-                    <th
-                      key={h}
-                      className="px-4 py-2.5 font-mono text-2xs uppercase tracking-[0.15em] text-muted-foreground/60"
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {visibleItems.map((u) => (
-                  <tr
-                    key={u.id}
-                    onClick={() => setDrawerId(u.id)}
-                    className="group cursor-pointer text-base transition-colors hover:bg-muted/20"
-                  >
-                    <td className="px-4 py-3">
-                      <span className="font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary">{u.id}</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2.5">
-                        <Avatar user={u} size={32} />
-                        <div className="min-w-0">
-                          <TruncatedText text={u.fullName} className="font-semibold text-foreground transition-colors group-hover:text-primary" />
-                          <TruncatedText text={u.email} className="text-xs text-muted-foreground" />
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3"><RoleBadge role={u.role} /></td>
-                    <td className="px-4 py-3"><SitesCell user={u} /></td>
-                    <td className="px-4 py-3 text-sm text-muted-foreground">{u.deletedAtDisplay}</td>
-                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                      <Popover>
-                        <PopoverTrigger asChild>
-                          <button
-                            className="flex size-7 items-center justify-center rounded border border-transparent text-muted-foreground/50 transition-colors hover:border-border hover:bg-muted hover:text-foreground"
-                            aria-label={`Actions for ${u.fullName}`}
-                          >
-                            <MoreHorizontal className="size-4" />
-                          </button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-44 p-1" align="end">
-                          <button
-                            onClick={() => setDrawerId(u.id)}
-                            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
-                          >
-                            <CircleUser className="size-3.5 text-muted-foreground" />
-                            View details
-                          </button>
-                          <button
-                            onClick={() => onRestore(u)}
-                            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-success hover:bg-success/10"
-                          >
-                            <RotateCcw className="size-3.5" />
-                            Restore User
-                          </button>
-                        </PopoverContent>
-                      </Popover>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="flex flex-col items-center gap-2 border-t border-border px-4 py-3">
+        <div data-slot="deleted-users-page-table" className="overflow-hidden rounded-xl border border-border bg-card">
+          <DataTable
+            variant="list"
+            columns={deletedColumns}
+            data={visibleItems}
+            getRowId={(u) => u.id}
+            onRowClick={(u) => setDrawerId(u.id)}
+            getRowClassName={() => "transition-colors"}
+          />
+          <div data-slot="deleted-users-page-footer" className="flex flex-col items-center gap-2 border-t border-border px-4 py-3">
             {hasMore && (
               <Button
                 variant="outline"
@@ -3006,10 +2897,15 @@ export default function UserManagementPage({
   }
 
   function handleRestoreDeletedUser(user: DeletedUserData) {
-    const { deletedAtDisplay: _deletedAtDisplay, deletedAtMs: _deletedAtMs, deletedBy: _deletedBy, deleteReason: _deleteReason, ...restoredUser } = user;
+    // Strip the deletion metadata to get back a plain UserData.
+    const restoredUser: Partial<DeletedUserData> = { ...user };
+    delete restoredUser.deletedAtDisplay;
+    delete restoredUser.deletedAtMs;
+    delete restoredUser.deletedBy;
+    delete restoredUser.deleteReason;
     setDeletedUsers((curr) => curr.filter((u) => u.id !== user.id));
     setUsers((curr) => [
-      { ...restoredUser, status: "active" as UserStatus, suspension: undefined },
+      { ...(restoredUser as UserData), status: "active" as UserStatus, suspension: undefined },
       ...curr,
     ]);
     setToast({ kind: "success", message: `${user.fullName} restored to User Management.` });
@@ -3075,8 +2971,106 @@ export default function UserManagementPage({
     );
   }
 
+  const userColumns: DataTableColumn<UserData>[] = [
+    {
+      key: "id",
+      header: "USER ID",
+      cell: (u) => (
+        <span className="font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary-ink">
+          {u.id}
+        </span>
+      ),
+    },
+    {
+      key: "user",
+      header: "USER",
+      cell: (u) => (
+        <div className="flex items-center gap-2.5">
+          <Avatar user={u} size={32} />
+          <div className="min-w-0">
+            <TruncatedText
+              title={u.isCurrentUser ? `${u.fullName} (You)` : u.fullName}
+              className="font-semibold text-foreground transition-colors group-hover:text-primary-ink"
+            >
+              {u.fullName}
+              {u.isCurrentUser && (
+                <span className="ml-1.5 text-xs font-medium text-muted-foreground">(You)</span>
+              )}
+            </TruncatedText>
+            <TruncatedText text={u.email} className="text-xs text-muted-foreground" />
+          </div>
+        </div>
+      ),
+    },
+    { key: "role", header: "ROLE", cell: (u) => <RoleBadge role={u.role} /> },
+    { key: "status", header: "STATUS", cell: (u) => <StatusPill status={u.status} /> },
+    { key: "sites", header: "SITES", cell: (u) => <SitesCell user={u} /> },
+    {
+      key: "lastActive",
+      header: "LAST ACTIVE",
+      className: "text-sm text-muted-foreground",
+      headClassName: "",
+      cell: (u) => u.lastActiveDisplay,
+    },
+    {
+      key: "action",
+      header: "ACTION",
+      stopRowClick: true,
+      cell: (u) => (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="icon-sm" className="px-0 font-normal gap-0 text-[length:inherit] whitespace-normal dark:hover:bg-muted aria-expanded:bg-transparent flex size-7 items-center justify-center rounded border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground aria-expanded:text-muted-foreground/50">
+              <MoreHorizontal className="size-4" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-44 p-1" align="end">
+            <ItemButton variant="plain"
+              onClick={() => setDrawerId(u.id)}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
+            >
+              <CircleUser className="size-3.5 text-muted-foreground" />
+              View details
+            </ItemButton>
+            <ItemButton variant="plain"
+              onClick={() => openDialog("change-role", [u.id])}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
+            >
+              <Shield className="size-3.5 text-muted-foreground" />
+              Change Role
+            </ItemButton>
+            <ItemButton variant="plain"
+              onClick={() => openDialog("manage-site", [u.id])}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
+            >
+              <MapPin className="size-3.5 text-muted-foreground" />
+              Manage Site
+            </ItemButton>
+            <div className="my-1 border-t border-border" />
+            {u.status === "suspended" ? (
+              <ItemButton variant="plain"
+                onClick={() => openDialog("reinstate", [u.id])}
+                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-success hover:bg-success/10"
+              >
+                <RotateCcw className="size-3.5" />
+                Reinstate
+              </ItemButton>
+            ) : (
+              <ItemButton variant="plain"
+                onClick={() => openDialog("suspend", [u.id])}
+                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-warning hover:bg-warning/10"
+              >
+                <ShieldOff className="size-3.5" />
+                Suspend User
+              </ItemButton>
+            )}
+          </PopoverContent>
+        </Popover>
+      ),
+    },
+  ];
+
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="user-management-page" className="flex flex-col gap-4">
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>User Management</PageHeader.Title>
@@ -3094,7 +3088,7 @@ export default function UserManagementPage({
             <Trash2 className="size-4" />
             Deleted Users List
             {deletedUsers.length > 0 && (
-              <span className="rounded-full bg-primary px-1.5 py-0.5 text-3xs font-bold text-primary-foreground">
+              <span className="rounded-full bg-primary-fill px-1.5 py-0.5 text-3xs font-bold text-primary-foreground">
                 {deletedUsers.length}
               </span>
             )}
@@ -3117,7 +3111,7 @@ export default function UserManagementPage({
             label={cfg.label}
             value={cfg.getValue(users)}
             sub={cfg.sub}
-            accent={cfg.accent}
+            tone={cfg.accent}
             active={cfg.key !== "all" && kpiFilter === cfg.key}
             onClick={() => handleKpiClick(cfg.key)}
           />
@@ -3134,17 +3128,17 @@ export default function UserManagementPage({
       />
 
       {/* Count + sort */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div data-slot="user-management-page-toolbar" className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-base text-muted-foreground">
           <strong className="text-foreground">{filtered.length}</strong>{" "}
           {filtered.length === 1 ? "user" : "users"} match current filters
           {hasFilters && (
-            <button
+            <Button variant="link"
               onClick={() => { setSearch(""); setFilters(EMPTY_FILTERS); setKpiFilter("all"); }}
-              className="ml-2 text-muted-foreground underline hover:text-primary"
+              className="h-auto px-0 border-0 rounded-none font-normal gap-0 text-[length:inherit] whitespace-normal ml-2 text-muted-foreground underline hover:text-primary-ink"
             >
               Clear all
-            </button>
+            </Button>
           )}
         </p>
         <Popover open={sortOpen} onOpenChange={setSortOpen}>
@@ -3156,17 +3150,17 @@ export default function UserManagementPage({
           </PopoverTrigger>
           <PopoverContent align="end" className="w-44 p-1">
             {SORT_OPTIONS.map((o) => (
-              <button
+              <ItemButton variant="plain"
                 key={o.key}
                 onClick={() => { setSort(o.key); setSortOpen(false); }}
                 className={cn(
                   "flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted",
-                  sort === o.key ? "text-primary" : "text-foreground"
+                  sort === o.key ? "text-primary-ink" : "text-foreground"
                 )}
               >
                 {o.label}
                 {sort === o.key && <Check className="size-3.5" />}
-              </button>
+              </ItemButton>
             ))}
           </PopoverContent>
         </Popover>
@@ -3174,7 +3168,7 @@ export default function UserManagementPage({
 
       {/* Table */}
       {filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
+        <div data-slot="user-management-page-empty" className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
           <UsersIcon className="size-10 opacity-20" />
           {users.length === 0 ? (
             <>
@@ -3199,112 +3193,18 @@ export default function UserManagementPage({
           )}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-muted/30">
-                <tr className="border-b border-border text-left">
-                  {["USER ID", "USER", "ROLE", "STATUS", "SITES", "LAST ACTIVE", "ACTION"].map((h) => (
-                    <th
-                      key={h}
-                      className="px-4 py-2.5 font-mono text-2xs uppercase tracking-[0.15em] text-muted-foreground/60"
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {visibleItems.map((u) => (
-                  <tr
-                    key={u.id}
-                    onClick={() => setDrawerId(u.id)}
-                    className="group cursor-pointer text-base transition-colors hover:bg-muted/20"
-                  >
-                      <td className="px-4 py-3">
-                        <span className="font-mono text-sm font-semibold text-muted-foreground transition-colors group-hover:text-primary">
-                          {u.id}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2.5">
-                          <Avatar user={u} size={32} />
-                          <div className="min-w-0">
-                            <TruncatedText
-                              title={u.isCurrentUser ? `${u.fullName} (You)` : u.fullName}
-                              className="font-semibold text-foreground transition-colors group-hover:text-primary"
-                            >
-                              {u.fullName}
-                              {u.isCurrentUser && (
-                                <span className="ml-1.5 text-xs font-medium text-muted-foreground">(You)</span>
-                              )}
-                            </TruncatedText>
-                            <TruncatedText text={u.email} className="text-xs text-muted-foreground" />
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3"><RoleBadge role={u.role} /></td>
-                      <td className="px-4 py-3"><StatusPill status={u.status} /></td>
-                      <td className="px-4 py-3"><SitesCell user={u} /></td>
-                      <td className="px-4 py-3 text-sm text-muted-foreground">{u.lastActiveDisplay}</td>
-                      <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                        <Popover>
-                          <PopoverTrigger asChild>
-                            <button className="flex size-7 items-center justify-center rounded border border-transparent text-muted-foreground/50 transition-colors hover:border-border hover:bg-muted hover:text-foreground">
-                              <MoreHorizontal className="size-4" />
-                            </button>
-                          </PopoverTrigger>
-                          <PopoverContent className="w-44 p-1" align="end">
-                            <button
-                              onClick={() => setDrawerId(u.id)}
-                              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
-                            >
-                              <CircleUser className="size-3.5 text-muted-foreground" />
-                              View details
-                            </button>
-                            <button
-                              onClick={() => openDialog("change-role", [u.id])}
-                              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
-                            >
-                              <Shield className="size-3.5 text-muted-foreground" />
-                              Change Role
-                            </button>
-                            <button
-                              onClick={() => openDialog("manage-site", [u.id])}
-                              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
-                            >
-                              <MapPin className="size-3.5 text-muted-foreground" />
-                              Manage Site
-                            </button>
-                            <div className="my-1 border-t border-border" />
-                            {u.status === "suspended" ? (
-                              <button
-                                onClick={() => openDialog("reinstate", [u.id])}
-                                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-success hover:bg-success/10"
-                              >
-                                <RotateCcw className="size-3.5" />
-                                Reinstate
-                              </button>
-                            ) : (
-                              <button
-                                onClick={() => openDialog("suspend", [u.id])}
-                                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-warning hover:bg-warning/10"
-                              >
-                                <ShieldOff className="size-3.5" />
-                                Suspend User
-                              </button>
-                            )}
-                          </PopoverContent>
-                        </Popover>
-                      </td>
-                    </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <div data-slot="user-management-page-table" className="overflow-hidden rounded-xl border border-border bg-card">
+          <DataTable
+            variant="list"
+            columns={userColumns}
+            data={visibleItems}
+            getRowId={(u) => u.id}
+            onRowClick={(u) => setDrawerId(u.id)}
+            getRowClassName={() => "transition-colors"}
+          />
 
           {/* Load more — newest 20 shown first, older entries loaded on demand */}
-          <div className="flex flex-col items-center gap-2 border-t border-border px-4 py-3">
+          <div data-slot="user-management-page-footer" className="flex flex-col items-center gap-2 border-t border-border px-4 py-3">
             {hasMore && (
               <Button
                 variant="outline"
@@ -3391,7 +3291,8 @@ export default function UserManagementPage({
         onConfirm={handleResetPassword}
         detail={
           <>
-            A password reset email will be sent. The user will be required to set a new password on next sign-in.
+            Are you sure you want to reset the password for <strong className="text-foreground">{dialogUsers[0]?.fullName ?? "this user"}</strong>?
+            They&apos;ll get a reset email and must set a new one on next sign-in.
           </>
         }
       />
@@ -3404,7 +3305,8 @@ export default function UserManagementPage({
         onConfirm={handleReset2FA}
         detail={
           <>
-            The user's current 2FA enrolment will be removed. They will be prompted to re-enrol on next sign-in.
+            Are you sure you want to reset 2FA for <strong className="text-foreground">{dialogUsers[0]?.fullName ?? "this user"}</strong>? Their
+            authenticator stops now; they re-enrol at next sign-in.
           </>
         }
       />

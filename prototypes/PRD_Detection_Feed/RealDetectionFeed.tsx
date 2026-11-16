@@ -15,24 +15,26 @@ import {
   Zap,
 } from "lucide-react";
 import { SkeletonList, ErrorState, ListFooter, type ForcedState } from "./shared";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { cn } from "@/lib/utils";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { cn } from "@accel/ui/lib/utils";
 import { eventImage } from "@/mocks/detectionImages";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { KpiCard, KpiGrid, type KpiAccent } from "@/components/shared/KpiCard";
-import { DateRangeBar } from "@/components/shared/DateRangeBar";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { KpiCard, KpiGrid, type KpiTone } from "@accel/ui/components/shared/KpiCard";
+import { DateRangeBar } from "@accel/ui/components/shared/DateRangeBar";
 import { MOCK_EVENTS, DATE_GROUPS, FILTER_OPTIONS, MOCK_DISMISSED } from "@/mocks/detectionFeed";
 import type { DetectionEvent } from "@/types/detection";
 import type { EscalateFormData } from "@/pages/detection-feed/EscalateModal";
-import { SeverityBadge, parseEventText } from "@/pages/detection-feed/shared";
+import { SeverityBadge } from "@/pages/detection-feed/shared";
+import { parseEventText } from "@/pages/detection-feed/shared-utils";
 import { EventDrawer } from "@/pages/detection-feed/EventDrawer";
 import { EscalateModal } from "@/pages/detection-feed/EscalateModal";
 import { DismissModal } from "@/pages/detection-feed/DismissModal";
 import { LinkCaseModal } from "@/pages/detection-feed/LinkCaseModal";
 import { useIncidentCasesStore } from "@/stores/useIncidentCasesStore";
-import { TruncatedText } from "@/components/shared/TruncatedText";
+import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
 
 /* ─── Types ──────────────────────────────────────────────────────────────── */
 
@@ -102,7 +104,7 @@ function EventThumb({ event, selected }: { event: DetectionEvent; selected: bool
   const frame = eventImage(event.id);
 
   return (
-    <div className="relative h-[90px] w-[140px] flex-shrink-0 overflow-hidden rounded-md bg-[linear-gradient(135deg,#2a1a0e_0%,#1a1a1a_100%)]">
+    <div data-slot="event-thumb" className="relative h-[90px] w-[140px] flex-shrink-0 overflow-hidden rounded-md bg-[linear-gradient(135deg,#2a1a0e_0%,#1a1a1a_100%)]">
       {frame && (
         <img
           src={frame}
@@ -112,11 +114,11 @@ function EventThumb({ event, selected }: { event: DetectionEvent; selected: bool
       )}
       <div
         className={cn(
-          "absolute left-1.5 top-1.5 z-10 flex size-4 items-center justify-center rounded border border-white/80",
-          selected ? "bg-primary border-primary" : "bg-black/60"
+          "absolute left-1.5 top-1.5 z-10 flex size-4 items-center justify-center rounded border border-media-foreground/80",
+          selected ? "bg-primary border-primary" : "bg-scrim/60"
         )}
       >
-        {selected && <Check className="size-2.5 text-white" strokeWidth={3} />}
+        {selected && <Check className="size-2.5 text-media-foreground" strokeWidth={3} />}
       </div>
       {/* Only events without a captured frame need the synthetic overlay. */}
       {!frame && event.bboxes.map((box, i) => (
@@ -125,16 +127,16 @@ function EventThumb({ event, selected }: { event: DetectionEvent; selected: bool
             className={cn(
               "absolute border-2",
               box.variant === "person"  ? "border-info bg-info/10"
-              : box.variant === "vehicle" ? "border-purple bg-purple/10"
+              : box.variant === "vehicle" ? "border-violet bg-violet/10"
               : "border-primary bg-primary/10"
             )}
             style={{ top: box.top, left: box.left, width: box.width, height: box.height }}
           />
           <span
             className={cn(
-              "absolute -translate-y-full rounded-sm px-0.5 py-px text-[9px] font-semibold text-white",
+              "absolute -translate-y-full rounded-sm px-0.5 py-px text-3xs font-semibold text-media-foreground",
               box.variant === "person"  ? "bg-info"
-              : box.variant === "vehicle" ? "bg-purple"
+              : box.variant === "vehicle" ? "bg-violet"
               : "bg-primary"
             )}
             style={{ top: box.top, left: box.left }}
@@ -143,7 +145,7 @@ function EventThumb({ event, selected }: { event: DetectionEvent; selected: bool
           </span>
         </React.Fragment>
       ))}
-      <span className="absolute bottom-1.5 left-1.5 rounded bg-black/75 px-1 py-px font-mono text-[10px] text-white">
+      <span className="absolute bottom-1.5 left-1.5 rounded bg-scrim/75 px-1 py-px font-mono text-2xs text-media-foreground">
         {event.time.slice(0, 5)}
       </span>
     </div>
@@ -172,48 +174,48 @@ function EventCard({
   onViewCase: () => void;
 }) {
   return (
-    <div
+    <div data-slot="event-card"
       onClick={() => onOpen(event.id)}
       className={cn(
         "relative grid cursor-pointer rounded-xl border border-l-[3px] bg-card p-3.5 transition-all hover:bg-muted/30",
         "grid-cols-[140px_1fr] gap-3",
         "sm:grid-cols-[140px_1fr_auto] sm:gap-4",
-        selected ? "border-primary bg-primary-muted" : "border-border",
+        selected ? "border-primary bg-primary/10" : "border-border",
         event.status === "escalated" && "opacity-75"
       )}
-      style={{ borderLeftColor: `var(--sev-${event.severity})` }}
+      style={{ borderLeftColor: `var(--severity-${event.severity})` }}
     >
       {/* Thumbnail — row 1 col 1 */}
-      <div className="self-start" onClick={(e) => { e.stopPropagation(); onSelect(event.id); }}>
+      <div data-slot="event-card-thumb" className="self-start" onClick={(e) => { e.stopPropagation(); onSelect(event.id); }}>
         <EventThumb event={event} selected={selected} />
       </div>
 
       {/* Body — row 1 col 2 */}
-      <div className="min-w-0">
+      <div data-slot="event-card-body" className="min-w-0">
         <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
           <SeverityBadge severity={event.severity} />
-          <span className="text-[13px] font-semibold text-foreground">{event.typeLabel}</span>
+          <span className="text-base font-semibold text-foreground">{event.typeLabel}</span>
           {event.status === "escalated" && (
-            <span className="inline-flex items-center gap-1 rounded bg-success-soft px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-success">
+            <span className="inline-flex items-center gap-1 rounded bg-success/15 px-1.5 py-0.5 text-3xs font-bold uppercase tracking-wider text-success">
               <span className="size-1.5 rounded-full bg-success" />
               Escalated
             </span>
           )}
           <span
             title={event.useCaseTitle}
-            className="cursor-help rounded border border-border bg-muted px-1.5 py-px font-mono text-[11px] text-muted-foreground hover:border-primary hover:text-primary"
+            className="cursor-help rounded border border-border bg-muted px-1.5 py-px font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary-ink"
           >
             {event.useCaseId}
           </span>
-          <span className="inline-flex items-center gap-1 rounded border border-purple/20 bg-purple-soft px-1.5 py-px font-mono text-[10px] text-muted-foreground hover:border-purple hover:text-purple">
-            <span className="size-1.5 rounded-full bg-purple" />
+          <span className="inline-flex items-center gap-1 rounded border border-violet/20 bg-violet/15 px-1.5 py-px font-mono text-2xs text-muted-foreground hover:border-violet hover:text-violet">
+            <span className="size-1.5 rounded-full bg-violet" />
             {event.model}
           </span>
         </div>
-        <p className="mb-2 text-[13px] leading-relaxed text-muted-foreground">
+        <p className="mb-2 text-base leading-relaxed text-muted-foreground">
           {parseEventText(event.summary)}
         </p>
-        <div className="flex flex-wrap items-center gap-3.5 text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-3.5 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <MapPin className="size-2.5" />
             {event.siteDisplay} · {event.areaDisplay} · {event.camera}
@@ -222,7 +224,7 @@ function EventCard({
       </div>
 
       {/* Action buttons — row 2 full-width on mobile, col 3 row 1 on desktop */}
-      <div
+      <div data-slot="event-card-actions"
         className="col-span-2 flex flex-wrap gap-1.5 sm:col-span-1 sm:flex-col sm:items-stretch sm:self-start sm:gap-1.5"
         onClick={(e) => e.stopPropagation()}
       >
@@ -238,10 +240,10 @@ function EventCard({
         ) : (
           <>
             <Button size="sm" className="text-xs" onClick={() => onEscalate(event.id)}>
-              Escalate Case
+              Escalate New Case
             </Button>
             <Button variant="outline" size="sm" className="text-xs" onClick={() => onLink(event.id)}>
-              Link Case
+              Link Existing Case
             </Button>
             <Button variant="ghost" size="sm" className="text-xs" onClick={() => onDismiss(event.id)}>
               Dismiss
@@ -280,11 +282,12 @@ function FilterDropdown({ label, options, selected, onChange }: FilterDropdownPr
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
+        <ItemButton
+          variant="plain"
           className={cn(
-            "flex w-full items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-[13px] transition-colors hover:border-primary",
+            "justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-base transition-colors hover:border-primary hover:bg-card",
             open ? "border-primary" : "border-border",
-            hasValue ? "text-primary" : "text-muted-foreground"
+            hasValue ? "text-primary-ink" : "text-muted-foreground"
           )}
         >
           <TruncatedText text={displayLabel} className="font-medium" />
@@ -294,16 +297,17 @@ function FilterDropdown({ label, options, selected, onChange }: FilterDropdownPr
               open && "rotate-180"
             )}
           />
-        </button>
+        </ItemButton>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-52 p-1.5">
         {options.map((opt) => {
           const checked = selected.includes(opt.value);
           return (
-            <button
+            <ItemButton
+              variant="plain"
               key={opt.value}
               onClick={() => toggle(opt.value)}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="gap-2 rounded px-2 py-1.5 text-base text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <div
                 className={cn(
@@ -322,7 +326,7 @@ function FilterDropdown({ label, options, selected, onChange }: FilterDropdownPr
                 />
               )}
               {opt.label}
-            </button>
+            </ItemButton>
           );
         })}
       </PopoverContent>
@@ -366,15 +370,15 @@ function FilterPanel({
       : DATE_PRESETS.find((p) => p.key === datePreset)?.label ?? "All time";
 
   return (
-    <div className="rounded-xl border border-border bg-card">
-      <div
+    <div data-slot="detection-feed-filter-panel" className="rounded-xl border border-border bg-card">
+      <div data-slot="detection-feed-filter-panel-header"
         className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left transition-colors hover:bg-muted/30"
       >
-        <button type="button" onClick={() => setOpen((v) => !v)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+        <ItemButton variant="plain" type="button" onClick={() => setOpen((v) => !v)} className="min-w-0 flex-1 gap-2.5 hover:bg-transparent">
           <SlidersHorizontal className="size-4 flex-shrink-0 text-muted-foreground" />
-          <span className="text-[13px] font-semibold text-foreground">Filters</span>
+          <span className="text-base font-semibold text-foreground">Filters</span>
           {activeCount > 0 ? (
-            <span className="rounded-full bg-primary px-2 py-px text-[11px] font-semibold text-primary-foreground">
+            <span className="rounded-full bg-primary-fill px-2 py-px text-xs font-semibold text-primary-foreground">
               {activeCount} active
             </span>
           ) : (
@@ -382,30 +386,30 @@ function FilterPanel({
               {["All sites", "All areas", "All models"].map((l) => (
                 <span
                   key={l}
-                  className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-[11px] text-muted-foreground"
+                  className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs text-muted-foreground"
                 >
                   {l}
                 </span>
               ))}
             </div>
           )}
-          <span className="ml-auto hidden text-[11px] text-muted-foreground sm:block">
+          <span className="ml-auto hidden text-xs text-muted-foreground sm:block">
             Showing <strong className="text-foreground">{presetSummary}</strong>
           </span>
-        </button>
+        </ItemButton>
         <div className="flex items-center gap-3">
-          <button type="button" aria-label={open ? "Collapse filters" : "Expand filters"} onClick={() => setOpen((v) => !v)}>
+          <Button variant="ghost" size="icon-xs" className="size-auto p-0 hover:bg-transparent dark:hover:bg-transparent" type="button" aria-label={open ? "Collapse filters" : "Expand filters"} onClick={() => setOpen((v) => !v)}>
             {open ? (
               <ChevronUp className="size-4 text-muted-foreground" />
             ) : (
               <ChevronDown className="size-4 text-muted-foreground" />
             )}
-          </button>
+          </Button>
         </div>
       </div>
 
       {open && (
-        <div className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
+        <div data-slot="detection-feed-filter-panel-body" className="space-y-3 rounded-b-xl border-t border-border bg-background px-4 py-4">
           {/* Search — second row */}
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -413,18 +417,18 @@ function FilterPanel({
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search by ID, asset, person, camera..."
-              className="h-9 w-full pl-9 text-[13px]"
+              className="h-9 w-full pl-9 text-base"
             />
           </div>
           {/* Dropdowns — severity & type come from KPI cards, date from the range bar */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div data-slot="detection-feed-filter-panel-dropdowns" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {[
               { key: "site" as const, label: "Site", opts: FILTER_OPTIONS.site },
               { key: "area" as const, label: "Area", opts: AREA_OPTIONS },
               { key: "model" as const, label: "Detection Model", opts: FILTER_OPTIONS.model },
             ].map(({ key, label, opts }) => (
               <div key={key}>
-                <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   {label}
                 </div>
                 <FilterDropdown
@@ -459,22 +463,22 @@ function SelectionBar({
 }) {
   if (count === 0) return null;
   return (
-    <div className="fixed inset-x-6 bottom-6 z-50 mx-auto flex max-w-4xl flex-wrap items-center gap-3 rounded-xl border border-primary bg-card px-4 py-3 shadow-[0_16px_48px_hsl(var(--primary)/0.25)]">
+    <div data-slot="selection-bar" className="fixed inset-x-6 bottom-6 z-50 mx-auto flex max-w-4xl flex-wrap items-center gap-3 rounded-xl border border-primary bg-card px-4 py-3 shadow-[0_16px_48px_hsl(var(--primary)/0.25)]">
       {/* Count badge */}
       <div className="flex items-center gap-2">
-        <div className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+        <div className="flex size-7 items-center justify-center rounded-lg bg-primary-fill text-primary-foreground">
           <CheckSquare className="size-3.5" />
         </div>
-        <span className="text-[13px] font-semibold text-foreground">
+        <span className="text-base font-semibold text-foreground">
           {count} event{count > 1 ? "s" : ""} selected
         </span>
       </div>
 
-      <div className="ml-auto flex flex-wrap items-center gap-1.5">
+      <div data-slot="selection-bar-actions" className="ml-auto flex flex-wrap items-center gap-1.5">
         <Button
           variant="ghost"
           size="sm"
-          className="gap-1.5 text-[12px] text-muted-foreground"
+          className="gap-1.5 text-sm text-muted-foreground"
           onClick={onClear}
         >
           <X className="size-3.5" />
@@ -484,7 +488,7 @@ function SelectionBar({
         <Button
           variant="ghost"
           size="sm"
-          className="gap-1.5 text-[12px]"
+          className="gap-1.5 text-sm"
           onClick={onDismissAll}
         >
           <Trash2 className="size-3.5" />
@@ -493,14 +497,14 @@ function SelectionBar({
         <Button
           variant="outline"
           size="sm"
-          className="gap-1.5 text-[12px]"
+          className="gap-1.5 text-sm"
           onClick={onLinkAll}
         >
           <Link2 className="size-3.5" />
-          Link Case
+          Link Existing Case
         </Button>
-        <Button size="sm" className="gap-1.5 text-[12px]" onClick={onEscalateAll}>
-          Escalate Case
+        <Button size="sm" className="gap-1.5 text-sm" onClick={onEscalateAll}>
+          Escalate New Case
         </Button>
       </div>
     </div>
@@ -512,14 +516,14 @@ function SelectionBar({
 const KPI_CONFIGS: {
   key: KpiFilter;
   label: string;
-  accent: KpiAccent;
+  accent: KpiTone;
   getValue: (events: DetectionEvent[]) => number;
   sub: string;
 }[] = [
   { key: "all",       label: "Total",     accent: "primary",      getValue: (e) => e.length,                                     sub: "Across 3 sites" },
-  { key: "critical",  label: "Critical",  accent: "sev-critical", getValue: (e) => e.filter((x) => x.severity === "critical").length, sub: "Immediate threat" },
-  { key: "medium",    label: "Medium",    accent: "sev-medium",   getValue: (e) => e.filter((x) => x.severity === "medium").length,   sub: "Needs review" },
-  { key: "low",       label: "Low",       accent: "sev-low",      getValue: (e) => e.filter((x) => x.severity === "low").length,      sub: "Informational" },
+  { key: "critical",  label: "Critical",  accent: "severity-critical", getValue: (e) => e.filter((x) => x.severity === "critical").length, sub: "Immediate threat" },
+  { key: "medium",    label: "Medium",    accent: "severity-medium",   getValue: (e) => e.filter((x) => x.severity === "medium").length,   sub: "Needs review" },
+  { key: "low",       label: "Low",       accent: "severity-low",      getValue: (e) => e.filter((x) => x.severity === "low").length,      sub: "Informational" },
   { key: "pending",   label: "Pending",   accent: "warning",      getValue: (e) => e.filter((x) => x.status === "pending").length,    sub: "Awaiting triage" },
   { key: "escalated", label: "Escalated", accent: "success",      getValue: (e) => e.filter((x) => x.status === "escalated").length,  sub: "In incident case" },
 ];
@@ -623,7 +627,7 @@ export default function DetectionFeedPage({
     }
 
     return [...ev].sort(SORTERS[sort]);
-  }, [allEvents, datePreset, kpiFilter, filters, search, sort]);
+  }, [allEvents, datePreset, dateFrom, dateTo, kpiFilter, filters, search, sort]);
 
   const isSelecting = selectedIds.size > 0;
 
@@ -636,9 +640,14 @@ export default function DetectionFeedPage({
     loadedCount >= visibleEvents.length ? "caught-up" : "more";
 
   // Reset the window whenever the filter scope changes.
-  React.useEffect(() => {
+  const [prevScope, setPrevScope] = React.useState({ datePreset, kpiFilter, filters, search });
+  if (
+    prevScope.datePreset !== datePreset || prevScope.kpiFilter !== kpiFilter ||
+    prevScope.filters !== filters || prevScope.search !== search
+  ) {
+    setPrevScope({ datePreset, kpiFilter, filters, search });
     setLoadedCount(PAGE);
-  }, [datePreset, kpiFilter, filters, search]);
+  }
 
   // Live simulation — drives the "N new events" pill (real state only).
   React.useEffect(() => {
@@ -695,7 +704,8 @@ export default function DetectionFeedPage({
   function toggleSelect(id: string) {
     setSelectedIds((prev) => {
       const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   }
@@ -800,14 +810,14 @@ export default function DetectionFeedPage({
   /* ─────────────────────────────────────────────────────────────────────── */
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="detection-feed-page" className="flex flex-col gap-4">
       {/* ── Page header ─────────────────────────────────────────────────── */}
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>
             <span className="flex items-center gap-2.5">
               Detection Feed
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success-soft px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-success">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/15 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-success">
                 <span className="size-1.5 animate-pulse rounded-full bg-success" />
                 Live
               </span>
@@ -819,7 +829,7 @@ export default function DetectionFeedPage({
             <Button
               variant="ghost"
               size="sm"
-              className="gap-1.5 text-[13px]"
+              className="gap-1.5 text-base"
               onClick={() => navigate("/detection-feed/dismissed")}
             >
               <Trash2 className="size-3.5" />
@@ -837,7 +847,7 @@ export default function DetectionFeedPage({
             label={cfg.label}
             value={cfg.getValue(allEvents.filter((e) => e.status !== "dismissed"))}
             sub={cfg.sub}
-            accent={cfg.accent}
+            tone={cfg.accent}
             active={cfg.key !== "all" && kpiFilter === cfg.key}
             onClick={() => handleKpiClick(cfg.key)}
           />
@@ -874,12 +884,13 @@ export default function DetectionFeedPage({
       />
 
       {/* ── Feed header ──────────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between px-1">
-        <p className="text-[13px] text-muted-foreground">
+      <div data-slot="detection-feed-page-list-header" className="flex items-center justify-between px-1">
+        <p className="text-base text-muted-foreground">
           <strong className="text-foreground">{visibleEvents.length}</strong> events match current
           filters · {pendingCount} pending
           {(hasActiveFilters || datePreset !== "all") && (
-            <button
+            <Button
+              variant="link"
               onClick={() => {
                 setFilters(EMPTY_FILTERS);
                 setKpiFilter("all");
@@ -888,10 +899,10 @@ export default function DetectionFeedPage({
                 setDateFrom("");
                 setDateTo("");
               }}
-              className="ml-2 text-muted-foreground underline hover:text-primary"
+              className="ml-2 h-auto p-0 text-base font-normal text-muted-foreground underline underline-offset-auto hover:text-primary-ink"
             >
               Clear all
-            </button>
+            </Button>
           )}
         </p>
         <Popover open={sortOpen} onOpenChange={setSortOpen}>
@@ -903,11 +914,11 @@ export default function DetectionFeedPage({
           </PopoverTrigger>
           <PopoverContent align="end" className="w-56 p-1">
             {SORT_OPTIONS.map((o) => (
-              <button key={o.key} onClick={() => { setSort(o.key); setSortOpen(false); }}
-                className={cn("flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted", sort === o.key ? "text-primary" : "text-foreground")}>
+              <ItemButton variant="plain" key={o.key} onClick={() => { setSort(o.key); setSortOpen(false); }}
+                className={cn("justify-between gap-2 rounded px-2 py-1.5 text-sm hover:bg-muted", sort === o.key ? "text-primary-ink" : "text-foreground")}>
                 {o.label}
                 {sort === o.key && <Check className="size-3.5" />}
-              </button>
+              </ItemButton>
             ))}
           </PopoverContent>
         </Popover>
@@ -915,16 +926,16 @@ export default function DetectionFeedPage({
 
       {/* ── Live "N new events" pill ─────────────────────────────────────── */}
       {forced === "normal" && liveCount > 0 && (
-        <button
+        <Button variant="outline" size="sm" data-slot="detection-feed-page-live-pill"
           onClick={() => {
             toast.message(`Loaded ${liveCount} new event${liveCount === 1 ? "" : "s"}`);
             setLiveCount(0);
           }}
-          className="mx-auto inline-flex items-center gap-2 rounded-full border border-info/40 bg-info/15 px-4 py-1.5 text-[12px] font-semibold text-info shadow-sm transition-colors hover:bg-info/25"
+          className="mx-auto h-auto gap-2 rounded-full border border-info/40 bg-info/15 px-4 py-1.5 text-sm font-semibold text-info shadow-raised transition-colors hover:bg-info/25 hover:text-info dark:border-info/40 dark:bg-info/15 dark:hover:bg-info/25"
         >
           <Zap className="size-3.5" />
           {liveCount} new event{liveCount === 1 ? "" : "s"} — click to show
-        </button>
+        </Button>
       )}
 
       {/* ── Event groups (forced states override the real list) ─────────── */}
@@ -933,7 +944,7 @@ export default function DetectionFeedPage({
       ) : forced === "error" ? (
         <ErrorState onRetry={onResolveForced} />
       ) : forced === "empty" || grouped.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
+        <div data-slot="detection-feed-page-empty" className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-20 text-muted-foreground">
           <Search className="size-10 opacity-20" />
           <p className="text-sm">No events match the current filters.</p>
           <Button
@@ -955,12 +966,12 @@ export default function DetectionFeedPage({
       ) : (
         <>
           {grouped.map((group) => (
-            <div key={group.key} className="space-y-2.5">
+            <div data-slot="detection-feed-page-group" key={group.key} className="space-y-2.5">
               <div className="flex items-center gap-2.5 border-b border-border pb-2">
-                <span className="text-[13px] font-bold text-foreground">
+                <span className="text-base font-bold text-foreground">
                   {group.label} · {group.date}
                 </span>
-                <span className="text-[12px] text-muted-foreground">{group.events.length} events</span>
+                <span className="text-sm text-muted-foreground">{group.events.length} events</span>
               </div>
               {group.events.map((event) => (
                 <EventCard

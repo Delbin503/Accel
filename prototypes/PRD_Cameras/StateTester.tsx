@@ -1,5 +1,5 @@
 import { FlaskConical } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
 import type { ForcedState, DrawerAsync } from "./shared";
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -32,47 +32,51 @@ export function StateTester({
   onDrawer: (d: DrawerAsync) => void;
 }) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-lg border border-dashed border-warning/50 bg-warning/[0.06] px-2.5 py-1.5">
+    <div data-slot="cameras-state-tester" className="flex flex-col gap-1.5 rounded-lg border border-dashed border-warning/50 bg-warning/[0.06] px-2.5 py-1.5">
       <div className="flex items-center gap-2">
-        <span className="inline-flex w-14 items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-warning">
+        <span className="inline-flex w-14 items-center gap-1 text-2xs font-bold uppercase tracking-wider text-warning">
           <FlaskConical className="size-3" />
           Page
         </span>
-        <div className="flex items-center gap-1">
+        <SegmentedControl
+          data-slot="cameras-state-tester-options"
+          type="single"
+          size="sm"
+          value={value}
+          onValueChange={(next) => next && onChange(next as typeof value)}
+          className="flex items-center gap-1 rounded-none bg-transparent p-0"
+        >
           {OPTIONS.map((o) => (
-            <button
+            <SegmentedControlItem
               key={o.key}
-              onClick={() => onChange(o.key)}
-              className={cn(
-                "rounded-md px-2 py-1 text-[11px] font-semibold transition-colors",
-                value === o.key
-                  ? "bg-warning/20 text-warning"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              )}
+              value={o.key}
+              className="h-auto rounded-md px-2 py-1 font-semibold transition-colors text-muted-foreground hover:bg-muted hover:text-foreground data-[state=on]:bg-warning/20 data-[state=on]:text-warning data-[state=on]:shadow-none"
             >
               {o.label}
-            </button>
+            </SegmentedControlItem>
           ))}
-        </div>
+        </SegmentedControl>
       </div>
       <div className="flex items-center gap-2">
-        <span className="w-14 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Drawer</span>
-        <div className="flex items-center gap-1">
+        <span className="w-14 text-2xs font-bold uppercase tracking-wider text-muted-foreground">Drawer</span>
+        <SegmentedControl
+          data-slot="cameras-state-tester-options"
+          type="single"
+          size="sm"
+          value={drawer}
+          onValueChange={(next) => next && onDrawer(next as typeof drawer)}
+          className="flex items-center gap-1 rounded-none bg-transparent p-0"
+        >
           {DRAWER_OPTIONS.map((o) => (
-            <button
+            <SegmentedControlItem
               key={o.key}
-              onClick={() => onDrawer(o.key)}
-              className={cn(
-                "rounded-md px-2 py-1 text-[11px] font-semibold transition-colors",
-                drawer === o.key
-                  ? "bg-warning/20 text-warning"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              )}
+              value={o.key}
+              className="h-auto rounded-md px-2 py-1 font-semibold transition-colors text-muted-foreground hover:bg-muted hover:text-foreground data-[state=on]:bg-warning/20 data-[state=on]:text-warning data-[state=on]:shadow-none"
             >
               {o.label}
-            </button>
+            </SegmentedControlItem>
           ))}
-        </div>
+        </SegmentedControl>
       </div>
     </div>
   );

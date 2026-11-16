@@ -1,4 +1,5 @@
 import * as React from "react";
+import { ItemButton } from "@accel/ui/components/ui/item";
 import {
   CircleDot,
   Maximize2,
@@ -12,12 +13,12 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { Modal, ModalContent } from "@/components/shared/Modal";
-import { DialogTitle } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
+import { Modal, ModalContent } from "@accel/ui/components/shared/Modal";
+import { DialogTitle } from "@accel/ui/components/ui/dialog";
+import { cn } from "@accel/ui/lib/utils";
 import { RECORDING_TYPES, TONE_CLASSES } from "@/lib/recordingTypes";
-import { IconButton, PlaybackSettingsMenu, ZoomSurface } from "@/components/shared/PlaybackControls";
-import { LIVE_STATE, NO_ZOOM, isZoomed, zoomPercent, zoomTransform, type PlaybackState } from "@/lib/playback";
+import { IconButton, PlaybackSettingsMenu, ZoomSurface } from "@accel/ui/components/shared/PlaybackControls";
+import { LIVE_STATE, NO_ZOOM, isZoomed, zoomPercent, zoomTransform, type PlaybackState } from "@accel/ui/lib/playback";
 import { periodsFor, type DayRecording } from "@/mocks/dayRecordings";
 
 /* The player is a pop-up now, not the first thing in the drawer — a camera-day
@@ -74,7 +75,7 @@ function PlayerBody({ recording, zoomArmed, setZoomArmed }: {
   return (
     <>
       {/* Header */}
-      <div className="flex items-start justify-between gap-3 border-b border-border bg-card px-5 py-4">
+      <div data-slot="recording-player-header" className="flex items-start justify-between gap-3 border-b border-border bg-card px-5 py-4">
         <div className="min-w-0 flex-1">
           <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
             <span className={cn("inline-flex items-center rounded-md border px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wider", tone.chip)}>
@@ -90,20 +91,20 @@ function PlayerBody({ recording, zoomArmed, setZoomArmed }: {
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <Video className="size-3" />
             {recording.cameraId}
-            <span className="text-muted-foreground/40">·</span>
+            <span className="text-muted-foreground">·</span>
             {recording.startsAtDisplay} – {recording.endsAtDisplay}
-            <span className="text-muted-foreground/40">·</span>
+            <span className="text-muted-foreground">·</span>
             <span className="font-mono">{recording.durationDisplay}</span>
-            <span className="text-muted-foreground/40">·</span>
+            <span className="text-muted-foreground">·</span>
             <span className="font-mono">{recording.resolution}</span>
           </p>
         </div>
       </div>
 
       {/* Player */}
-      <div className="overflow-y-auto p-5">
+      <div data-slot="recording-player-body" className="overflow-y-auto p-5">
         <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="relative aspect-video w-full overflow-hidden bg-neutral-950">
+          <div data-slot="recording-player-stage" className="relative aspect-video w-full overflow-hidden bg-media">
             <div
               className="absolute inset-0 origin-top-left transition-transform duration-[var(--duration-normal)] ease-standard"
               style={{
@@ -111,20 +112,20 @@ function PlayerBody({ recording, zoomArmed, setZoomArmed }: {
                 transform: zoomTransform(pb.zoom),
               }}
             />
-            <span className="absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-md bg-black/70 px-2 py-0.5 text-2xs font-bold uppercase tracking-widest text-white/90 backdrop-blur-sm">
-              <span className={cn("size-1.5 rounded-full", isPlaying ? "animate-pulse bg-sev-critical" : "bg-white/60")} />
+            <span className="absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-md bg-scrim/70 px-2 py-0.5 text-2xs font-bold uppercase tracking-widest text-media-foreground/90 backdrop-blur-sm">
+              <span className={cn("size-1.5 rounded-full", isPlaying ? "animate-pulse bg-severity-critical" : "bg-media-foreground/60")} />
               {isPlaying ? "Playing" : "Paused"}
             </span>
-            <button
+            <ItemButton variant="plain"
               type="button"
               onClick={() => setIsPlaying((v) => !v)}
               aria-label={isPlaying ? "Pause" : "Play"}
-              className="absolute inset-0 flex items-center justify-center"
+              className="absolute inset-0 justify-center gap-0"
             >
-              <span className="flex size-16 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm transition-transform hover:scale-105">
-                {isPlaying ? <Pause className="size-6 text-white" /> : <Play className="size-6 text-white" />}
+              <span className="flex size-16 items-center justify-center rounded-full bg-scrim/45 backdrop-blur-sm transition-transform hover:scale-105">
+                {isPlaying ? <Pause className="size-6 text-media-foreground" /> : <Play className="size-6 text-media-foreground" />}
               </span>
-            </button>
+            </ItemButton>
 
             {zoomArmed && (
               <ZoomSurface
@@ -135,12 +136,12 @@ function PlayerBody({ recording, zoomArmed, setZoomArmed }: {
             )}
 
             {/* Overlay controls — the same bar the live tiles carry. */}
-            <div className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-1 bg-gradient-to-t from-black/90 via-black/70 to-transparent px-3 pb-2 pt-8">
-              <div className="flex items-center justify-between gap-2 text-3xs text-white/70">
+            <div data-slot="recording-player-controls" className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-1 bg-gradient-to-t from-scrim/90 via-scrim/70 to-transparent px-3 pb-2 pt-8">
+              <div className="flex items-center justify-between gap-2 text-3xs text-media-foreground/70">
                 <span className="font-mono">{recording.startsAtDisplay}</span>
                 <span className="inline-flex items-center gap-1">
                   <CircleDot className="size-3 text-success" />
-                  <strong className="text-white">{periods.length}</strong> detected period{periods.length === 1 ? "" : "s"}
+                  <strong className="text-media-foreground">{periods.length}</strong> detected period{periods.length === 1 ? "" : "s"}
                 </span>
                 <span className="font-mono">{recording.endsAtDisplay}</span>
               </div>
@@ -163,17 +164,17 @@ function PlayerBody({ recording, zoomArmed, setZoomArmed }: {
                 }}
                 className="group/track relative flex h-4 w-full cursor-pointer items-center"
               >
-                <div className="absolute inset-x-0 h-1 rounded-full bg-white/25" />
-                <div className="absolute left-0 h-1 rounded-full bg-sev-critical" style={{ width: `${progress}%` }} />
+                <div className="absolute inset-x-0 h-1 rounded-full bg-media-foreground/25" />
+                <div className="absolute left-0 h-1 rounded-full bg-severity-critical" style={{ width: `${progress}%` }} />
                 {periods.map((p) => (
                   <span key={p.label + p.at} title={p.label}
                     className={cn("absolute size-1.5 -translate-x-1/2 rounded-full",
                       p.tone === "info" && "bg-info",
                       p.tone === "warning" && "bg-warning",
-                      p.tone === "critical" && "bg-sev-critical")}
+                      p.tone === "critical" && "bg-severity-critical")}
                     style={{ left: `${p.at * 100}%` }} />
                 ))}
-                <span className="absolute size-3 -translate-x-1/2 scale-0 rounded-full bg-sev-critical transition-transform group-hover/track:scale-100"
+                <span className="absolute size-3 -translate-x-1/2 scale-0 rounded-full bg-severity-critical transition-transform group-hover/track:scale-100"
                   style={{ left: `${progress}%` }} />
               </div>
 
@@ -190,16 +191,16 @@ function PlayerBody({ recording, zoomArmed, setZoomArmed }: {
                 <IconButton label={pb.muted ? "Unmute" : "Mute"} onClick={() => setPb((c) => ({ ...c, muted: !c.muted }))}>
                   {pb.muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
                 </IconButton>
-                <span className="ml-1 font-mono text-3xs text-white/85">
+                <span className="ml-1 font-mono text-3xs text-media-foreground/85">
                   {fmtClock(currentSec)} / {recording.durationDisplay}
                 </span>
 
                 <div className="ml-auto flex items-center gap-0.5">
                   {pb.speed !== 1 && (
-                    <span className="rounded bg-white/15 px-1 font-mono text-3xs font-semibold text-white">{pb.speed}×</span>
+                    <span className="rounded bg-media-foreground/15 px-1 font-mono text-3xs font-semibold text-media-foreground">{pb.speed}×</span>
                   )}
                   {isZoomed(pb.zoom) && (
-                    <span className="rounded bg-white/15 px-1 font-mono text-3xs font-semibold text-white">
+                    <span className="rounded bg-media-foreground/15 px-1 font-mono text-3xs font-semibold text-media-foreground">
                       {zoomPercent(pb.zoom)}
                     </span>
                   )}
@@ -226,21 +227,21 @@ function PlayerBody({ recording, zoomArmed, setZoomArmed }: {
         </div>
 
         {/* Detected periods, so the pop-up carries the triage context too */}
-        <div className="mt-4">
+        <div data-slot="recording-player-periods" className="mt-4">
           <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Detected Periods</p>
           <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
             {periods.map((p) => (
-              <button key={p.label + p.at} onClick={() => seekTo(p.at)}
-                className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-muted/40">
+              <ItemButton variant="plain" key={p.label + p.at} onClick={() => seekTo(p.at)}
+                className="gap-3 px-3.5 py-2.5 transition-colors hover:bg-muted/40">
                 <span className={cn("size-2 shrink-0 rounded-full",
                   p.tone === "info" && "bg-info",
                   p.tone === "warning" && "bg-warning",
-                  p.tone === "critical" && "bg-sev-critical")} />
+                  p.tone === "critical" && "bg-severity-critical")} />
                 <span className="min-w-0 flex-1 truncate text-base text-foreground">{p.label}</span>
                 <span className="shrink-0 font-mono text-2xs text-muted-foreground">
                   {fmtClock(Math.round(p.at * totalSec))}
                 </span>
-              </button>
+              </ItemButton>
             ))}
           </div>
         </div>
@@ -267,7 +268,7 @@ export function RecordingPlayerModal({ recording, open, onClose }: {
       }}
     >
       <ModalContent
-        size="xl"
+        size="lg"
         className="gap-0"
         aria-describedby={undefined}
         // First Escape leaves zoom mode, the next one closes the pop-up.

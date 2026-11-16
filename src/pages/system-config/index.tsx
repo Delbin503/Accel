@@ -11,7 +11,6 @@ import {
   Webhook,
   Building2,
   Save,
-  Check,
   X,
   AlertTriangle,
   TriangleAlert,
@@ -25,12 +24,18 @@ import {
   ChevronDown,
   Plus,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { EmptyState } from "@/components/shared";
-import { cn } from "@/lib/utils";
+import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@accel/ui/components/ui/table";
+import { Switch } from "@accel/ui/components/ui/switch";
+import { Slider } from "@accel/ui/components/ui/slider";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { Checkbox } from "@accel/ui/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { EmptyState } from "@accel/ui/components/shared";
+import { cn } from "@accel/ui/lib/utils";
 import { useNvrDefaultsStore } from "@/stores/useNvrDefaultsStore";
 import { TIMEZONES, DEFAULT_TIMEZONE } from "@/lib/timezones";
 import type { UserRole } from "@/types/users";
@@ -60,38 +65,32 @@ const SECTIONS: { key: Section; label: string; icon: React.ElementType; descript
 
 function Toggle({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
-    <button
+    <Switch
       disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full border transition-colors disabled:opacity-50",
-        checked ? "border-primary bg-primary" : "border-border bg-muted"
-      )}
-    >
-      <span className={cn("inline-block size-3.5 rounded-full bg-card shadow-sm transition-transform",
-        checked ? "translate-x-[18px]" : "translate-x-0.5")} />
-    </button>
+      checked={checked}
+      onCheckedChange={(c) => onChange(c === true)}
+    />
   );
 }
 
 function SectionCard({ title, description, action, children }: { title: string; description?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
-      <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+    <div data-slot="system-config-section-card" className="overflow-hidden rounded-xl border border-border bg-card">
+      <div data-slot="system-config-section-card-header" className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
         <div className="min-w-0">
           <h3 className="text-md font-bold text-foreground">{title}</h3>
           {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
         </div>
         {action}
       </div>
-      <div className="px-5 py-4">{children}</div>
+      <div data-slot="system-config-section-card-content" className="px-5 py-4">{children}</div>
     </div>
   );
 }
 
 function PrefRow({ icon: Icon, title, description, control }: { icon?: React.ElementType; title: string; description?: string; control: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-3 rounded-lg border border-border bg-background px-3.5 py-3">
+    <div data-slot="system-config-pref-row" className="flex items-start gap-3 rounded-lg border border-border bg-background px-3.5 py-3">
       {Icon && <Icon className="mt-0.5 size-4 flex-shrink-0 text-muted-foreground" />}
       <div className="min-w-0 flex-1">
         <p className="text-base font-semibold text-foreground">{title}</p>
@@ -121,13 +120,13 @@ function GeneralSection() {
   const [weekStart, setWeekStart] = React.useState<"sun" | "mon">("mon");
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="system-config-general" className="flex flex-col gap-4">
       <SectionCard title="Organization" description="Your workspace identity.">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Organization Name</label>
             <Input value={orgName} onChange={(e) => setOrgName(e.target.value)} aria-invalid={!orgName.trim()} className="h-9 text-base" />
-            {!orgName.trim() && <p className="mt-1 text-xs text-sev-critical">Organization name is required.</p>}
+            {!orgName.trim() && <p className="mt-1 text-xs text-severity-critical">Organization name is required.</p>}
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Organization ID</label>
@@ -186,26 +185,28 @@ function GeneralSection() {
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Time format</label>
-            <div className="flex gap-1.5">
+            <SegmentedControl type="single" variant="outline" value={timeFormat} onValueChange={(next) => next && setTimeFormat(next as typeof timeFormat)}
+              className="flex w-full flex-nowrap gap-1.5">
               {(["24h", "12h"] as const).map((opt) => (
-                <button key={opt} onClick={() => setTimeFormat(opt)}
+                <SegmentedControlItem key={opt} value={opt}
                   className={cn(
-                    "flex-1 rounded-md border px-3 py-2 text-sm font-semibold transition-colors",
-                    timeFormat === opt ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:text-foreground"
+                    "h-auto flex-1 rounded-md bg-transparent hover:bg-transparent data-[state=on]:hover:bg-primary/10 data-[state=on]:border-primary border px-3 py-2 text-sm font-semibold transition-colors",
+                    timeFormat === opt ? "border-primary bg-primary/10 text-primary-ink" : "border-border text-muted-foreground hover:text-foreground"
                   )}>
                   {opt === "24h" ? "24-hour (15:30)" : "12-hour (3:30 PM)"}
-                </button>
+                </SegmentedControlItem>
               ))}
-            </div>
+            </SegmentedControl>
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Week starts on</label>
-            <div className="flex gap-1.5">
+            <SegmentedControl type="single" variant="outline" value={weekStart} onValueChange={(next) => next && setWeekStart(next as typeof weekStart)}
+              className="flex w-full flex-nowrap gap-1.5">
               {(["mon", "sun"] as const).map((opt) => (
-                <button key={opt} onClick={() => setWeekStart(opt)}
+                <SegmentedControlItem key={opt} value={opt}
                   className={cn(
-                    "relative flex-1 rounded-md border px-3 py-2 text-sm font-semibold transition-colors",
-                    weekStart === opt ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:text-foreground"
+                    "relative h-auto flex-1 rounded-md bg-transparent hover:bg-transparent data-[state=on]:hover:bg-primary/10 data-[state=on]:border-primary border px-3 py-2 text-sm font-semibold transition-colors",
+                    weekStart === opt ? "border-primary bg-primary/10 text-primary-ink" : "border-border text-muted-foreground hover:text-foreground"
                   )}>
                   {opt === "mon" ? "Monday" : "Sunday"}
                   {opt === "mon" && (
@@ -213,9 +214,9 @@ function GeneralSection() {
                       Default
                     </span>
                   )}
-                </button>
+                </SegmentedControlItem>
               ))}
-            </div>
+            </SegmentedControl>
           </div>
         </div>
       </SectionCard>
@@ -297,63 +298,62 @@ function UserAccessSection() {
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="system-config-user-access" className="flex flex-col gap-4">
       <SectionCard title="Role Permissions Matrix" description="Define what each role can do across all modules. Owner always has full access."
         action={<Button variant="outline" onClick={() => setMatrix(DEFAULT_PERMISSIONS)} className="gap-1.5"><RefreshCw className="size-3" />Reset</Button>}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-base">
-            <thead>
-              <tr className="border-b border-border text-2xs font-mono uppercase tracking-[0.15em] text-muted-foreground/60">
-                <th className="px-3 py-2.5 font-semibold">Permission</th>
+        <div data-slot="system-config-user-access-table" className="overflow-x-auto">
+          <Table className="w-full text-left text-base">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent has-aria-expanded:bg-transparent border-b border-border text-2xs font-mono uppercase tracking-[0.15em] text-muted-foreground">
+                <TableHead className="h-auto whitespace-normal text-inherit px-3 py-2.5 font-semibold">Permission</TableHead>
                 {(["owner", "admin", "user"] as UserRole[]).map((r) => {
                   const rs = ROLE_STYLES[r];
                   return (
-                    <th key={r} className="w-[120px] px-3 py-2.5 text-center font-semibold">
+                    <TableHead key={r} className="h-auto whitespace-normal text-inherit w-[120px] px-3 py-2.5 text-center font-semibold">
                       <span className={cn("inline-flex items-center gap-1 rounded-full border border-current px-2 py-0.5 text-2xs font-bold uppercase tracking-wider", rs.bg, rs.text)}>
                         {rs.label}
                       </span>
-                    </th>
+                    </TableHead>
                   );
                 })}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60">
+              </TableRow>
+            </TableHeader>
+            <TableBody className="divide-y divide-border/60">
               {PERMISSIONS.map((p) => (
-                <tr key={p.key}>
-                  <td className="px-3 py-3">
+                <TableRow key={p.key} className="hover:bg-transparent has-aria-expanded:bg-transparent">
+                  <TableCell className="whitespace-normal px-3 py-3">
                     <p className="text-base font-semibold text-foreground">{p.label}</p>
                     <p className="text-xs text-muted-foreground">{p.description}</p>
-                  </td>
+                  </TableCell>
                   {(["owner", "admin", "user"] as UserRole[]).map((r) => {
                     const locked = LOCKED_PERMISSIONS[r].has(p.key);
                     const checked = !locked && (matrix[r][p.key] ?? false);
                     if (locked) {
                       return (
-                        <td key={r} className="px-3 py-3 text-center">
+                        <TableCell key={r} className="whitespace-normal px-3 py-3 text-center">
                           <span
                             title={`Not available for ${r}`}
-                            className="inline-flex size-5 items-center justify-center rounded border border-dashed border-border/60 text-2xs text-muted-foreground/50"
+                            className="inline-flex size-5 items-center justify-center rounded border border-dashed border-border/60 text-2xs text-muted-foreground"
                           >
                             —
                           </span>
-                        </td>
+                        </TableCell>
                       );
                     }
                     return (
-                      <td key={r} className="px-3 py-3 text-center">
-                        <button onClick={() => toggle(r, p.key)} disabled={r === "owner"}
+                      <TableCell key={r} className="whitespace-normal px-3 py-3 text-center [&:has([role=checkbox])]:pr-3 [&>[role=checkbox]]:translate-y-0">
+                        <Checkbox checked={checked} onCheckedChange={() => toggle(r, p.key)} disabled={r === "owner"}
+                          aria-label={`${p.label} for ${r}`}
                           className={cn("inline-flex size-5 items-center justify-center rounded border transition-colors",
-                            checked ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background",
-                            r === "owner" && "cursor-not-allowed opacity-60")}>
-                          {checked && <Check className="size-3" strokeWidth={3} />}
-                        </button>
-                      </td>
+                            checked ? "border-primary bg-primary-fill text-primary-foreground" : "border-border bg-background",
+                            r === "owner" && "cursor-not-allowed opacity-60 disabled:opacity-60")} />
+                      </TableCell>
                     );
                   })}
-                </tr>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
           Permission changes apply on the user's next sign-in. Active sessions retain existing permissions until refresh.
@@ -366,7 +366,7 @@ function UserAccessSection() {
 /* ── SLA ─────────────────────────────────────────────────────────────── */
 
 const SEVERITY_OPTS: { key: "critical" | "medium" | "low"; label: string; bg: string; text: string; description: string }[] = [
-  { key: "critical", label: "Critical", bg: "bg-sev-critical/15", text: "text-sev-critical", description: "Highest priority — immediate escalation required" },
+  { key: "critical", label: "Critical", bg: "bg-severity-critical/15", text: "text-severity-critical", description: "Highest priority — immediate escalation required" },
   { key: "medium",   label: "Medium",   bg: "bg-warning/15",      text: "text-warning",      description: "Standard review — investigate within window" },
   { key: "low",      label: "Low",      bg: "bg-info/15",         text: "text-info",         description: "Lowest priority — routine triage" },
 ];
@@ -404,22 +404,21 @@ const fromMinutes = (min: number, unit: Unit) =>
 
 function UnitToggle({ value, onChange, disabled }: { value: Unit; onChange: (u: Unit) => void; disabled?: boolean }) {
   return (
-    <div className="flex items-center rounded-md border border-border bg-card p-0.5">
+    <SegmentedControl data-slot="unit-toggle" type="single" size="sm" value={value} onValueChange={(next) => next && onChange(next as Unit)} disabled={disabled}
+      className="flex items-center gap-0 rounded-md border border-border bg-card p-0.5">
       {(["min", "hr"] as Unit[]).map((u) => (
-        <button
+        <SegmentedControlItem
           key={u}
-          type="button"
-          disabled={disabled}
-          onClick={() => onChange(u)}
+          value={u}
           className={cn(
-            "rounded px-2 py-1 text-xs font-semibold transition-colors disabled:opacity-50",
-            value === u ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+            "h-auto rounded px-2 py-1 data-[state=on]:bg-primary-fill data-[state=on]:text-primary-foreground data-[state=on]:shadow-none text-xs font-semibold transition-colors disabled:opacity-50",
+            value === u ? "bg-primary-fill text-primary-foreground" : "text-muted-foreground hover:text-foreground"
           )}
         >
           {u === "min" ? "Mins" : "Hours"}
-        </button>
+        </SegmentedControlItem>
       ))}
-    </div>
+    </SegmentedControl>
   );
 }
 
@@ -458,7 +457,7 @@ function SlaSection() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="system-config-sla" className="flex flex-col gap-4">
       <SectionCard title="SLA Master Switch" description="Control whether SLA tracking is enforced across all incidents.">
         <PrefRow icon={Clock} title="Enable SLA tracking"
           description="Track response times for every incident. When off, incidents are not timed."
@@ -477,11 +476,11 @@ function SlaSection() {
             return (
               <div key={opt.key} className={cn("rounded-lg border border-border bg-background", !slaEnabled && "opacity-50")}>
                 <div className="flex items-center gap-3 px-3.5 py-3">
-                  <button
+                  <ItemButton variant="plain"
                     type="button"
                     disabled={!slaEnabled}
                     onClick={() => setExpanded(isOpen ? null : opt.key)}
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-not-allowed"
+                    className="text-inherit flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-not-allowed"
                   >
                     <ChevronDown className={cn("size-4 flex-shrink-0 text-muted-foreground transition-transform", isOpen && "rotate-180")} />
                     <span className={cn("inline-flex items-center gap-1 rounded-full border border-current px-2 py-0.5 text-2xs font-bold uppercase tracking-wider", opt.bg, opt.text)}>
@@ -492,7 +491,7 @@ function SlaSection() {
                       <span className="block text-base font-semibold text-foreground">{opt.label} severity</span>
                       <span className="block text-xs text-muted-foreground">{opt.description}</span>
                     </span>
-                  </button>
+                  </ItemButton>
                   <div className="flex items-center gap-1.5">
                     <Input
                       type="number" min={0} step={units[opt.key] === "hr" ? 0.5 : 1}
@@ -588,7 +587,7 @@ function DetectionSection() {
   const [autoLogAll, setAutoLogAll] = React.useState(true);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="system-config-detection" className="flex flex-col gap-4">
       <SectionCard title="Detection Defaults" description="Default values applied to new rules and deployments.">
         <div className="space-y-4">
           <div>
@@ -596,9 +595,10 @@ function DetectionSection() {
               <span>Default Confidence Threshold</span>
               <span className="font-mono text-foreground">{globalConfidence}%</span>
             </label>
-            <input type="range" min={50} max={99} step={1} value={globalConfidence}
-              onChange={(e) => setGlobalConfidence(Number(e.target.value))}
-              className="w-full accent-primary" />
+            <Slider min={50} max={99} step={1} value={[globalConfidence]}
+              onValueChange={([n]) => setGlobalConfidence(n)}
+              aria-label="Default confidence threshold"
+              className="w-full" />
             <p className="mt-1 text-xs text-muted-foreground">
               Detections below this threshold are discarded unless a rule explicitly lowers it.
             </p>
@@ -645,7 +645,7 @@ function NotificationsSection() {
   const [mediumAdminOnly, setMediumAdminOnly] = React.useState(true);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="system-config-notifications" className="flex flex-col gap-4">
       <SectionCard title="Delivery Channels" description="Which channels can the system use to reach users.">
         <div className="space-y-2">
           <PrefRow icon={Mail} title="Email"
@@ -682,7 +682,7 @@ function CameraDefaultsSection() {
   const [defaultSchedule, setDefaultSchedule] = React.useState<"24x7" | "scheduled">("24x7");
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="system-config-camera-defaults" className="flex flex-col gap-4">
       <SectionCard title="Stream Defaults" description="Applied to every newly added camera.">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -712,9 +712,10 @@ function CameraDefaultsSection() {
               <span>Frame Rate</span>
               <span className="font-mono text-foreground">{frameRate} fps</span>
             </label>
-            <input type="range" min={5} max={60} step={1} value={frameRate}
-              onChange={(e) => setFrameRate(Number(e.target.value))}
-              className="w-full accent-primary" />
+            <Slider min={5} max={60} step={1} value={[frameRate]}
+              onValueChange={([n]) => setFrameRate(n)}
+              aria-label="Frame rate"
+              className="w-full" />
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">RTSP Port</label>
@@ -726,8 +727,8 @@ function CameraDefaultsSection() {
       <SectionCard title="Recording Schedule" description="Default trigger pattern for newly added cameras.">
         <div className="flex gap-2">
           {(["24x7", "scheduled"] as const).map((opt) => (
-            <button key={opt} onClick={() => setDefaultSchedule(opt)}
-              className={cn(
+            <ItemButton variant="plain" selected={defaultSchedule === opt} key={opt} onClick={() => setDefaultSchedule(opt)}
+              className={cn("inline-block text-inherit",
                 "flex-1 rounded-md border px-3 py-2 text-left transition-colors",
                 defaultSchedule === opt ? "border-primary bg-primary/10" : "border-border hover:border-primary/30"
               )}>
@@ -736,7 +737,7 @@ function CameraDefaultsSection() {
                 {opt === "24x7"      && "Continuous recording, all hours"}
                 {opt === "scheduled" && "Operating-hours window from the site"}
               </p>
-            </button>
+            </ItemButton>
           ))}
         </div>
       </SectionCard>
@@ -774,16 +775,17 @@ function NvrDefaultsSection() {
   const maxVideoLabel = MAX_VIDEO_LENGTHS.find((o) => o.value === maxVideoLength)?.label;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="system-config-nvr-defaults" className="flex flex-col gap-4">
       <SectionCard title="Storage Alerts" description="When to flag a NVR for attention.">
         <div>
           <label className="mb-1.5 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             <span>Warning threshold</span>
             <span className="font-mono text-warning">{storageWarn}%</span>
           </label>
-          <input type="range" min={50} max={99} step={1} value={storageWarn}
-            onChange={(e) => setStorageWarn(Number(e.target.value))}
-            className="w-full accent-warning" />
+          <Slider min={50} max={99} step={1} value={[storageWarn]}
+            onValueChange={([n]) => setStorageWarn(n)}
+            aria-label="Storage warning threshold"
+            className="w-full" />
         </div>
       </SectionCard>
 
@@ -798,22 +800,23 @@ function NvrDefaultsSection() {
               Remove recordings older than
             </p>
             <div className="flex flex-wrap items-center gap-1.5">
+              <SegmentedControl type="single" variant="outline" value={String(retentionDays)} onValueChange={(next) => next && setRetentionDays(Number(next))}
+                disabled={!autoCleanupEnabled} className="contents">
               {RETENTION_PRESETS.map((d) => (
-                <button
+                <SegmentedControlItem
                   key={d}
-                  type="button"
-                  disabled={!autoCleanupEnabled}
-                  onClick={() => setRetentionDays(d)}
+                  value={String(d)}
                   className={cn(
-                    "rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors",
+                    "h-auto rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors data-[state=on]:border-primary data-[state=on]:bg-primary-fill data-[state=on]:text-primary-foreground",
                     retentionDays === d
-                      ? "border-primary bg-primary text-primary-foreground"
+                      ? "border-primary bg-primary-fill text-primary-foreground"
                       : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
                   )}
                 >
                   {d} days
-                </button>
+                </SegmentedControlItem>
               ))}
+              </SegmentedControl>
               <div className="flex items-center gap-1.5">
                 <Input
                   type="number" min={1} max={3650} step={1}
@@ -919,7 +922,7 @@ function SecuritySection() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="system-config-security" className="flex flex-col gap-4">
       <SectionCard title="Authentication Policy" description="Rules applied to all users.">
         <div className="space-y-2">
           <PrefRow icon={KeyRound} title="Require Two-Factor Authentication"
@@ -957,10 +960,10 @@ function SecuritySection() {
                 </div>
 
                 {draft.length > 0 && !draftValid && (
-                  <p className="mt-1 text-xs text-sev-critical">Enter a valid IPv4 address or CIDR range.</p>
+                  <p className="mt-1 text-xs text-severity-critical">Enter a valid IPv4 address or CIDR range.</p>
                 )}
                 {draftValid && draftDuplicate && (
-                  <p className="mt-1 text-xs text-sev-critical">That range is already on the allowlist.</p>
+                  <p className="mt-1 text-xs text-severity-critical">That range is already on the allowlist.</p>
                 )}
 
                 {ipRanges.length === 0 ? (
@@ -973,13 +976,13 @@ function SecuritySection() {
                       <li key={range}
                         className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-1 font-mono text-xs text-foreground">
                         {range}
-                        <button
+                        <Button variant="ghost" size="icon-xs"
                           type="button"
                           onClick={() => setIpRanges((prev) => prev.filter((r) => r !== range))}
                           aria-label={`Remove ${range}`}
-                          className="text-muted-foreground transition-colors hover:text-foreground">
+                          className="size-auto border-0 hover:bg-transparent dark:hover:bg-transparent text-muted-foreground transition-colors hover:text-foreground">
                           <X className="size-3" />
-                        </button>
+                        </Button>
                       </li>
                     ))}
                   </ul>
@@ -1023,9 +1026,13 @@ function SecuritySection() {
 
 export default function SystemConfigPage() {
   const [section, setSection] = React.useState<Section>("general");
-  const [dirty, setDirty] = React.useState(false);
-
-  React.useEffect(() => { setDirty(true); }, [section]);
+  // Dirty from the start, and again whenever the section changes.
+  const [dirty, setDirty] = React.useState(true);
+  const [prevSection, setPrevSection] = React.useState(section);
+  if (section !== prevSection) {
+    setPrevSection(section);
+    setDirty(true);
+  }
 
   function save() {
     toast.success("System configuration saved", { description: "Changes applied across the workspace." });
@@ -1033,7 +1040,7 @@ export default function SystemConfigPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-slot="system-config-page" className="flex flex-col gap-4">
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>System Configuration</PageHeader.Title>
@@ -1050,21 +1057,21 @@ export default function SystemConfigPage() {
         </PageHeader.Actions>
       </PageHeader>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[240px_1fr]">
-        <nav className="flex flex-col gap-1 self-start rounded-xl border border-border bg-card p-1.5">
+      <div data-slot="system-config-page-layout" className="grid grid-cols-1 gap-4 lg:grid-cols-[240px_1fr]">
+        <nav data-slot="system-config-page-nav" className="flex flex-col gap-1 self-start rounded-xl border border-border bg-card p-1.5">
           {SECTIONS.map((s) => {
             const Icon = s.icon;
             const active = section === s.key;
             return (
-              <button key={s.key} onClick={() => setSection(s.key)}
-                className={cn("flex items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors",
-                  active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
-                <Icon className={cn("mt-0.5 size-4 flex-shrink-0", active ? "text-primary" : "")} />
+              <ItemButton variant="plain" selected={active} key={s.key} onClick={() => setSection(s.key)}
+                className={cn("w-auto", "flex items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors",
+                  active ? "bg-primary/10 text-primary-ink" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+                <Icon className={cn("mt-0.5 size-4 flex-shrink-0", active ? "text-primary-ink" : "")} />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold leading-tight">{s.label}</p>
-                  <p className={cn("mt-0.5 text-2xs leading-snug", active ? "text-primary/70" : "text-muted-foreground/70")}>{s.description}</p>
+                  <p className={cn("mt-0.5 text-2xs leading-snug", active ? "text-primary-ink/70" : "text-muted-foreground")}>{s.description}</p>
                 </div>
-              </button>
+              </ItemButton>
             );
           })}
           {dirty && (
@@ -1074,7 +1081,7 @@ export default function SystemConfigPage() {
           )}
         </nav>
 
-        <div className="min-w-0">
+        <div data-slot="system-config-page-content" className="min-w-0">
           {section === "general"          && <GeneralSection />}
           {section === "user-access"      && <UserAccessSection />}
           {section === "sla"              && <SlaSection />}

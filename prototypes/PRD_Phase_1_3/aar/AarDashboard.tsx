@@ -6,13 +6,17 @@ import {
 import {
   Award, CircleCheck, CircleDashed, CircleX, Crosshair, Dumbbell, FileDown, Info, Pause, Play, RotateCcw, Share2, TrendingDown, TrendingUp,
 } from "lucide-react";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tooltip as UiTooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { PageHeader } from "@accel/ui/components/layout/PageHeader";
+import { Button } from "@accel/ui/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@accel/ui/components/ui/table";
+import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { Tabs, TabsList, TabsTrigger } from "@accel/ui/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
+import { Tooltip as UiTooltip, TooltipContent, TooltipTrigger } from "@accel/ui/components/ui/tooltip";
 import laneCctv from "@/assets/aar/prone-shooter-lane.webp";
-import { cn } from "@/lib/utils";
+import { cn } from "@accel/ui/lib/utils";
 import {
   BADGES, BEST_SHOT, CLICK_MM, COMPARISONS, CUES, FIRER, HOME_DRILLS, METHOD_NOTE, PLATOON_BINS, PREVIOUS_MET_TOTAL, SESSION_META,
   UNIT_AVERAGES, WEAKEST_SHOT, factorsMetTotal, shotNotes, FLINCH_LIMIT_MM, GRADE_BANDS, MISS_MM, PEERS, PREVIOUS, PREVIOUS_OVERALL, RANKED_RECS, REC_DETAIL,
@@ -42,9 +46,9 @@ const FOLLOW_THROUGH = 2;
 
 const shotByN = (n: number) => SHOTS.find((s) => s.n === n)!;
 const STATS_ALL = statsFor(SHOTS);
-const gradeTone = (g: string) => (g === "A" || g === "B" ? "success" : g === "C" ? "warning" : "sev-critical");
-const TONE_TEXT = { success: "text-success", warning: "text-warning", "sev-critical": "text-sev-critical" } as const;
-const TONE_FILL = { success: "bg-success/15", warning: "bg-warning/15", "sev-critical": "bg-sev-critical/15" } as const;
+const gradeTone = (g: string) => (g === "A" || g === "B" ? "success" : g === "C" ? "warning" : "severity-critical");
+const TONE_TEXT = { success: "text-success", warning: "text-warning", "severity-critical": "text-severity-critical" } as const;
+const TONE_FILL = { success: "bg-success/15", warning: "bg-warning/15", "severity-critical": "bg-severity-critical/15" } as const;
 
 /* ── Page ────────────────────────────────────────────────────────────── */
 
@@ -80,17 +84,17 @@ export function AarDashboard() {
   const clock = fmtClip(live ? t : focus.at);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div data-slot="aar-dashboard-page" className="flex flex-col gap-6">
     {/* The overview is pinned to the viewport (less the top bar and page padding), so
         it fits a laptop screen; the full report follows below it. */}
-    <div className="flex flex-col gap-3 lg:h-[calc(100svh-6rem)] lg:min-h-[720px]">
+    <div data-slot="aar-dashboard-page-overview" className="flex flex-col gap-3 lg:h-[calc(100svh-6rem)] lg:min-h-[720px]">
       <PageHeader>
         <PageHeader.Content className="flex-row items-center gap-3">
           <PageHeader.Title>After Action Review</PageHeader.Title>
           <Tabs value={mode} onValueChange={(v) => switchMode(v as Mode)}>
             <TabsList className="h-8">
               <TabsTrigger value="live" className="gap-1.5 px-2.5 text-xs">
-                <span className={cn("size-1.5 rounded-full", live && !complete ? "animate-pulse bg-sev-critical" : "bg-muted-foreground/50")} />
+                <span className={cn("size-1.5 rounded-full", live && !complete ? "animate-pulse bg-severity-critical" : "bg-muted-foreground/50")} />
                 Live
               </TabsTrigger>
               <TabsTrigger value="review" className="px-2.5 text-xs">Results</TabsTrigger>
@@ -134,7 +138,7 @@ export function AarDashboard() {
       </PageHeader>
 
       {/* The report's header block */}
-      <dl className="-mt-1 flex shrink-0 flex-wrap items-baseline gap-x-5 gap-y-0.5">
+      <dl data-slot="aar-dashboard-page-meta" className="-mt-1 flex shrink-0 flex-wrap items-baseline gap-x-5 gap-y-0.5">
         {([["Unit", SESSION_META.unit], ["Weapon / position", SESSION_META.weaponPosition], ["Range / distance", SESSION_META.range], ["Date / detail", SESSION_META.detail]] as const).map(([k, v]) => (
           <div key={k} className="flex items-baseline gap-1.5">
             <dt className="text-3xs font-semibold uppercase text-muted-foreground">{k}</dt>
@@ -145,7 +149,7 @@ export function AarDashboard() {
 
       <SummaryStrip shots={fired} live={live} complete={complete} />
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-12 lg:grid-rows-[minmax(280px,1.12fr)_minmax(260px,1fr)]">
+      <div data-slot="aar-dashboard-page-panels" className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-12 lg:grid-rows-[minmax(280px,1.12fr)_minmax(260px,1fr)]">
         <CameraPanel className="lg:col-span-5" shot={focus} fired={fired} live={live} t={t} clock={clock} onSelect={setSelected} />
         <TargetPanel className="lg:col-span-3" shots={fired} focus={focus} live={live} onSelect={setSelected} />
         <ShotPanel className="lg:col-span-4" shot={focus} rel={rel} live={live} onSelect={setSelected} />
@@ -177,13 +181,13 @@ function Panel({ title, meta, action, className, bodyClassName, children }: {
   title: string; meta?: React.ReactNode; action?: React.ReactNode; className?: string; bodyClassName?: string; children: React.ReactNode;
 }) {
   return (
-    <section className={cn("flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card", className)}>
-      <header className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-3">
+    <section data-slot="aar-panel" className={cn("flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card", className)}>
+      <header data-slot="aar-panel-header" className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-3">
         <h2 className="shrink-0 text-sm font-bold text-foreground">{title}</h2>
         {meta && <span className="min-w-0 truncate text-2xs text-muted-foreground">{meta}</span>}
         {action && <div className="ml-auto shrink-0">{action}</div>}
       </header>
-      <div className={cn("flex min-h-0 flex-1 flex-col p-3", bodyClassName)}>{children}</div>
+      <div data-slot="aar-panel-body" className={cn("flex min-h-0 flex-1 flex-col p-3", bodyClassName)}>{children}</div>
     </section>
   );
 }
@@ -206,9 +210,9 @@ function InfoTip({ text }: { text: string }) {
   return (
     <UiTooltip>
       <TooltipTrigger asChild>
-        <button type="button" aria-label={text} className="inline-flex text-muted-foreground/70 transition-colors hover:text-foreground">
+        <Button variant="ghost" size="icon-xs" aria-label={text} className="inline-flex size-auto rounded-none text-muted-foreground hover:bg-transparent transition-colors hover:text-foreground">
           <Info className="size-3" />
-        </button>
+        </Button>
       </TooltipTrigger>
       <TooltipContent className="max-w-64 text-xs leading-snug">{text}</TooltipContent>
     </UiTooltip>
@@ -236,7 +240,7 @@ function Delta({ now, before, lowerIsBetter = false, unit = "", label }: { now: 
   const Arrow = d > 0 ? TrendingUp : TrendingDown;
   const abs = Math.abs(d) % 1 ? Math.abs(d).toFixed(1) : String(Math.abs(d));
   return (
-    <span className={cn("inline-flex items-center gap-1", better ? "text-success" : "text-sev-critical")}>
+    <span className={cn("inline-flex items-center gap-1", better ? "text-success" : "text-severity-critical")}>
       <Arrow className="size-3" />
       {d > 0 ? "+" : "−"}{abs}{unit}{label && ` vs ${label}`}
     </span>
@@ -255,16 +259,16 @@ function SummaryStrip({ shots, live, complete }: { shots: Shot[]; live: boolean;
   const kpis: { label: string; value: string; tone?: string; info: string; delta?: React.ReactNode }[] = [
     { label: "Points", value: `${s.points} / ${live ? SHOTS.length * 10 : s.maxPoints}`, tone: "text-success", info: "Up to 10 a shot, by distance from the aim point.", delta: !live && <Delta now={s.points} before={PREVIOUS.points} /> },
     { label: "Hits", value: `${s.hits} / ${s.shots}`, info: `Shots inside the ${MISS_MM} mm scoring area.`, delta: !live && <Delta now={s.hits} before={SHOTS.length - PREVIOUS.misses} /> },
-    { label: "Missed", value: String(s.misses), tone: s.misses ? "text-sev-critical" : undefined, info: `Shots outside ${MISS_MM} mm of the aim point.`, delta: !live && <Delta now={s.misses} before={PREVIOUS.misses} lowerIsBetter /> },
+    { label: "Missed", value: String(s.misses), tone: s.misses ? "text-severity-critical" : undefined, info: `Shots outside ${MISS_MM} mm of the aim point.`, delta: !live && <Delta now={s.misses} before={PREVIOUS.misses} lowerIsBetter /> },
     { label: "Mean radius", value: group ? `${s.meanRadius.toFixed(1)} mm` : "—", tone: "text-info", info: "Average distance of each shot from the centre of the group. Measures consistency, not aim.", delta: !live && <Delta now={s.meanRadius} before={PREVIOUS.meanRadius} lowerIsBetter unit=" mm" /> },
-    { label: "CEP (50%)", value: group ? `${s.cep50.toFixed(1)} mm` : "—", tone: "text-purple", info: "Radius of a circle around the group centre that holds half the shots.", delta: !live && <Delta now={s.cep50} before={PREVIOUS.cep50} lowerIsBetter unit=" mm" /> },
+    { label: "CEP (50%)", value: group ? `${s.cep50.toFixed(1)} mm` : "—", tone: "text-violet", info: "Radius of a circle around the group centre that holds half the shots.", delta: !live && <Delta now={s.cep50} before={PREVIOUS.cep50} lowerIsBetter unit=" mm" /> },
     { label: "Group size", value: group ? `${s.groupMm.toFixed(1)} mm` : "—", tone: "text-warning", info: "Distance between the two shots farthest apart.", delta: !live && <Delta now={s.groupMm} before={PREVIOUS.groupMm} lowerIsBetter unit=" mm" /> },
   ];
 
   return (
-    <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.3fr)_repeat(6,minmax(0,1fr))]">
+    <div data-slot="summary-strip" className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.3fr)_repeat(6,minmax(0,1fr))]">
       <div className="col-span-2 flex items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2 lg:col-span-1">
-        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-2xs font-bold text-primary">{FIRER.initials}</span>
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-2xs font-bold text-primary-ink">{FIRER.initials}</span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-bold text-foreground" title={`${FIRER.name} · ${FIRER.id} · ${FIRER.unit}`}>{FIRER.name}</p>
           <p className="truncate font-mono text-2xs text-muted-foreground" title={`${SESSION_INFO.date} · ${SESSION_INFO.weapon} · ${SESSION_INFO.distance} · prone`}>
@@ -332,7 +336,7 @@ function CameraPanel({ className, shot, fired, live, t, clock, onSelect }: {
         </div>
       }
     >
-      <div className="relative min-h-0 flex-1 overflow-hidden bg-camera-feed max-lg:aspect-video">
+      <div data-slot="camera-panel-frame" className="relative min-h-0 flex-1 overflow-hidden bg-camera-feed max-lg:aspect-video">
         {view === "pose" ? (
           <PostureFrame shot={shown} live={live} clock={live ? clock : fmtClip(head)} className="absolute inset-0" />
         ) : (
@@ -340,10 +344,11 @@ function CameraPanel({ className, shot, fired, live, t, clock, onSelect }: {
         )}
       </div>
       {/* Session timeline: every shot, the playhead, click a shot to review it */}
-      <div className="flex h-8 shrink-0 items-center gap-2 border-t border-border px-2">
+      <div data-slot="camera-panel-timeline" className="flex h-8 shrink-0 items-center gap-2 border-t border-border px-2">
         {!live && (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon-xs"
             aria-label={playing && !ended ? "Pause" : "Play"}
             onClick={() => {
               if (ended) setHead(0);
@@ -352,7 +357,7 @@ function CameraPanel({ className, shot, fired, live, t, clock, onSelect }: {
             className="grid size-6 shrink-0 place-items-center rounded text-foreground hover:bg-muted"
           >
             {playing && !ended ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-          </button>
+          </Button>
         )}
         <span className="font-mono text-2xs text-muted-foreground">{fmtClip(pos)}</span>
         <div className="relative h-4 flex-1">
@@ -361,16 +366,16 @@ function CameraPanel({ className, shot, fired, live, t, clock, onSelect }: {
           {SHOTS.map((s) => {
             const reached = !live || fired.includes(s);
             return (
-              <button
+              <ItemButton
                 key={s.n}
-                type="button"
+                variant="plain"
                 disabled={!reached || live}
                 onClick={() => onSelect(s.n)}
                 aria-label={`Shot ${s.n} at ${fmtClip(s.at)}`}
                 title={`Shot ${s.n} · ${fmtClip(s.at)}`}
                 className={cn(
                   "absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card transition-transform enabled:hover:scale-150",
-                  !reached ? "bg-muted-foreground/30" : s.n === shown.n ? "bg-foreground" : points(s) === 10 ? "bg-success" : isHit(s) ? "bg-info" : "bg-sev-critical"
+                  !reached ? "bg-muted-foreground/30" : s.n === shown.n ? "bg-foreground" : points(s) === 10 ? "bg-success" : isHit(s) ? "bg-info" : "bg-severity-critical"
                 )}
                 style={{ left: pct(s.at) }}
               />
@@ -393,9 +398,9 @@ function ClipInfo() {
   return (
     <UiTooltip>
       <TooltipTrigger asChild>
-        <button type="button" aria-label="Clip details" className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">
+        <Button variant="ghost" size="icon-xs" aria-label="Clip details" className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">
           <Info className="size-3.5" />
-        </button>
+        </Button>
       </TooltipTrigger>
       <TooltipContent className="w-64 text-xs">
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
@@ -418,19 +423,19 @@ function CctvFrame({ shot, live, clock }: { shot: Shot; live: boolean; clock: st
     <div className="absolute inset-0">
       <img src={laneCctv} alt={`${SESSION.lane} prone firing position, side camera`} draggable={false} className="absolute inset-0 size-full object-cover" />
       <div
-        className={cn("absolute border-2", fault ? "border-sev-critical" : "border-success")}
+        className={cn("absolute border-2", fault ? "border-severity-critical" : "border-success")}
         style={{ left: `${FIRER_BOX.x0 * 100}%`, top: `${FIRER_BOX.y0 * 100}%`, width: `${(FIRER_BOX.x1 - FIRER_BOX.x0) * 100}%`, height: `${(FIRER_BOX.y1 - FIRER_BOX.y0) * 100}%` }}
       >
-        <span className={cn("absolute -top-4 left-[-2px] whitespace-nowrap rounded-t px-1 font-mono text-3xs font-bold text-white", fault ? "bg-sev-critical" : "bg-success")}>
+        <span className={cn("absolute -top-4 left-[-2px] whitespace-nowrap rounded-t px-1 font-mono text-3xs font-bold text-media-foreground", fault ? "bg-severity-critical" : "bg-success")}>
           FIRER · {fault ? "FAULT" : "TRACKED"}
         </span>
       </div>
       <div className="absolute left-2 top-2 flex items-center gap-1.5">
-        <span className="inline-flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-3xs font-bold uppercase tracking-widest text-white">
-          <span className={cn("size-1.5 rounded-full", live ? "animate-pulse bg-sev-critical" : "bg-white/60")} />
+        <span className="inline-flex items-center gap-1 rounded bg-scrim/70 px-1.5 py-0.5 text-3xs font-bold uppercase tracking-widest text-media-foreground">
+          <span className={cn("size-1.5 rounded-full", live ? "animate-pulse bg-severity-critical" : "bg-media-foreground/60")} />
           {live ? "Live" : "Playback"}
         </span>
-        <span className="rounded bg-black/60 px-1.5 py-0.5 font-mono text-3xs text-white/90">Cam-10 · {clock}</span>
+        <span className="rounded bg-scrim/60 px-1.5 py-0.5 font-mono text-3xs text-media-foreground/90">Cam-10 · {clock}</span>
       </div>
     </div>
   );
@@ -447,9 +452,9 @@ function TargetPanel({ className, shots, focus, live, onSelect }: { className?: 
   const mr = 1.5;
   return (
     <Panel className={className} title="Target Board" meta={`${shots.length}/${SHOTS.length} shots · ${RING_MM} mm rings`}>
-      <div className="grid min-h-0 flex-1 place-items-center max-lg:aspect-square">
+      <div data-slot="target-panel-plot" className="grid min-h-0 flex-1 place-items-center max-lg:aspect-square">
         <svg viewBox={`${-HALF} ${-HALF} ${HALF * 2} ${HALF * 2}`} className="block size-full max-h-full" role="img" aria-label={`Target board, ${s.hits} hits and ${s.misses} misses`}>
-          <rect x={-HALF} y={-HALF} width={HALF * 2} height={HALF * 2} rx="1.5" fill="var(--sev-critical)" fillOpacity="0.05" />
+          <rect x={-HALF} y={-HALF} width={HALF * 2} height={HALF * 2} rx="1.5" fill="var(--severity-critical)" fillOpacity="0.05" />
           {[5, 4, 3, 2, 1].map((k) => (
             <circle key={k} r={k * RING_MM} fill="var(--primary)" fillOpacity={0.04 + (6 - k) * 0.03} stroke="var(--border)" vectorEffect="non-scaling-stroke" />
           ))}
@@ -470,7 +475,7 @@ function TargetPanel({ className, shots, focus, live, onSelect }: { className?: 
           {shots.map((shot) => {
             const hit = isHit(shot);
             const active = live ? shot === latest : shot.n === focus.n;
-            const fill = !hit ? "var(--sev-critical)" : points(shot) === 10 ? "var(--success)" : "var(--info)";
+            const fill = !hit ? "var(--severity-critical)" : points(shot) === 10 ? "var(--success)" : "var(--info)";
             return (
               <g
                 key={shot.n}
@@ -500,7 +505,7 @@ function TargetPanel({ className, shots, focus, live, onSelect }: { className?: 
       <ul className="mt-1 flex shrink-0 flex-wrap gap-x-3 gap-y-0.5 text-3xs text-muted-foreground">
         <li className="flex items-center gap-1"><span className="size-1.5 rounded-full bg-success" />10</li>
         <li className="flex items-center gap-1"><span className="size-1.5 rounded-full bg-info" />9–6</li>
-        <li className="flex items-center gap-1"><span className="size-1.5 rounded-full bg-sev-critical" />Miss</li>
+        <li className="flex items-center gap-1"><span className="size-1.5 rounded-full bg-severity-critical" />Miss</li>
         <li className="flex items-center gap-1"><span className="size-2 rounded-full border border-dashed border-foreground/60" />CEP</li>
       </ul>
     </Panel>
@@ -539,48 +544,47 @@ function ShotPanel({ className, shot, rel, live, onSelect }: { className?: strin
       meta={live ? `#${shot.n}` : "Pick a shot"}
     >
       {!live && (
-        <div role="tablist" aria-label="Shots" className="mb-2 grid shrink-0 grid-cols-6 gap-1">
+        <SegmentedControl type="single" data-slot="shot-panel-tabs" aria-label="Shots" value={String(shot.n)}
+          onValueChange={(next) => next && onSelect(Number(next))}
+          className="mb-2 grid w-auto shrink-0 grid-cols-6 gap-1 rounded-none bg-transparent p-0">
           {SHOTS.map((s) => {
             const active = s.n === shot.n;
             const hit = isHit(s);
             return (
-              <button
+              <SegmentedControlItem
                 key={s.n}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => onSelect(s.n)}
+                value={String(s.n)}
                 className={cn(
-                  "flex flex-col items-center rounded-md border py-0.5 transition-colors duration-[var(--duration-fast)]",
+                  "flex h-auto flex-col items-center gap-0 rounded-md border px-0 py-0.5 transition-colors duration-[var(--duration-fast)] data-[state=on]:bg-primary/10 data-[state=on]:shadow-[inset_0_0_0_1px_var(--primary)]",
                   active ? "border-primary bg-primary/10 shadow-[inset_0_0_0_1px_var(--primary)]" : "border-border bg-background hover:border-primary/40"
                 )}
               >
                 <span className="flex items-center gap-0.5 text-2xs font-bold text-foreground">
                   #{s.n}
                   {s.n === BEST_SHOT && <span title="Best shot" className="size-1.5 rounded-full bg-success" />}
-                  {s.n === WEAKEST_SHOT && <span title="Weakest shot" className="size-1.5 rounded-full bg-sev-critical" />}
+                  {s.n === WEAKEST_SHOT && <span title="Weakest shot" className="size-1.5 rounded-full bg-severity-critical" />}
                 </span>
-                <span className={cn("font-mono text-3xs font-semibold", !hit ? "text-sev-critical" : points(s) === 10 ? "text-success" : "text-info")}>
+                <span className={cn("font-mono text-3xs font-semibold", !hit ? "text-severity-critical" : points(s) === 10 ? "text-success" : "text-info")}>
                   {hit ? `${points(s)} pts` : "Miss"}
                 </span>
-              </button>
+              </SegmentedControlItem>
             );
           })}
-        </div>
+        </SegmentedControl>
       )}
       <p className="mb-1 flex shrink-0 items-center gap-2 font-mono text-2xs text-muted-foreground">
-        <span>Shot {shot.n}: <span className={cn("font-semibold", !fired ? "text-foreground" : isHit(shot) ? "text-foreground" : "text-sev-critical")}>{status}</span> · {passed}/{checks.length} met</span>
+        <span>Shot {shot.n}: <span className={cn("font-semibold", !fired ? "text-foreground" : isHit(shot) ? "text-foreground" : "text-severity-critical")}>{status}</span> · {passed}/{checks.length} met</span>
         {!live && tag && (
-          <span className={cn("ml-auto rounded px-1.5 py-px font-sans text-3xs font-bold uppercase tracking-wider", shot.n === BEST_SHOT ? "bg-success/15 text-success" : "bg-sev-critical/15 text-sev-critical")}>{tag}</span>
+          <span className={cn("ml-auto rounded px-1.5 py-px font-sans text-3xs font-bold uppercase tracking-wider", shot.n === BEST_SHOT ? "bg-success/15 text-success" : "bg-severity-critical/15 text-severity-critical")}>{tag}</span>
         )}
       </p>
-      <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden">
+      <ul data-slot="shot-panel-list" className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden">
         {checks.map((c) => (
           <li
             key={c.label}
             className={cn(
               "flex min-h-0 flex-1 items-center gap-2 rounded-md px-2",
-              c.ok === false ? "bg-sev-critical/[0.07]" : "bg-background"
+              c.ok === false ? "bg-severity-critical/[0.07]" : "bg-background"
             )}
           >
             {c.ok === null ? (
@@ -588,10 +592,10 @@ function ShotPanel({ className, shot, rel, live, onSelect }: { className?: strin
             ) : c.ok ? (
               <CircleCheck className="size-4 shrink-0 text-success" aria-label="Met" />
             ) : (
-              <CircleX className="size-4 shrink-0 text-sev-critical" aria-label="Not met" />
+              <CircleX className="size-4 shrink-0 text-severity-critical" aria-label="Not met" />
             )}
             <span className="shrink-0 text-xs font-semibold text-foreground">{c.label}</span>
-            <span className={cn("ml-auto line-clamp-2 text-right font-mono text-2xs leading-tight", c.ok === false ? "text-sev-critical" : "text-muted-foreground")}>{c.note}</span>
+            <span className={cn("ml-auto line-clamp-2 text-right font-mono text-2xs leading-tight", c.ok === false ? "text-severity-critical" : "text-muted-foreground")}>{c.note}</span>
           </li>
         ))}
       </ul>
@@ -610,7 +614,7 @@ function ShotNotes({ shot }: { shot: Shot }) {
     <ul className="flex flex-col gap-0.5">
       {items.map((t) => (
         <li key={t} className="flex items-start gap-1.5 text-2xs leading-snug text-foreground">
-          <span className={cn("mt-1 size-1 shrink-0 rounded-full", ok ? "bg-success" : "bg-sev-critical")} />
+          <span className={cn("mt-1 size-1 shrink-0 rounded-full", ok ? "bg-success" : "bg-severity-critical")} />
           {t}
         </li>
       ))}
@@ -619,7 +623,7 @@ function ShotNotes({ shot }: { shot: Shot }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
       {well.length > 0 && <><p className="text-3xs font-bold uppercase tracking-wider text-success">What went well</p>{list(well, true)}</>}
-      {wrong.length > 0 && <><p className="text-3xs font-bold uppercase tracking-wider text-sev-critical">What went wrong</p>{list(wrong, false)}</>}
+      {wrong.length > 0 && <><p className="text-3xs font-bold uppercase tracking-wider text-severity-critical">What went wrong</p>{list(wrong, false)}</>}
       {drills.length > 0 && (
         <div className="rounded-md border-l-2 border-warning bg-warning/10 px-2 py-1.5">
           <p className="text-3xs font-bold uppercase tracking-wider text-warning">Home drills · no rifle · 15 min a day</p>
@@ -634,40 +638,35 @@ function ShotNotes({ shot }: { shot: Shot }) {
 
 /* Every shot of the session in one table — the old Shot Summary. */
 function ShotTable({ selected, onSelect }: { selected: number; onSelect: (n: number) => void }) {
-  const head = "px-1.5 py-1.5 text-left text-3xs font-semibold uppercase text-muted-foreground";
+  const head = "h-auto whitespace-normal bg-card px-1.5 py-1.5 text-left text-3xs font-semibold uppercase text-muted-foreground";
+  const cell = "whitespace-normal px-1.5 py-1.5 font-mono text-2xs";
+  const headers = [["#", "Shot"], ["Pts", "Points"], ["Aim", "From aim, mm"], ["Breath", "Breathing at the shot"], ["Wob", "Wobble in the last 1 s, mm"], ["Flinch", "Flinch, mm"], ["Off", "Ends off aim 2 s after, mm"], ["M/S", "Muzzle / shoulder peak, mm"]] as const;
+  const cells: ((s: Shot) => React.ReactNode)[] = [
+    (s) => <span className="font-semibold text-foreground">{s.n}</span>,
+    (s) => isHit(s) ? <span className="text-foreground">{points(s)}</span> : <span className="text-severity-critical">Miss</span>,
+    (s) => <span className="text-muted-foreground">{radius(s).toFixed(1)}</span>,
+    (s) => <span className={firedInPause(s) ? "text-muted-foreground" : "text-severity-critical"}>{BREATH_LABEL[s.breath].replace("Natural ", "")}</span>,
+    (s) => <span className={s.wobbleMm > WOBBLE_LIMIT_MM ? "text-severity-critical" : "text-muted-foreground"}>{s.wobbleMm.toFixed(1)}</span>,
+    (s) => <span className={flinched(s) ? "text-severity-critical" : "text-muted-foreground"}>{s.flinchMm === null ? "n/a" : s.flinchMm.toFixed(1)}</span>,
+    (s) => <span className={settled(s) ? "text-muted-foreground" : "text-severity-critical"}>{s.settleMm.toFixed(1)}</span>,
+    (s) => <span className="text-muted-foreground">{s.muzzlePeakMm}/{s.shoulderPeakMm}</span>,
+  ];
+  const columns: DataTableColumn<Shot>[] = headers.map(([h, full], i) => ({
+    key: h, header: <span title={full}>{h}</span>, className: cell, headClassName: head, cell: cells[i],
+  }));
   return (
-    <div className="min-h-0 flex-1 overflow-auto">
-      <table className="w-full border-collapse">
-        <thead className="sticky top-0 bg-card">
-          <tr className="border-b border-border">
-            {([["#", "Shot"], ["Pts", "Points"], ["Aim", "From aim, mm"], ["Breath", "Breathing at the shot"], ["Wob", "Wobble in the last 1 s, mm"], ["Flinch", "Flinch, mm"], ["Off", "Ends off aim 2 s after, mm"], ["M/S", "Muzzle / shoulder peak, mm"]] as const).map(([h, full]) => <th key={h} title={full} className={head}>{h}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {SHOTS.map((s) => {
-            const hit = isHit(s);
-            const cell = "px-1.5 py-1.5 font-mono text-2xs";
-            return (
-              <tr
-                key={s.n}
-                tabIndex={0}
-                onClick={() => onSelect(s.n)}
-                onKeyDown={(e) => e.key === "Enter" && onSelect(s.n)}
-                className={cn("cursor-pointer border-b border-border/60 last:border-0 hover:bg-muted/50", s.n === selected && "bg-muted", !hit && "bg-sev-critical/[0.05]")}
-              >
-                <td className={cn(cell, "font-semibold text-foreground")}>{s.n}</td>
-                <td className={cn(cell, hit ? "text-foreground" : "text-sev-critical")}>{hit ? points(s) : "Miss"}</td>
-                <td className={cn(cell, "text-muted-foreground")}>{radius(s).toFixed(1)}</td>
-                <td className={cn(cell, firedInPause(s) ? "text-muted-foreground" : "text-sev-critical")}>{BREATH_LABEL[s.breath].replace("Natural ", "")}</td>
-                <td className={cn(cell, s.wobbleMm > WOBBLE_LIMIT_MM ? "text-sev-critical" : "text-muted-foreground")}>{s.wobbleMm.toFixed(1)}</td>
-                <td className={cn(cell, flinched(s) ? "text-sev-critical" : "text-muted-foreground")}>{s.flinchMm === null ? "n/a" : s.flinchMm.toFixed(1)}</td>
-                <td className={cn(cell, settled(s) ? "text-muted-foreground" : "text-sev-critical")}>{s.settleMm.toFixed(1)}</td>
-                <td className={cn(cell, "text-muted-foreground")}>{s.muzzlePeakMm}/{s.shoulderPeakMm}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div data-slot="shot-table" className="min-h-0 flex-1 overflow-auto">
+      {/* The table's own scroller is switched off so the sticky header pins to this panel's scroll. */}
+      <DataTable
+        className="w-full border-collapse"
+        containerClassName="overflow-visible"
+        stickyHeader
+        columns={columns}
+        data={SHOTS}
+        getRowId={(s) => String(s.n)}
+        onRowClick={(s) => onSelect(s.n)}
+        getRowClassName={(s) => cn("border-border/60", s.n === selected && "bg-muted", !isHit(s) && "bg-severity-critical/[0.05]")}
+      />
       <p className="px-2 py-1.5 text-3xs text-muted-foreground">Distances in mm. Red: missed the limit (wobble {WOBBLE_LIMIT_MM}, flinch {FLINCH_LIMIT_MM}, settle {SETTLE_LIMIT_MM}).</p>
     </div>
   );
@@ -740,7 +739,7 @@ function SignalsPanel({ className, shot, rel }: { className?: string; shot: Shot
           <XAxis dataKey="t" type="number" domain={WINDOW} ticks={TICKS} {...AXIS} />
           <YAxis domain={[0, 1.4]} ticks={[0, 1]} {...AXIS} />
           <Tooltip contentStyle={TOOLTIP_STYLE} labelFormatter={(v) => `${v} s`} formatter={(v) => [Number(v).toFixed(2), "Chest"]} />
-          <ReferenceLine x={0} stroke={rel >= 0 ? (inPause ? "var(--success)" : "var(--sev-critical)") : "var(--border)"} strokeWidth={2} />
+          <ReferenceLine x={0} stroke={rel >= 0 ? (inPause ? "var(--success)" : "var(--severity-critical)") : "var(--border)"} strokeWidth={2} />
           <Line type="monotone" dataKey="chest" stroke="var(--info)" strokeWidth={1.5} dot={false} isAnimationActive={false} />
         </LineChart>
       </MiniChart>
@@ -756,13 +755,13 @@ function SignalsPanel({ className, shot, rel }: { className?: string; shot: Shot
         </LineChart>
       </MiniChart>
       <MiniChart title="Flinch" empty={rel < -0.5 ? "Read as the shot breaks" : undefined} value={rel >= 0 ? (shot.flinchMm === null ? "Not measured" : `${shot.flinchMm.toFixed(1)} mm max`) : "At the break"} bad={rel >= 0 && flinched(shot)}
-        legend={<><Swatch c="bg-sev-critical" />Limit {FLINCH_LIMIT_MM} mm · {flinchCount}</>}>
+        legend={<><Swatch c="bg-severity-critical" />Limit {FLINCH_LIMIT_MM} mm · {flinchCount}</>}>
         <LineChart data={flinchData} margin={{ top: 4, right: 4, left: -30, bottom: -6 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.4} vertical={false} />
           <XAxis dataKey="ms" type="number" domain={[-500, 100]} ticks={[-400, -200, 0]} {...AXIS} />
           <YAxis domain={[-5, 12]} ticks={[0, 5, 10]} {...AXIS} />
           <Tooltip contentStyle={TOOLTIP_STYLE} labelFormatter={(v) => `${v} ms`} formatter={(v) => [`${Number(v).toFixed(1)} mm`, "Deviation"]} />
-          <ReferenceLine y={FLINCH_LIMIT_MM} stroke="var(--sev-critical)" strokeDasharray="4 3" />
+          <ReferenceLine y={FLINCH_LIMIT_MM} stroke="var(--severity-critical)" strokeDasharray="4 3" />
           <Line type="monotone" dataKey="dev" stroke="var(--primary)" strokeWidth={1.6} dot={false} isAnimationActive={false} />
         </LineChart>
       </MiniChart>
@@ -778,10 +777,10 @@ function MiniChart({ title, value, bad, legend, empty, children }: {
   title: string; value: string; bad?: boolean; legend: React.ReactNode; empty?: string; children: React.ReactElement;
 }) {
   return (
-    <div className="flex min-h-0 min-w-0 flex-col rounded-lg border border-border bg-background px-2 pt-1.5">
+    <div data-slot="mini-chart" className="flex min-h-0 min-w-0 flex-col rounded-lg border border-border bg-background px-2 pt-1.5">
       <div className="flex items-baseline gap-2">
         <span className="shrink-0 text-2xs font-semibold text-foreground">{title}</span>
-        <span className={cn("ml-auto truncate font-mono text-3xs font-semibold", bad ? "text-sev-critical" : "text-muted-foreground")}>{value}</span>
+        <span className={cn("ml-auto truncate font-mono text-3xs font-semibold", bad ? "text-severity-critical" : "text-muted-foreground")}>{value}</span>
       </div>
       <div className="relative min-h-16 flex-1">
         <ResponsiveContainer width="100%" height="100%">{children}</ResponsiveContainer>
@@ -799,7 +798,7 @@ function RecoilChart({ shot, rel }: { shot: Shot; rel: number }) {
   return (
     <>
       <div className="flex shrink-0 flex-wrap gap-x-3 gap-y-0.5 text-3xs text-muted-foreground">
-        <span className="flex items-center gap-1"><span className="h-0.5 w-3 rounded bg-sev-critical" />Muzzle {shot.muzzlePeakMm} mm</span>
+        <span className="flex items-center gap-1"><span className="h-0.5 w-3 rounded bg-severity-critical" />Muzzle {shot.muzzlePeakMm} mm</span>
         <span className="flex items-center gap-1"><span className="h-0.5 w-3 rounded bg-info" />Shoulder {shot.shoulderPeakMm} mm</span>
         <span className="flex items-center gap-1"><span className="h-2 w-0.5 bg-success" />Bolt carrier</span>
         <span className="flex items-center gap-1"><span className="h-2 w-0.5 bg-warning" />Ejection</span>
@@ -815,7 +814,7 @@ function RecoilChart({ shot, rel }: { shot: Shot; rel: number }) {
             {rel >= 0.1 && shot.cues.bolt && <ReferenceLine x={0.1} stroke="var(--success)" />}
             {rel >= 0.2 && shot.cues.ejection && <ReferenceLine x={0.2} stroke="var(--warning)" />}
             <Line type="monotone" dataKey="shoulder" stroke="var(--info)" strokeWidth={1.5} dot={false} isAnimationActive={false} />
-            <Line type="monotone" dataKey="muzzle" stroke="var(--sev-critical)" strokeWidth={1.5} dot={false} isAnimationActive={false} />
+            <Line type="monotone" dataKey="muzzle" stroke="var(--severity-critical)" strokeWidth={1.5} dot={false} isAnimationActive={false} />
           </LineChart>
         </ResponsiveContainer>
         {shown.length === 0 && <p className="absolute inset-0 grid place-items-center text-2xs text-muted-foreground">Starts 8 s before shot {shot.n}</p>}
@@ -831,10 +830,10 @@ function RecoilChart({ shot, rel }: { shot: Shot; rel: number }) {
 const CUE_TONE: Record<CueKey, string> = {
   flash:    "bg-info",          /* blue   */
   recoil:   "bg-chart-4",       /* violet */
-  shoulder: "bg-sev-critical",  /* red    — fault */
+  shoulder: "bg-severity-critical",  /* red    — fault */
   bolt:     "bg-success",       /* green  */
   ejection: "bg-chart-2",       /* cyan   */
-  posture:  "bg-sev-high",      /* orange — fault */
+  posture:  "bg-severity-high",      /* orange — fault */
 };
 
 /* Event markers — the old panel: each cue the analyser picked up, per shot.
@@ -844,36 +843,36 @@ function EventMarkers({ selected }: { selected: number }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-auto">
-        <table className="w-max min-w-full border-separate border-spacing-y-0.5">
-          <thead>
-            <tr>
-              <th className="sticky left-0 z-20 min-w-28 bg-card pr-2 text-left text-3xs font-semibold uppercase text-muted-foreground">Marker</th>
+        <Table className="w-max min-w-full border-separate border-spacing-y-0.5">
+          <TableHeader>
+            <TableRow className="border-b-0 hover:bg-transparent">
+              <TableHead className="h-auto px-0 whitespace-normal text-current sticky left-0 z-20 min-w-28 bg-card pr-2 text-left text-3xs font-semibold uppercase text-muted-foreground">Marker</TableHead>
               {SHOTS.map((s) => (
-                <th key={s.n} className={cn("w-8 rounded font-mono text-2xs font-semibold", s.n === selected ? "bg-primary/15 text-primary" : isHit(s) ? "text-muted-foreground" : "text-sev-critical")}>{s.n}</th>
+                <TableHead key={s.n} className={cn("h-auto px-0 whitespace-normal text-current", "w-8 rounded font-mono text-2xs font-semibold", s.n === selected ? "bg-primary/15 text-primary-ink" : isHit(s) ? "text-muted-foreground" : "text-severity-critical")}>{s.n}</TableHead>
               ))}
-            </tr>
-          </thead>
-          <tbody>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {CUES.map((c) => (
-              <tr key={c.key}>
-                <td className="sticky left-0 z-10 min-w-28 bg-card py-0.5 pr-2 text-xs text-foreground">
+              <TableRow key={c.key} className="border-b-0 hover:bg-transparent">
+                <TableCell className="p-0 whitespace-normal sticky left-0 z-10 min-w-28 bg-card py-0.5 pr-2 text-xs text-foreground">
                   <span className="flex items-center gap-1.5">
                     <span className={cn("size-1.5 shrink-0 rounded-sm", CUE_TONE[c.key])} />
                     <span className="truncate">{c.label}</span>
                   </span>
-                </td>
+                </TableCell>
                 {SHOTS.map((s) => {
                   const on = s.cues[c.key];
                   return (
-                    <td key={s.n} className={cn("text-center", s.n === selected && "bg-muted")}>
+                    <TableCell key={s.n} className={cn("p-0 whitespace-normal", "text-center", s.n === selected && "bg-muted")}>
                       <span title={`Shot ${s.n} · ${c.label} ${on ? "detected" : "not seen"}`} className={cn("mx-auto block size-2.5 rounded-full", on ? CUE_TONE[c.key] : "border border-border")} />
-                    </td>
+                    </TableCell>
                   );
                 })}
-              </tr>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
       <p className="shrink-0 pt-1 text-3xs text-muted-foreground">
         One shade per marker · red and orange are the two faults · hollow: not seen. The highlighted column is the selected shot; scroll sideways for the rest.
@@ -899,9 +898,9 @@ function FundamentalsPanel({ className, shots, live }: { className?: string; sho
     >
       <p className="mb-1.5 shrink-0 text-2xs text-muted-foreground">
         Factors met, all shots <span className="font-mono font-semibold text-foreground">{total.met}/{total.of}</span>
-        {!live && <span className={cn("font-mono font-semibold", delta >= 0 ? "text-success" : "text-sev-critical")}> {delta >= 0 ? "▲ +" : "▼ −"}{Math.abs(delta)}</span>}
+        {!live && <span className={cn("font-mono font-semibold", delta >= 0 ? "text-success" : "text-severity-critical")}> {delta >= 0 ? "▲ +" : "▼ −"}{Math.abs(delta)}</span>}
       </p>
-      <ul className="flex min-h-0 flex-1 flex-col justify-between gap-1.5">
+      <ul data-slot="fundamentals-panel-list" className="flex min-h-0 flex-1 flex-col justify-between gap-1.5">
         {factors.map((f) => {
           const any = f.of > 0;
           const d = f.score - f.prev;
@@ -925,7 +924,7 @@ function FundamentalsPanel({ className, shots, live }: { className?: string; sho
               </div>
               <div className="w-9 shrink-0 text-right leading-tight">
                 <p className="font-mono text-sm font-bold text-foreground">{any ? f.score : "—"}</p>
-                {!live && any && <p className={cn("font-mono text-3xs font-semibold", d >= 0 ? "text-success" : "text-sev-critical")}>{d >= 0 ? "▲ +" : "▼ −"}{Math.abs(d)}</p>}
+                {!live && any && <p className={cn("font-mono text-3xs font-semibold", d >= 0 ? "text-success" : "text-severity-critical")}>{d >= 0 ? "▲ +" : "▼ −"}{Math.abs(d)}</p>}
               </div>
             </li>
           );
@@ -947,30 +946,30 @@ function GradesTable({ shots, full = false }: { shots: Shot[]; full?: boolean })
   const overall = overallFor(shots);
   const cell = "px-1 py-1 text-2xs";
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
-      <table className="w-full border-collapse">
-        <thead>
-          <tr className="border-b border-border text-left text-3xs uppercase text-muted-foreground">
-            <th className="px-1 py-1 font-semibold">Factor</th>{full && <th className="px-1 py-1 font-semibold">What the system measured</th>}<th className="px-1 py-1 font-semibold">Met</th>
-            <th className="px-1 py-1 font-semibold">Now</th><th className="px-1 py-1 font-semibold">{PREVIOUS.date}</th><th className="px-1 py-1 font-semibold" title="Change since last session">±</th>
-          </tr>
-        </thead>
-        <tbody>
+    <div data-slot="grades-table" className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
+      <Table className="w-full border-collapse">
+        <TableHeader>
+          <TableRow className="border-0 hover:bg-transparent border-b border-border text-left text-3xs uppercase text-muted-foreground">
+            <TableHead className="h-auto px-0 whitespace-normal text-current px-1 py-1 font-semibold">Factor</TableHead>{full && <TableHead className="h-auto px-0 whitespace-normal text-current px-1 py-1 font-semibold">What the system measured</TableHead>}<TableHead className="h-auto px-0 whitespace-normal text-current px-1 py-1 font-semibold">Met</TableHead>
+            <TableHead className="h-auto px-0 whitespace-normal text-current px-1 py-1 font-semibold">Now</TableHead><TableHead className="h-auto px-0 whitespace-normal text-current px-1 py-1 font-semibold">{PREVIOUS.date}</TableHead><TableHead className="h-auto px-0 whitespace-normal text-current px-1 py-1 font-semibold" title="Change since last session">±</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {factors.map((f) => {
             const d = f.score - f.prev;
             return (
-              <tr key={f.key} className="border-b border-border/60 last:border-0" title={f.measure}>
-                <td className={cn(cell, "font-semibold text-foreground")}>{f.label}</td>
-                {full && <td className={cn(cell, "text-muted-foreground")}>{f.measure}</td>}
-                <td className={cn(cell, "font-mono text-muted-foreground")}>{f.met}/{f.of}</td>
-                <td className={cell}><span className="flex items-center gap-1 font-mono text-foreground"><GradeBadge score={f.score} size="sm" />{f.score}</span></td>
-                <td className={cell}><span className="flex items-center gap-1 font-mono text-muted-foreground"><GradeBadge score={f.prev} size="sm" />{f.prev}</span></td>
-                <td className={cn(cell, "font-mono font-semibold", d >= 0 ? "text-success" : "text-sev-critical")}>{d >= 0 ? `▲ +${d}` : `▼ −${-d}`}</td>
-              </tr>
+              <TableRow key={f.key} className="border-0 hover:bg-transparent border-b border-border/60 last:border-0" title={f.measure}>
+                <TableCell className={cn("p-0 whitespace-normal", cell, "font-semibold text-foreground")}>{f.label}</TableCell>
+                {full && <TableCell className={cn("p-0 whitespace-normal", cell, "text-muted-foreground")}>{f.measure}</TableCell>}
+                <TableCell className={cn("p-0 whitespace-normal", cell, "font-mono text-muted-foreground")}>{f.met}/{f.of}</TableCell>
+                <TableCell className={cn("p-0 whitespace-normal", cell)}><span className="flex items-center gap-1 font-mono text-foreground"><GradeBadge score={f.score} size="sm" />{f.score}</span></TableCell>
+                <TableCell className={cn("p-0 whitespace-normal", cell)}><span className="flex items-center gap-1 font-mono text-muted-foreground"><GradeBadge score={f.prev} size="sm" />{f.prev}</span></TableCell>
+                <TableCell className={cn("p-0 whitespace-normal", cell, "font-mono font-semibold", d >= 0 ? "text-success" : "text-severity-critical")}>{d >= 0 ? `▲ +${d}` : `▼ −${-d}`}</TableCell>
+              </TableRow>
             );
           })}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
       <p className="flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-3xs text-muted-foreground">
         {GRADE_BANDS.map(([g, m], i) => <span key={g}>{g} {i === 0 ? "90–100" : i === GRADE_BANDS.length - 1 ? "<50" : `${m}–${m + 9}`}</span>)}
       </p>
@@ -980,8 +979,8 @@ function GradesTable({ shots, full = false }: { shots: Shot[]; full?: boolean })
         </p>
       )}
       {down.map((f) => (
-        <p key={f.key} className="rounded-md bg-sev-critical/10 px-2 py-1 text-2xs leading-snug text-foreground">
-          <strong className="text-sev-critical">▼ Got worse:</strong> {f.label.toLowerCase()} −{f.prev - f.score}; {f.of - f.met} of {f.of} shots missed it. Make this the focus next session.
+        <p key={f.key} className="rounded-md bg-severity-critical/10 px-2 py-1 text-2xs leading-snug text-foreground">
+          <strong className="text-severity-critical">▼ Got worse:</strong> {f.label.toLowerCase()} −{f.prev - f.score}; {f.of - f.met} of {f.of} shots missed it. Make this the focus next session.
         </p>
       ))}
     </div>
@@ -999,9 +998,9 @@ const PANEL_ID: Record<string, string> = {
 
 function SeeLink({ r, onOpen }: { r: (typeof RANKED_RECS)[number]; onOpen: (n: number, id: string) => void }) {
   return (
-    <button type="button" onClick={() => r.shots[0] && onOpen(r.shots[0], PANEL_ID[r.panel] ?? "aar-analysis")} className="shrink-0 text-3xs font-semibold text-primary hover:underline">
+    <Button variant="link" onClick={() => r.shots[0] && onOpen(r.shots[0], PANEL_ID[r.panel] ?? "aar-analysis")} className="h-auto shrink-0 p-0 text-3xs font-semibold text-primary-ink hover:underline">
       See {r.panel}
-    </button>
+    </Button>
   );
 }
 
@@ -1013,28 +1012,28 @@ function CoachingPanel({ className, onSelect, onOpen }: { className?: string; on
       title="Coaching"
       meta="By points lost a shot"
       action={
-        <button type="button" onClick={() => document.getElementById("aar-report")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="text-2xs font-semibold text-primary hover:underline">
+        <Button variant="link" onClick={() => document.getElementById("aar-report")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="h-auto p-0 text-2xs font-semibold text-primary-ink hover:underline">
           Full report ↓
-        </button>
+        </Button>
       }
       bodyClassName="gap-2"
     >
-      <ol className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden" aria-label="Top two things to work on">
+      <ol data-slot="coaching-panel-list" className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden" aria-label="Top two things to work on">
         {recs.map((r, i) => (
-          <li key={r.key} className={cn("shrink-0 rounded-lg border bg-background px-2.5 py-1.5", i === 0 ? "border-sev-critical/35" : "border-border")}>
+          <li key={r.key} className={cn("shrink-0 rounded-lg border bg-background px-2.5 py-1.5", i === 0 ? "border-severity-critical/35" : "border-border")}>
             <div className="flex items-center gap-2">
-              <span className={cn("grid size-4 shrink-0 place-items-center rounded-full text-3xs font-bold", i === 0 ? "bg-sev-critical/15 text-sev-critical" : "bg-muted text-muted-foreground")}>{i + 1}</span>
+              <span className={cn("grid size-4 shrink-0 place-items-center rounded-full text-3xs font-bold", i === 0 ? "bg-severity-critical/15 text-severity-critical" : "bg-muted text-muted-foreground")}>{i + 1}</span>
               <span className="line-clamp-2 text-xs font-semibold leading-tight text-foreground">{r.title}</span>
-              <span className="ml-auto shrink-0 font-mono text-3xs font-semibold text-sev-critical">−{r.cost.toFixed(1)} pts</span>
+              <span className="ml-auto shrink-0 font-mono text-3xs font-semibold text-severity-critical">−{r.cost.toFixed(1)} pts</span>
             </div>
             <p className="mt-0.5 flex items-start gap-1 text-2xs leading-snug text-muted-foreground">
               <Dumbbell className="mt-px size-3 shrink-0" />
               <span className="line-clamp-1">{r.drill}</span>
               <span className="ml-auto flex shrink-0 gap-1">
                 {r.shots.map((n) => (
-                  <button key={n} type="button" onClick={() => onSelect(n)} className="rounded border border-border bg-card px-1 font-mono text-3xs text-foreground hover:border-foreground/40">
+                  <Button key={n} variant="outline" size="xs" onClick={() => onSelect(n)} className="h-auto rounded border border-border bg-card px-1 font-mono text-3xs text-foreground hover:border-foreground/40">
                     #{n}
-                  </button>
+                  </Button>
                 ))}
               </span>
             </p>
@@ -1063,7 +1062,7 @@ function CoachingPanel({ className, onSelect, onOpen }: { className?: string; on
         </div>
         <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1.5">
           <p className="truncate text-2xs text-muted-foreground" title={`${PEERS.betterThanPct}% of ${PEERS.group} scored lower`}>
-            Beat <span className="font-mono text-md font-bold text-primary">{PEERS.betterThanPct}%</span> of {PEERS.group}
+            Beat <span className="font-mono text-md font-bold text-primary-ink">{PEERS.betterThanPct}%</span> of {PEERS.group}
           </p>
           <p className="truncate font-mono text-3xs text-muted-foreground">{PEERS.rank}th of {PEERS.of} · avg {PEERS.average}</p>
           <div className="flex flex-wrap gap-1 overflow-hidden [max-height:38px]">
@@ -1091,23 +1090,23 @@ function AllRecommendations({ onSelect, onOpen }: { onSelect: (n: number) => voi
   const gained = STATS_ALL.points - PREVIOUS.points;
   const shotsText = (ns: number[]) => `shot${ns.length === 1 ? "" : "s"} ${ns.join(", ")}`;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
+    <div data-slot="all-recommendations" className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
       <p className="shrink-0 text-xs leading-snug text-foreground">
         <strong>{STATS_ALL.points}/{STATS_ALL.maxPoints}</strong> with {STATS_ALL.misses} miss{STATS_ALL.misses === 1 ? "" : "es"}
         {gained !== 0 && <>, {gained > 0 ? "up" : "down"} {Math.abs(gained)} on {PREVIOUS.date}</>}.
         {top && <> Biggest loss: <strong>{top.short}</strong> ({shotsText(top.shots)}){next && <>, then {next.short} ({shotsText(next.shots)})</>}.</>}
       </p>
       {RANKED_RECS.map((r, i) => (
-        <div key={r.key} className={cn("shrink-0 rounded-lg border bg-background px-2.5 py-1.5", i === 0 ? "border-sev-critical/35" : "border-border")}>
+        <div key={r.key} className={cn("shrink-0 rounded-lg border bg-background px-2.5 py-1.5", i === 0 ? "border-severity-critical/35" : "border-border")}>
           <div className="flex items-start gap-2">
             <span className="text-xs font-semibold leading-tight text-foreground">{i + 1}. {r.title}</span>
-            <span className="ml-auto shrink-0 font-mono text-3xs font-semibold text-sev-critical">−{r.cost.toFixed(1)} pts</span>
+            <span className="ml-auto shrink-0 font-mono text-3xs font-semibold text-severity-critical">−{r.cost.toFixed(1)} pts</span>
           </div>
           <p className="text-2xs text-muted-foreground">{r.evidence} · avg {r.withAvg.toFixed(1)} vs {r.withoutAvg.toFixed(1)} pts without</p>
           <p className="mt-0.5 flex items-start gap-1 text-2xs leading-snug text-foreground"><Dumbbell className="mt-px size-3 shrink-0 text-muted-foreground" />{r.drill}</p>
           <div className="mt-1 flex flex-wrap items-center gap-1">
             {r.shots.map((n) => (
-              <button key={n} type="button" onClick={() => onSelect(n)} className="rounded border border-border bg-card px-1 font-mono text-3xs text-foreground hover:border-foreground/40">Shot {n}</button>
+              <Button key={n} variant="outline" size="xs" onClick={() => onSelect(n)} className="h-auto rounded border border-border bg-card px-1 font-mono text-3xs text-foreground hover:border-foreground/40">Shot {n}</Button>
             ))}
             <span className="ml-auto"><SeeLink r={r} onOpen={onOpen} /></span>
           </div>
@@ -1132,9 +1131,9 @@ function AllRecommendations({ onSelect, onOpen }: { onSelect: (n: number) => voi
 function Standing() {
   const you = TREND[TREND.length - 1].score;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
+    <div data-slot="standing" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
       <div className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
-        <span className="font-mono text-2xl font-bold text-primary">{PEERS.betterThanPct}%</span>
+        <span className="font-mono text-2xl font-bold text-primary-ink">{PEERS.betterThanPct}%</span>
         <p className="text-2xs leading-snug text-muted-foreground">of {PEERS.group} scored lower this session. You placed <strong className="text-foreground">{PEERS.rank}th of {PEERS.of}</strong>.</p>
       </div>
       <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1170,23 +1169,13 @@ function Standing() {
           </div>
         </div>
       </div>
-      <table className="w-full shrink-0 border-collapse">
-        <thead>
-          <tr className="border-b border-border text-left text-3xs uppercase text-muted-foreground">
-            <th className="py-1 pr-1 font-semibold">Compared with</th><th className="px-1 py-1 font-semibold">Place</th><th className="px-1 py-1 font-semibold">Better than</th><th className="px-1 py-1 font-semibold">Avg</th>
-          </tr>
-        </thead>
-        <tbody>
-          {COMPARISONS.map((c) => (
-            <tr key={c.group} className="border-b border-border/60 text-2xs last:border-0">
-              <td className="py-1 pr-1 font-semibold text-foreground">{c.group}</td>
-              <td className="px-1 py-1 font-mono text-muted-foreground">{c.place}</td>
-              <td className="px-1 py-1 font-mono text-muted-foreground">{c.betterThan}%</td>
-              <td className="px-1 py-1 font-mono text-muted-foreground">{c.average}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataTable
+        className="w-full shrink-0 border-collapse"
+        columns={COMPARISON_COLUMNS}
+        data={COMPARISONS}
+        getRowId={(c) => c.group}
+        getRowClassName={() => "border-border/60 text-2xs hover:bg-transparent"}
+      />
       <div className="grid shrink-0 grid-cols-2 gap-1">
         {BADGES.map((b) => (
           <div key={b.title} className="flex items-start gap-1.5 rounded-md border border-border bg-background px-2 py-1">
@@ -1198,6 +1187,15 @@ function Standing() {
     </div>
   );
 }
+
+/* "Compared with" table under the platoon chart. */
+const CMP_HEAD = "h-auto whitespace-normal py-1 text-3xs font-semibold uppercase text-muted-foreground";
+const COMPARISON_COLUMNS: DataTableColumn<(typeof COMPARISONS)[number]>[] = [
+  { key: "group", header: "Compared with", className: "whitespace-normal py-1 pl-0 pr-1 font-semibold text-foreground", headClassName: cn(CMP_HEAD, "pl-0 pr-1"), cell: (c) => c.group },
+  { key: "place", header: "Place", className: "whitespace-normal px-1 py-1 font-mono text-muted-foreground", headClassName: cn(CMP_HEAD, "px-1"), cell: (c) => c.place },
+  { key: "better", header: "Better than", className: "whitespace-normal px-1 py-1 font-mono text-muted-foreground", headClassName: cn(CMP_HEAD, "px-1"), cell: (c) => `${c.betterThan}%` },
+  { key: "avg", header: "Avg", className: "whitespace-normal px-1 py-1 font-mono text-muted-foreground", headClassName: cn(CMP_HEAD, "px-1"), cell: (c) => c.average },
+];
 
 /* ── Live cues ───────────────────────────────────────────────────────── */
 
@@ -1224,12 +1222,12 @@ function LiveCuesPanel({ className, shot, rel, fired }: { className?: string; sh
   );
   return (
     <Panel className={className} title="Live Cues" meta={`Shot ${shot.n} · ${rel >= 0 ? "fired" : "aiming"}`} bodyClassName="gap-2">
-      <div className={cn("shrink-0 rounded-lg border px-3 py-2.5", toneCls)}>
+      <div data-slot="live-cues-panel-cue" className={cn("shrink-0 rounded-lg border px-3 py-2.5", toneCls)}>
         <p className="text-3xs font-bold uppercase tracking-widest opacity-80">Now</p>
         <p className="text-md font-bold leading-snug">{cue.text}</p>
       </div>
       <p className="shrink-0 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">From shots so far</p>
-      <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden">
+      <ul data-slot="live-cues-panel-list" className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden">
         {notes.length === 0 ? (
           <li className="text-xs text-muted-foreground">{fired.length ? "Clean so far — keep it up." : "Cues appear here after each shot."}</li>
         ) : (
@@ -1237,7 +1235,7 @@ function LiveCuesPanel({ className, shot, rel, fired }: { className?: string; sh
             <li key={`${c.n}-${c.key}`} className="flex items-center gap-2 rounded-md bg-background px-2 py-1">
               <span className="font-mono text-2xs font-bold text-foreground">#{c.n}</span>
               <span className="truncate text-xs text-foreground first-letter:uppercase">{c.text}</span>
-              <CircleX className="ml-auto size-3.5 shrink-0 text-sev-critical" />
+              <CircleX className="ml-auto size-3.5 shrink-0 text-severity-critical" />
             </li>
           ))
         )}
@@ -1255,14 +1253,14 @@ function LiveCuesPanel({ className, shot, rel, fired }: { className?: string; sh
 function FullReport({ selected, onSelect, onOpen }: { selected: number; onSelect: (n: number) => void; onOpen: (n: number, id: string) => void }) {
   const shot = shotByN(selected);
   return (
-    <div id="aar-report" className="flex scroll-mt-4 flex-col gap-4 border-t border-border pt-5">
+    <div data-slot="full-report" id="aar-report" className="flex scroll-mt-4 flex-col gap-4 border-t border-border pt-5">
       <div>
         <h2 className="text-lg font-bold text-foreground">Full report</h2>
         <p className="text-sm text-muted-foreground">Everything from the session in detail. Scroll back up for the overview.</p>
       </div>
 
       {/* Shot analysis — follows the picked shot */}
-      <section id="aar-analysis" className="flex scroll-mt-4 flex-col gap-3">
+      <section data-slot="full-report-analysis" id="aar-analysis" className="flex scroll-mt-4 flex-col gap-3">
         <div className="sticky top-12 z-[var(--z-sticky)] -mx-1 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/95 px-3 py-2 backdrop-blur-sm">
           <h3 className="text-md font-bold text-foreground">Shot analysis</h3>
           <span className="text-xs text-muted-foreground">Every panel in this section follows the picked shot.</span>
@@ -1275,7 +1273,7 @@ function FullReport({ selected, onSelect, onOpen }: { selected: number; onSelect
             <SelectContent position="popper" className="max-h-72">
               {SHOTS.map((s) => (
                 <SelectItem key={s.n} value={String(s.n)} className="font-mono text-2xs">
-                  <span className={cn(!isHit(s) && "text-sev-critical")}>
+                  <span className={cn(!isHit(s) && "text-severity-critical")}>
                     Shot #{s.n} · {isHit(s) ? `${points(s)} pts` : "Miss"}
                   </span>
                 </SelectItem>
@@ -1307,7 +1305,7 @@ function FullReport({ selected, onSelect, onOpen }: { selected: number; onSelect
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-2xs text-muted-foreground">
               <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-info" />Before the shot · sway and its ellipse</span>
               <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-primary" />After the shot · where the muzzle went</span>
-              <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-sev-critical" />Flinch over {FLINCH_LIMIT_MM} mm, or ends over {SETTLE_LIMIT_MM} mm off aim</span>
+              <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-severity-critical" />Flinch over {FLINCH_LIMIT_MM} mm, or ends over {SETTLE_LIMIT_MM} mm off aim</span>
             </div>
           </Panel>
         </div>
@@ -1318,7 +1316,7 @@ function FullReport({ selected, onSelect, onOpen }: { selected: number; onSelect
       </section>
 
       {/* Best vs weakest, as the report sets them side by side */}
-      <section className="flex flex-col gap-3">
+      <section data-slot="full-report-best-weakest" className="flex flex-col gap-3">
         <h3 className="text-md font-bold text-foreground">Shot review · best and weakest</h3>
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <ShotCard shot={shotByN(BEST_SHOT)} kind="best" onSelect={onSelect} />
@@ -1327,7 +1325,7 @@ function FullReport({ selected, onSelect, onOpen }: { selected: number; onSelect
       </section>
 
       {/* Grades, and how they moved */}
-      <section className="flex flex-col gap-3">
+      <section data-slot="full-report-grades" className="flex flex-col gap-3">
         <h3 className="text-md font-bold text-foreground">Factor grades</h3>
         <Panel title="Fundamentals" meta={`This session vs ${PREVIOUS.date} · hover a row for detail`}>
           <GradesTable shots={SHOTS} full />
@@ -1338,14 +1336,14 @@ function FullReport({ selected, onSelect, onOpen }: { selected: number; onSelect
         </div>
       </section>
 
-      <section className="flex flex-col gap-3">
+      <section data-slot="full-report-standing" className="flex flex-col gap-3">
         <h3 className="text-md font-bold text-foreground">Comparisons and achievements</h3>
         <Panel title="Standing" meta="Same practice, SAR 21, 25 m">
           <Standing />
         </Panel>
       </section>
 
-      <section className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+      <section data-slot="full-report-recommendations" className="grid grid-cols-1 gap-3 lg:grid-cols-12">
         <Panel className="lg:col-span-7" title="Recommendations" meta="Every fault, biggest cost per shot first">
           <AllRecommendations onSelect={onSelect} onOpen={onOpen} />
         </Panel>
@@ -1359,7 +1357,7 @@ function Stat({ label, value, bad, info }: { label: string; value: string; bad?:
   return (
     <div className="min-w-0 rounded-lg border border-border bg-background px-2.5 py-1.5">
       <dt className="flex items-center gap-1 truncate text-2xs text-muted-foreground">{label}{info && <InfoTip text={info} />}</dt>
-      <dd className={cn("mt-0.5 truncate font-mono text-sm font-semibold", bad ? "text-sev-critical" : "text-foreground")}>{value}</dd>
+      <dd className={cn("mt-0.5 truncate font-mono text-sm font-semibold", bad ? "text-severity-critical" : "text-foreground")}>{value}</dd>
     </div>
   );
 }
@@ -1383,7 +1381,7 @@ function BreathingDetail({ shot }: { shot: Shot }) {
               <XAxis dataKey="t" type="number" domain={DETAIL_WINDOW} ticks={DETAIL_TICKS} {...AXIS} />
               <YAxis domain={[0, 1.4]} ticks={[0, 0.5, 1]} {...AXIS} />
               <Tooltip contentStyle={TOOLTIP_STYLE} labelFormatter={(v) => `${v} s`} formatter={(v) => [Number(v).toFixed(2), "Chest"]} />
-              <ReferenceLine x={0} stroke={inPause ? "var(--success)" : "var(--sev-critical)"} strokeWidth={2} />
+              <ReferenceLine x={0} stroke={inPause ? "var(--success)" : "var(--severity-critical)"} strokeWidth={2} />
               <Line type="monotone" dataKey="chest" stroke="var(--info)" strokeWidth={1.8} dot={false} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
@@ -1445,7 +1443,7 @@ function FlinchDetail({ shot }: { shot: Shot }) {
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.4} vertical={false} />
               <XAxis dataKey="ms" type="number" domain={[-500, 100]} ticks={[-400, -200, 0]} {...AXIS} />
               <YAxis domain={[-5, 12]} ticks={[-5, 0, 5, 10]} {...AXIS} />
-              <ReferenceLine y={FLINCH_LIMIT_MM} stroke="var(--sev-critical)" strokeDasharray="4 3" />
+              <ReferenceLine y={FLINCH_LIMIT_MM} stroke="var(--severity-critical)" strokeDasharray="4 3" />
               {measured.filter((s) => s.n !== shot.n).map((s) => (
                 <Line key={s.n} type="monotone" dataKey={`s${s.n}`} stroke="var(--muted-foreground)" strokeOpacity={0.4} strokeWidth={1} dot={false} isAnimationActive={false} />
               ))}
@@ -1454,7 +1452,7 @@ function FlinchDetail({ shot }: { shot: Shot }) {
           </ResponsiveContainer>
         </div>
         <p className="mt-1 flex flex-wrap gap-x-3 text-3xs text-muted-foreground">
-          <span><Swatch c="bg-primary" />Selected shot</span><span><Swatch c="bg-muted-foreground/40" />Other shots</span><span><Swatch c="bg-sev-critical" />Limit {FLINCH_LIMIT_MM} mm</span><span className="ml-auto">ms from the shot</span>
+          <span><Swatch c="bg-primary" />Selected shot</span><span><Swatch c="bg-muted-foreground/40" />Other shots</span><span><Swatch c="bg-severity-critical" />Limit {FLINCH_LIMIT_MM} mm</span><span className="ml-auto">ms from the shot</span>
         </p>
         <dl className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-2">
           <Stat label="Max deviation" value={shot.flinchMm === null ? "n/a" : `${shot.flinchMm.toFixed(1)} mm`} bad={flinched(shot)} />
@@ -1479,8 +1477,8 @@ function ShotCard({ shot, kind, onSelect }: { shot: Shot; kind: "best" | "weakes
       meta={best ? "Best of session" : "Weakest of session"}
       action={
         <div className="flex items-center gap-2">
-          <span className={cn("rounded px-1.5 py-0.5 text-3xs font-bold uppercase tracking-wider", best ? "bg-success/15 text-success" : "bg-sev-critical/15 text-sev-critical")}>{best ? "Good shot" : "Bad shot"}</span>
-          <button type="button" onClick={() => onSelect(shot.n)} className="text-2xs font-semibold text-primary hover:underline">Review</button>
+          <span className={cn("rounded px-1.5 py-0.5 text-3xs font-bold uppercase tracking-wider", best ? "bg-success/15 text-success" : "bg-severity-critical/15 text-severity-critical")}>{best ? "Good shot" : "Bad shot"}</span>
+          <Button variant="link" onClick={() => onSelect(shot.n)} className="h-auto p-0 text-2xs font-semibold text-primary-ink hover:underline">Review</Button>
         </div>
       }
       bodyClassName="gap-3"
@@ -1500,7 +1498,7 @@ function ShotCard({ shot, kind, onSelect }: { shot: Shot; kind: "best" | "weakes
                 <ReferenceArea y1={-1.5} y2={1.5} fill="var(--success)" fillOpacity={0.1} strokeOpacity={0} />
                 <XAxis dataKey="t" type="number" domain={WINDOW} ticks={TICKS} {...AXIS} />
                 <YAxis domain={[-8, 8]} ticks={[-6, 0, 6]} {...AXIS} />
-                <ReferenceLine x={0} stroke={flinched(shot) ? "var(--sev-critical)" : "var(--success)"} strokeWidth={2} />
+                <ReferenceLine x={0} stroke={flinched(shot) ? "var(--severity-critical)" : "var(--success)"} strokeWidth={2} />
                 <Line type="monotone" dataKey="lr" stroke="var(--foreground)" strokeWidth={1.4} dot={false} isAnimationActive={false} />
                 <Line type="monotone" dataKey="ud" stroke="var(--warning)" strokeWidth={1.4} dot={false} isAnimationActive={false} />
               </LineChart>
@@ -1518,7 +1516,7 @@ function ShotCard({ shot, kind, onSelect }: { shot: Shot; kind: "best" | "weakes
                 ))}
                 <XAxis dataKey="t" type="number" domain={WINDOW} ticks={TICKS} {...AXIS} />
                 <YAxis domain={[0, 1.4]} ticks={[0, 1]} {...AXIS} />
-                <ReferenceLine x={0} stroke={firedInPause(shot) ? "var(--success)" : "var(--sev-critical)"} strokeWidth={2} />
+                <ReferenceLine x={0} stroke={firedInPause(shot) ? "var(--success)" : "var(--severity-critical)"} strokeWidth={2} />
                 <Line type="monotone" dataKey="chest" stroke="var(--info)" strokeWidth={1.5} dot={false} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
@@ -1530,10 +1528,10 @@ function ShotCard({ shot, kind, onSelect }: { shot: Shot; kind: "best" | "weakes
         <p className="mb-1 text-3xs font-bold uppercase tracking-wider text-muted-foreground">{best ? "Factors met" : "Factors not met"}</p>
         <ul className="grid gap-1">
           {checks.map((c) => (
-            <li key={c.label} className={cn("flex items-center gap-2 rounded-md px-2 py-1", c.ok === false ? "bg-sev-critical/[0.07]" : "bg-background")}>
-              {c.ok === false ? <CircleX className="size-4 shrink-0 text-sev-critical" /> : <CircleCheck className="size-4 shrink-0 text-success" />}
+            <li key={c.label} className={cn("flex items-center gap-2 rounded-md px-2 py-1", c.ok === false ? "bg-severity-critical/[0.07]" : "bg-background")}>
+              {c.ok === false ? <CircleX className="size-4 shrink-0 text-severity-critical" /> : <CircleCheck className="size-4 shrink-0 text-success" />}
               <span className="text-xs font-semibold text-foreground">{c.label}</span>
-              <span className={cn("ml-auto text-right font-mono text-2xs", c.ok === false ? "text-sev-critical" : "text-muted-foreground")}>{c.note}</span>
+              <span className={cn("ml-auto text-right font-mono text-2xs", c.ok === false ? "text-severity-critical" : "text-muted-foreground")}>{c.note}</span>
             </li>
           ))}
         </ul>
@@ -1548,7 +1546,7 @@ function PreviousVsCurrent() {
   const factors = factorsFor(SHOTS);
   return (
     <Panel title="Previous vs current" meta={`${PREVIOUS.date} against 18 Oct, by factor`}>
-      <div className="flex flex-col gap-3">
+      <div data-slot="previous-vs-current" className="flex flex-col gap-3">
         {factors.map((f) => {
           const d = f.score - f.prev;
           return (
@@ -1558,7 +1556,7 @@ function PreviousVsCurrent() {
                 <div className="h-2 rounded-sm bg-muted"><div className="h-full rounded-sm bg-muted-foreground/40" style={{ width: `${f.prev}%` }} /></div>
                 <div className="h-3 rounded-sm bg-muted"><div className="h-full rounded-sm bg-foreground" style={{ width: `${f.score}%` }} /></div>
               </div>
-              <span className={cn("text-right font-mono text-xs font-semibold", d >= 0 ? "text-success" : "text-sev-critical")}>{d >= 0 ? `▲ +${d}` : `▼ −${-d}`}</span>
+              <span className={cn("text-right font-mono text-xs font-semibold", d >= 0 ? "text-success" : "text-severity-critical")}>{d >= 0 ? `▲ +${d}` : `▼ −${-d}`}</span>
             </div>
           );
         })}
