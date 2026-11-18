@@ -9,6 +9,7 @@ Every pull request that changes `packages/ui/` adds a line under **Unreleased** 
 ### Added
 - Spacing role tokens `--spacing-card` (16px), `--spacing-section` (16px), `--spacing-inline` (8px), `--spacing-page` (24px) → `p-card`, `gap-section`, `gap-inline`, `p-page`. KpiCard, DescriptionList and Toolbar use them (same values, no visual change).
 - SectionCard `headingLevel` (2 | 3 | 4, default 3) to keep the page outline in order under a page `h1`.
+- **Banner** (shared): inline page or form message — `tone` info · success · warning · critical, `size` default · sm, optional `title`, `action` and `onDismiss`. Critical banners use `role="alert"`, the rest `role="status"`. Use it instead of hand-built tinted alert strips.
 
 ### Fixed
 - DateRangeBar preset pills and FilterDropdown options expose their selected state to screen readers (`aria-pressed`).

@@ -61,6 +61,7 @@ Catalogue: `src/components/registry.json` · Storybook: `npm run storybook` · C
 |---|---|---|
 | A headline metric with label, value, trend | **`KpiCard`** in a **`KpiGrid`** (shared), colour via `tone` | Card with big number |
 | A status, severity or health label | **`StatusBadge`** (shared), colour via `tone` | `Badge` with custom classes |
+| A message strip across a page or form — system alert, "what changed" notice, form error | **`Banner`** (shared), colour via `tone`, `size="sm"` in forms | Tinted div with an icon |
 | A neutral count or tag | **`Badge`** (ui) | StatusBadge |
 | A list of records with columns | **`DataTable`** (shared). `variant="list"` for the list-page style; `onRowClick` (Enter/Space too); `column.stopRowClick` for menu/button cells; `selection` for checkboxes; `stickyHeader` + `containerClassName="max-h-…"`; `column.sticky="right"`; `getRowClassName` for row tints; `empty.variant="inline"` inside cards. **`Table`** parts (ui) only for expandable or grouped rows | Raw `<table>` (lint blocks it in pages) |
 | A titled block of content on a page | **`SectionCard`** (shared) | `Card` + hand-made header |
