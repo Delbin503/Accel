@@ -17,6 +17,7 @@ import {
   HeartPulse,
   Settings,
   ScrollText,
+  Sparkles,
 } from "lucide-react";
 
 /* ─── Nav data ──────────────────────────────────────────────────────────── */
@@ -40,6 +41,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Dashboard", href: "/", icon: LayoutDashboard },
       { label: "Live Monitoring", href: "/live", icon: Video },
       { label: "Recordings", href: "/recordings", icon: Film },
+      /* Phase 2 — Detection Intelligence: risk-scored situations (prototype: PRD_Detection_Intelligence). */
+      { label: "DIP", href: "/dip", icon: Sparkles },
       { label: "Detection Feed", href: "/detection-feed", icon: AlertTriangle },
     ],
   },

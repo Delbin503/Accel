@@ -64,6 +64,7 @@ import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
 import { PRINT_CALLOUT, PRINT_NEUTRAL, PRINT_SEVERITY, PRINT_TONE, type PrintTone } from "@accel/ui/lib/tokens";
 import { ItemButton } from "@accel/ui/components/ui/item";
 import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
+import { LinkedRecordSourcesContext } from "@/pages/incident-cases/linkedRecords";
 
 /* ── Linked incident thumbnail ───────────────────────────────────────────── */
 
@@ -1473,9 +1474,16 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
     toast.success("Case deleted", { description: `${id} has been permanently removed.` });
   }
 
-  const unresolvedIds = caseData
+  /* Linked ids that are other record kinds (e.g. DIP situations) get their own
+     section; whatever is left over is "pending sync". */
+  const linkedSources = React.useContext(LinkedRecordSourcesContext);
+  const nonEventIds = caseData
     ? caseData.incidentIds.filter((id) => !MOCK_EVENTS.find((e) => e.id === id))
     : [];
+  const linkedRecordGroups = linkedSources
+    .map((source) => ({ source, ids: nonEventIds.filter(source.match) }))
+    .filter((g) => g.ids.length > 0);
+  const unresolvedIds = nonEventIds.filter((id) => !linkedSources.some((s) => s.match(id)));
 
   return (
     <>
@@ -1582,6 +1590,17 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
               </DetailDrawerSection>
             )}
 
+            {/* Other linked records — e.g. the DIP situation the case was raised from */}
+            {linkedRecordGroups.map(({ source, ids }) => (
+              <DetailDrawerSection key={source.slot} data-slot={source.slot} title={source.title}>
+                <div className="space-y-2">
+                  {ids.map((id) => (
+                    <React.Fragment key={id}>{source.render(id)}</React.Fragment>
+                  ))}
+                </div>
+              </DetailDrawerSection>
+            ))}
+
             {/* Linked Incidents */}
             <DetailDrawerSection
               data-slot="case-drawer-linked-incidents"
@@ -1610,9 +1629,9 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
               }
             >
               {allLinkedEvents.length > 0 && (
-                <div className="mb-3 flex flex-wrap items-center gap-2">
+                <div className="mb-3 grid grid-cols-2 items-center gap-2">
                   <Select value={areaFilter} onValueChange={(v) => setAreaFilter(v)}>
-                    <SelectTrigger className="h-7 w-full text-xs">
+                    <SelectTrigger className="h-7 w-full text-xs" aria-label="Filter by area">
                       <SelectValue placeholder="All areas" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1625,7 +1644,7 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
                     </SelectContent>
                   </Select>
                   <Select value={cameraFilter} onValueChange={(v) => setCameraFilter(v)}>
-                    <SelectTrigger className="h-7 w-full text-xs">
+                    <SelectTrigger className="h-7 w-full text-xs" aria-label="Filter by camera">
                       <SelectValue placeholder="All cameras" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1637,7 +1656,7 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
                       ))}
                     </SelectContent>
                   </Select>
-                  <span className="text-xs text-muted-foreground">
+                  <span className="col-span-2 text-xs text-muted-foreground">
                     Click a card to view event details
                   </span>
                 </div>

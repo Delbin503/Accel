@@ -53,6 +53,8 @@ const STANDALONE_PROTOTYPES: ModuleDef[] = [
 /* Phase 2: the training-assessment lo-fi plus the Phase 1.3 prototype's
    Training Assessment module and AAR page. */
 const TA_LOFI: ModuleDef = { name: "Training Assessment (lo-fi)", slug: "PRD_Training_Assessment" };
+/* Phase 2: DIP — risk-scored situations in the Detection Feed. */
+const DIP: ModuleDef = { name: "Detection Intelligence (DIP)", slug: "PRD_Detection_Intelligence" };
 
 function has(slug?: string) {
   return !!slug && discovered.has(slug);
@@ -64,6 +66,7 @@ const mapped = new Set<string>();
   ...PHASE_ONE_MODULES,
   ...STANDALONE_PROTOTYPES,
   TA_LOFI,
+  DIP,
 ].forEach((m) => {
     if (m.slug) mapped.add(m.slug);
     m.variants?.forEach((v) => mapped.add(v.slug));
@@ -194,7 +197,7 @@ function PrototypeIndex() {
   const counts: Record<TabKey, number> = {
     "phase-1": 1 + STANDALONE_PROTOTYPES.length + unmapped.length,
     "phase-1-3": 1,
-    "phase-2": 3,
+    "phase-2": 4,
   };
 
   return (
@@ -248,10 +251,11 @@ function PrototypeIndex() {
       )}
 
       {tab === "phase-2" && (
-        <Section title="Phase 2" count="3 prototypes">
+        <Section title="Phase 2" count="4 prototypes">
           <LinkCard name={TA_MODULE.name} desc={TA_MODULE.desc} href={phase13Ready ? `/${PHASE_13}/?p=${TA_MODULE.path}` : null} />
           <LinkCard name={AAR_PAGE.name} desc={AAR_PAGE.desc} href={phase13Ready ? `/${PHASE_13}/?p=${AAR_PAGE.path}` : null} />
           <ModuleCard mod={TA_LOFI} />
+          <ModuleCard mod={DIP} />
         </Section>
       )}
     </div>

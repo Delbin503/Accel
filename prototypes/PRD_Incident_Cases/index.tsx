@@ -21,6 +21,10 @@ import { TesterShell } from "../_shared/TesterShell";
 import IncidentCaseDetailPage from "@/pages/incident-cases/detail";
 import { PrototypeHandoff } from "../_shared/PrototypeHandoff";
 import { protoStart } from "../_shared/protoRoutes";
+import { LinkedRecordSourcesContext } from "@/pages/incident-cases/linkedRecords";
+import { dipCaseLinks } from "../PRD_Detection_Intelligence/caseLinks";
+
+const LINKED_SOURCES = [dipCaseLinks];
 
 /* PROTOTYPE-ONLY: floating state tester — bottom-right (left of the back-to-top
    button), low opacity, reveals on hover. Excluded when promoting to src. */
@@ -80,6 +84,8 @@ function App() {
     <ThemeProvider defaultTheme="dark">
     <MemoryRouter initialEntries={[protoStart("/incidents")]}>
       <QueryClientProvider client={queryClient}>
+      {/* Cases escalated from DIP link a situation (SIT-…) — show it as a DIP card in the case drawer. */}
+      <LinkedRecordSourcesContext.Provider value={LINKED_SOURCES}>
       <TooltipProvider delayDuration={200}>
         <SidebarProvider defaultOpen={true}>
           <div data-slot="incident-cases-prototype" className="flex min-h-screen w-full bg-background">
@@ -109,6 +115,7 @@ function App() {
           <Toaster position="top-right" theme="dark" />
         </SidebarProvider>
       </TooltipProvider>
+      </LinkedRecordSourcesContext.Provider>
       </QueryClientProvider>
     </MemoryRouter>
     </ThemeProvider>

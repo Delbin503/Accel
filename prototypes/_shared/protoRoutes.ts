@@ -9,6 +9,7 @@ const PHASE_ONE_ROUTES: [string, string][] = [
   ["/", "PRD_Dashboard"],
   ["/live", "PRD_Live_Monitoring"],
   ["/recordings", "PRD_Recordings"],
+  ["/dip", "PRD_Detection_Intelligence"],
   ["/detection-feed", "PRD_Detection_Feed"],
   ["/site", "PRD_Site_Management"],
   ["/site/cameras", "PRD_Cameras"],
