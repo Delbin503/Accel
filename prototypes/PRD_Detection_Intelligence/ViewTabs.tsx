@@ -11,14 +11,14 @@ const ITEM =
 export function ViewTabs() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const value = pathname.startsWith("/detection-feed/dip") ? "dip" : "feed";
+  const value = pathname.startsWith("/detection-feed/events") ? "feed" : "dip";
   return (
     <SegmentedControl
       data-slot="dip-view-tabs"
       type="single"
       aria-label="Detection Feed view"
       value={value}
-      onValueChange={(next) => next && navigate(next === "dip" ? "/detection-feed/dip" : "/detection-feed")}
+      onValueChange={(next) => next && navigate(next === "dip" ? "/detection-feed/dip" : "/detection-feed/events")}
       className="h-7 rounded-md border border-border bg-background p-0.5"
     >
       <SegmentedControlItem value="dip" className={ITEM}>

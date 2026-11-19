@@ -1,11 +1,19 @@
 # PRD — Detection Intelligence (DIP) · Phase 2
 
-Prototype of the DIP "brain" as a **tab of the Detection Feed page**: the header has a
-**DIP | Detection Feed** switch on the right (`/detection-feed/dip` and `/detection-feed`).
-Sidebar → Detection Feed opens this prototype on the DIP tab. Instead of one alert per
-detection, DIP combines detections with **where and when** they happen into one
-**situation** with a severity (Critical / Medium / Low, as in the feed), the reason, and
-the recommended next steps.
+Phase 2 prototype of DIP. **DIP appears only in this prototype** — Phase 1 and Phase 1.3
+prototypes link to the Phase 1 Detection Feed and Incident Cases and show no DIP.
+
+Inside this prototype the sidebar's Detection Feed and Incident Cases stay in-app
+(`PROTOTYPE_OWN_ROUTES` in `src/components/app/AppSidebar.tsx`):
+
+- **Detection Feed** has two tabs in the header: **DIP** (`/detection-feed/dip`, the default)
+  and **Events** (`/detection-feed/events`, the Phase 1 feed).
+- **Incident Cases** (`/incidents`) is the real page; cases escalated or linked from DIP show
+  a **Raised from DIP** card in the case drawer (`caseLinks.ts` → `LinkedRecordSourcesContext`).
+
+Instead of one alert per detection, DIP combines detections with **where and when** they
+happen into one **situation** with a severity (Critical / Medium / Low, as in the feed), the
+reason, and the recommended next steps.
 
 Source: the DIP proposal doc (Detect → Correlate → Understand → Decide → Act).
 
@@ -29,8 +37,8 @@ The **Dev · State** control (bottom right) forces Populated / Loading / Empty /
 | **Dismissed (n)** → Dismissed Situations | `/detection-feed/dip/dismissed` | Reason, who, when, notes; **Restore** (card or drawer) |
 | Situation drawer (`lg`) | `SituationDrawer.tsx` | Why this is flagged · Recommendation (numbered checklist) · Entities · Detections combined (feed-style cards → detection drawer stacked on top). No risk score shown |
 | Dismiss with feedback | `DismissSituationModal.tsx` | DIP-specific reasons |
-| Escalate / link → **Incident Cases** | `Situations.tsx` + `src/stores/useIncidentCasesStore.ts` | Case notes name the situation; the case drawer shows a "Raised from DIP" card (`CaseSituationCard.tsx`, `caseLinks.ts`). Cases persist in `sessionStorage` |
-| DIP page state | `store.ts` | Escalated / dismissed / restored, persisted for the tab |
+| Escalate / link → **Incident Cases** (in this prototype) | `Situations.tsx`, `index.tsx` | Case notes name the situation; the case drawer shows a "Raised from DIP" card (`CaseSituationCard.tsx`, `caseLinks.ts`). Cases live in memory — a reload starts clean |
+| DIP page state | `store.ts` | Escalated / dismissed / restored / ticked steps, in memory, shared by the DIP tab and Incident Cases |
 | Mock data + scoring | `data.ts` | 9 situations (one pre-dismissed), each with recommended steps and a short next step |
 
 ## Severity (internal score, not shown)

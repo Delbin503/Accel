@@ -37,8 +37,7 @@ const PROTOTYPE_ROUTES: Record<string, string> = {
   "/": "/PRD_Dashboard/",
   "/live": "/PRD_Live_Monitoring/",
   "/recordings": "/PRD_Recordings/",
-  /* Detection Feed with its DIP tab (Phase 2) — the Phase 1-only feed stays at /PRD_Detection_Feed/. */
-  "/detection-feed": "/PRD_Detection_Intelligence/",
+  "/detection-feed": "/PRD_Detection_Feed/",
   "/site/overview": "/PRD_Site_Management/",
   "/site/cameras": "/PRD_Cameras/",
   "/site/nvr": "/PRD_NVR_Devices/",
@@ -53,10 +52,21 @@ const PROTOTYPE_ROUTES: Record<string, string> = {
   "/activity-logs": "/PRD_Activity_Logs/",
 };
 
+/* Routes a prototype serves itself, so its sidebar links stay inside it instead of
+   opening the Phase 1 module. The Phase 2 DIP prototype has its own Detection Feed
+   (with the DIP tab) and Incident Cases (with the Raised from DIP card); Phase 1 and
+   Phase 1.3 never link to it. */
+const PROTOTYPE_OWN_ROUTES: Record<string, string[]> = {
+  PRD_Detection_Intelligence: ["/detection-feed", "/incidents"],
+};
+
 function prototypeHref(href: string) {
   if (typeof window === "undefined" || !window.location.pathname.startsWith("/PRD_")) {
     return undefined;
   }
+
+  const current = window.location.pathname.split("/")[1];
+  if (PROTOTYPE_OWN_ROUTES[current]?.includes(href)) return undefined;
 
   return PROTOTYPE_ROUTES[href];
 }

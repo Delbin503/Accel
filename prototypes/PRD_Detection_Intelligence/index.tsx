@@ -1,6 +1,6 @@
 import * as React from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { MemoryRouter, Navigate, Routes, Route } from "react-router-dom";
 import { Toaster } from "sonner";
 import { AppSidebar, SidebarProvider, SidebarTrigger } from "@/components/app/AppSidebar";
 import { NotificationsBell } from "@/components/app/NotificationsBell";
@@ -19,8 +19,16 @@ import { ViewTabs } from "./ViewTabs";
 /* The Phase 1 feed and its Dismissed Events page, behind the "Detection Feed" tab. */
 import RealDetectionFeed from "../PRD_Detection_Feed/RealDetectionFeed";
 import RealDismissed from "../PRD_Detection_Feed/RealDismissed";
+/* Incident Cases lives inside this prototype too, so cases raised from DIP (and their
+   "Raised from DIP" card) appear only here — never in the Phase 1 Incident Cases prototype. */
+import RealIncidentCases from "../PRD_Incident_Cases/RealIncidentCases";
+import IncidentCaseDetailPage from "@/pages/incident-cases/detail";
+import { LinkedRecordSourcesContext } from "@/pages/incident-cases/linkedRecords";
+import { dipCaseLinks } from "./caseLinks";
 import { StateTester, type DipForcedState } from "./StateTester";
 import "./proto.css";
+
+const LINKED_SOURCES = [dipCaseLinks];
 
 function App() {
   const [forced, setForced] = React.useState<DipForcedState>("normal");
@@ -32,6 +40,7 @@ function App() {
     <ThemeProvider defaultTheme="dark">
       <MemoryRouter initialEntries={[protoStart("/detection-feed/dip")]}>
         <QueryClientProvider client={queryClient}>
+          <LinkedRecordSourcesContext.Provider value={LINKED_SOURCES}>
           <TooltipProvider delayDuration={200}>
             <SidebarProvider defaultOpen={true}>
               <div data-slot="dip-prototype" className="flex min-h-screen w-full bg-background">
@@ -48,14 +57,18 @@ function App() {
                   </header>
                   <main id="main-content" className="flex-1 overflow-auto p-page focus:outline-none">
                     <Routes>
-                      {/* Detection Feed page, two tabs: DIP (/detection-feed/dip) and Detection Feed (/detection-feed).
+                      {/* Detection Feed page, two tabs: DIP (/detection-feed/dip, the default — the sidebar's
+                          Detection Feed lands here) and Events (/detection-feed/events, the Phase 1 feed).
                           One route for the DIP list and its Dismissed view, so both share the page's state. */}
+                      <Route path="/detection-feed" element={<Navigate to="/detection-feed/dip" replace />} />
                       <Route path="/detection-feed/dip/*" element={<SituationsPage forced={forced} onResolveForced={resolve} />} />
                       <Route
-                        path="/detection-feed"
+                        path="/detection-feed/events"
                         element={<RealDetectionFeed forced={phaseOneForced} onResolveForced={resolve} headerActions={<ViewTabs />} />}
                       />
                       <Route path="/detection-feed/dismissed" element={<RealDismissed forced={phaseOneForced} onResolveForced={resolve} />} />
+                      <Route path="/incidents" element={<RealIncidentCases forced={phaseOneForced} onResolveForced={resolve} />} />
+                      <Route path="/incidents/:caseId" element={<IncidentCaseDetailPage />} />
                       <Route path="*" element={<PrototypeHandoff><NotInPrototype /></PrototypeHandoff>} />
                     </Routes>
                   </main>
@@ -67,6 +80,7 @@ function App() {
               <Toaster position="top-right" theme="dark" />
             </SidebarProvider>
           </TooltipProvider>
+          </LinkedRecordSourcesContext.Provider>
         </QueryClientProvider>
       </MemoryRouter>
     </ThemeProvider>
@@ -77,7 +91,7 @@ function NotInPrototype() {
   return (
     <div data-slot="not-in-prototype" className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border py-24 text-center text-muted-foreground">
       <p className="text-sm font-medium text-foreground">Not part of this prototype</p>
-      <p className="text-sm">This prototype covers the <strong className="text-foreground">Detection Feed</strong> and its <strong className="text-foreground">DIP</strong> tab.</p>
+      <p className="text-sm">This prototype covers <strong className="text-foreground">Detection Feed</strong> (with its DIP tab) and <strong className="text-foreground">Incident Cases</strong>.</p>
     </div>
   );
 }

@@ -1,18 +1,15 @@
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
 import type { IncidentCase, CaseStatus, CaseAssignee, CaseActivity, ActivityType } from "@/types/incidents";
 import type { Severity } from "@/types/detection";
 import { MOCK_CASES } from "@/mocks/incidentCases";
 
 /* ─── Helpers ────────────────────────────────────────────────────────────── */
 
+let _counter = 143;
 let _actCounter = 9000;
 
-/** Next case number after the highest existing one, so ids stay unique once
-    cases persisted from another page (prototype module) are rehydrated. */
-function nextCaseId(cases: IncidentCase[]) {
-  const max = cases.reduce((m, c) => Math.max(m, Number(c.id.match(/(\d+)$/)?.[1] ?? 0)), 142);
-  return `CASE-2026-${String(max + 1).padStart(4, "0")}`;
+function nextCaseId() {
+  return `CASE-2026-${String(_counter++).padStart(4, "0")}`;
 }
 
 function nextActId() {
@@ -94,17 +91,11 @@ interface IncidentCasesState {
   deleteCase: (caseId: string) => void;
 }
 
-/* Cases persist in sessionStorage so a case created in one module (e.g. escalated
-   from DIP or the Detection Feed) shows in Incident Cases in the same browser tab.
-   Each prototype is its own page load, so without this the store resets on every
-   navigation. Session-scoped: closing the tab returns to the mock data. */
-export const useIncidentCasesStore = create<IncidentCasesState>()(
-  persist(
-  (set, get) => ({
+export const useIncidentCasesStore = create<IncidentCasesState>((set) => ({
   cases: MOCK_CASES,
 
   createCase: (params) => {
-    const id = nextCaseId(get().cases);
+    const id = nextCaseId();
     const now = new Date().toISOString();
     const nowDisp = nowDisplay();
     const incidentDesc =
@@ -243,12 +234,4 @@ export const useIncidentCasesStore = create<IncidentCasesState>()(
   deleteCase: (caseId) => {
     set((state) => ({ cases: state.cases.filter((c) => c.id !== caseId) }));
   },
-}),
-  {
-    name: "accel-incident-cases",
-    version: 1,
-    storage: createJSONStorage(() => sessionStorage),
-    partialize: (state) => ({ cases: state.cases }),
-  }
-  )
-);
+}));
