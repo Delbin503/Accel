@@ -15,16 +15,22 @@ import { TesterShell } from "../_shared/TesterShell";
 import { PrototypeHandoff } from "../_shared/PrototypeHandoff";
 import { protoStart } from "../_shared/protoRoutes";
 import SituationsPage from "./Situations";
+import { ViewTabs } from "./ViewTabs";
+/* The Phase 1 feed and its Dismissed Events page, behind the "Detection Feed" tab. */
+import RealDetectionFeed from "../PRD_Detection_Feed/RealDetectionFeed";
+import RealDismissed from "../PRD_Detection_Feed/RealDismissed";
 import { StateTester, type DipForcedState } from "./StateTester";
 import "./proto.css";
 
 function App() {
   const [forced, setForced] = React.useState<DipForcedState>("normal");
   const resolve = () => setForced("normal");
+  /* The Phase 1 pages don't know "locked" — show them populated. */
+  const phaseOneForced = forced === "locked" ? "normal" : forced;
 
   return (
     <ThemeProvider defaultTheme="dark">
-      <MemoryRouter initialEntries={[protoStart("/dip")]}>
+      <MemoryRouter initialEntries={[protoStart("/detection-feed/dip")]}>
         <QueryClientProvider client={queryClient}>
           <TooltipProvider delayDuration={200}>
             <SidebarProvider defaultOpen={true}>
@@ -42,8 +48,14 @@ function App() {
                   </header>
                   <main id="main-content" className="flex-1 overflow-auto p-page focus:outline-none">
                     <Routes>
-                      {/* One route for /dip and /dip/dismissed, so both views share the page's state. */}
-                      <Route path="/dip/*" element={<SituationsPage forced={forced} onResolveForced={resolve} />} />
+                      {/* Detection Feed page, two tabs: DIP (/detection-feed/dip) and Detection Feed (/detection-feed).
+                          One route for the DIP list and its Dismissed view, so both share the page's state. */}
+                      <Route path="/detection-feed/dip/*" element={<SituationsPage forced={forced} onResolveForced={resolve} />} />
+                      <Route
+                        path="/detection-feed"
+                        element={<RealDetectionFeed forced={phaseOneForced} onResolveForced={resolve} headerActions={<ViewTabs />} />}
+                      />
+                      <Route path="/detection-feed/dismissed" element={<RealDismissed forced={phaseOneForced} onResolveForced={resolve} />} />
                       <Route path="*" element={<PrototypeHandoff><NotInPrototype /></PrototypeHandoff>} />
                     </Routes>
                   </main>
@@ -65,7 +77,7 @@ function NotInPrototype() {
   return (
     <div data-slot="not-in-prototype" className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border py-24 text-center text-muted-foreground">
       <p className="text-sm font-medium text-foreground">Not part of this prototype</p>
-      <p className="text-sm">This prototype covers <strong className="text-foreground">DIP</strong> (Detection Intelligence).</p>
+      <p className="text-sm">This prototype covers the <strong className="text-foreground">Detection Feed</strong> and its <strong className="text-foreground">DIP</strong> tab.</p>
     </div>
   );
 }

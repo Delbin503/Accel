@@ -1,9 +1,11 @@
 # PRD — Detection Intelligence (DIP) · Phase 2
 
-Prototype of the DIP "brain" — its own page, **DIP**, in the sidebar above Detection Feed
-(route `/dip`). Instead of one alert per detection,
-DIP combines detections with **where and when** they happen and raises one **scored
-situation** (0–100), highest risk first, with the reason and what drove the score.
+Prototype of the DIP "brain" as a **tab of the Detection Feed page**: the header has a
+**DIP | Detection Feed** switch on the right (`/detection-feed/dip` and `/detection-feed`).
+Sidebar → Detection Feed opens this prototype on the DIP tab. Instead of one alert per
+detection, DIP combines detections with **where and when** they happen into one
+**situation** with a severity (Critical / Medium / Low, as in the feed), the reason, and
+the recommended next steps.
 
 Source: the DIP proposal doc (Detect → Correlate → Understand → Decide → Act).
 
@@ -21,36 +23,30 @@ The **Dev · State** control (bottom right) forces Populated / Loading / Empty /
 
 | Piece | Where | Notes |
 |---|---|---|
-| Sidebar entry **DIP** | `src/components/app/nav-groups.ts` (+ route maps in `AppSidebar.tsx`, `_shared/protoRoutes.ts`, `_shared/ProtoBreadcrumb.tsx`) | Above Detection Feed; Detection Feed is unchanged |
-| DIP page | `Situations.tsx` | KPI cards by risk band (All · High risk 80+ · Elevated 50–79 · Low risk < 50, click to filter), search, site + use-case filters, cards sorted by score |
-| **Dismissed (n)** button → Dismissed Situations | `Situations.tsx` (`/dip/dismissed`) | Reason, who, when, notes; **Restore** (card or drawer) |
-| Situation drawer (`lg`, like other drawers) | `SituationDrawer.tsx`, `RiskPanels.tsx` | Risk score panel · Why this is flagged · Recommendation checklist · What drove the score · Signals combined · Entities · Detections combined (feed-style cards → detection drawer stacked on top) |
+| Detection Feed page, two tabs | `index.tsx`, `ViewTabs.tsx` | DIP tab = `Situations.tsx`; Detection Feed tab = the Phase 1 feed (`../PRD_Detection_Feed/RealDetectionFeed.tsx`, via its `headerActions` slot). Same header on both |
+| DIP list | `Situations.tsx` | KPI cards Total · Critical · Medium · Low · Escalated (click to filter), search, site + use-case filters, live "N new situations — click to show" pill, cards most severe first |
+| Situation card | `Situations.tsx`, `Recommendation.tsx` | Severity + use case badges, title, summary, place / time / detections, and the **next step strip** — clicking it opens the drawer at Recommendation |
+| **Dismissed (n)** → Dismissed Situations | `/detection-feed/dip/dismissed` | Reason, who, when, notes; **Restore** (card or drawer) |
+| Situation drawer (`lg`) | `SituationDrawer.tsx` | Why this is flagged · Recommendation (numbered checklist) · Entities · Detections combined (feed-style cards → detection drawer stacked on top). No risk score shown |
 | Dismiss with feedback | `DismissSituationModal.tsx` | DIP-specific reasons |
-| Escalate / link → **Incident Cases** | `Situations.tsx` + `src/stores/useIncidentCasesStore.ts` | Case notes say which situation it came from; linked incidents = the situation id + its real detections. Cases persist in `sessionStorage`, so they show in the Incident Cases prototype (same tab) |
+| Escalate / link → **Incident Cases** | `Situations.tsx` + `src/stores/useIncidentCasesStore.ts` | Case notes name the situation; the case drawer shows a "Raised from DIP" card (`CaseSituationCard.tsx`, `caseLinks.ts`). Cases persist in `sessionStorage` |
 | DIP page state | `store.ts` | Escalated / dismissed / restored, persisted for the tab |
-| Mock data + scoring | `data.ts` | 9 situations (one pre-dismissed) covering the doc's 3 use cases + the 3 am loading-bay example |
+| Mock data + scoring | `data.ts` | 9 situations (one pre-dismissed), each with recommended steps and a short next step |
 
-## Scoring model (as prototyped)
+## Severity (internal score, not shown)
 
-```
-score = round( sum(behaviour points) × product(context multipliers) ), clamped 0–100
-```
+DIP still scores each situation 0–100 internally (`behaviour points × context`, in `data.ts`), but
+the UI shows only the severity, on the Detection Feed's scale:
 
-- **Behaviour** (the "what"): time in place, pacing, hands concealed, weapon, no badge… — each adds points.
-- **Context** (the "where and when"): after hours ×1.25, restricted zone ×1.25–1.3, busy public lobby ×0.8…
-- The number is **computed** from the factors, so the drawer's breakdown always adds up to the card.
-
-## Risk bands and alerting (80 / 50)
-
-| Band (card badge + KPI) | Score | Alerting |
+| Severity | Internal score | Alerting |
 |---|---|---|
-| High risk | 80+ | Alerts. The drawer notes whether it's still rising |
-| Elevated | 50–79 | No new alert. One that alerted earlier keeps alerting ("cooling") until it drops below 50 |
-| Low risk | below 50 | Cleared |
+| Critical | 80+ | Alerts. The drawer's banner says whether it's getting worse |
+| Medium | 50–79 | No new alert. One that alerted earlier keeps alerting until it drops below 50 |
+| Low | below 50 | Cleared |
 
 ## Open questions (for KC / Josh / Dan)
 
-1. ~~Default view or own sidebar item?~~ Own sidebar item, **DIP**, above Detection Feed.
+1. ~~Default view or own sidebar item?~~ A **DIP tab** on the Detection Feed page (first tab, opened by default).
 2. Does escalating a situation **create** an Incident Case (as prototyped) or attach to one?
 3. Lower plans: show the **locked upsell** (as prototyped) or hide DIP entirely?
 4. Where are context rules set — zone type and after-hours windows? (Site Management already has operating hours.) Not in this round.

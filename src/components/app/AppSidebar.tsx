@@ -37,8 +37,8 @@ const PROTOTYPE_ROUTES: Record<string, string> = {
   "/": "/PRD_Dashboard/",
   "/live": "/PRD_Live_Monitoring/",
   "/recordings": "/PRD_Recordings/",
-  "/dip": "/PRD_Detection_Intelligence/",
-  "/detection-feed": "/PRD_Detection_Feed/",
+  /* Detection Feed with its DIP tab (Phase 2) — the Phase 1-only feed stays at /PRD_Detection_Feed/. */
+  "/detection-feed": "/PRD_Detection_Intelligence/",
   "/site/overview": "/PRD_Site_Management/",
   "/site/cameras": "/PRD_Cameras/",
   "/site/nvr": "/PRD_NVR_Devices/",

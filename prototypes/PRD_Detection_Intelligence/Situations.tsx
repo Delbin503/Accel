@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowLeft, Clock, Lock, MapPin, Radar, RotateCcw, SearchX, Trash2 } from "lucide-react";
+import { ArrowLeft, Clock, Lock, MapPin, Radar, RotateCcw, SearchX, Trash2, Zap } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
 import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
 import { KpiCard, KpiGrid, type KpiTone } from "@accel/ui/components/shared/KpiCard";
@@ -11,15 +11,13 @@ import { FilterDropdown } from "@accel/ui/components/shared/FilterDropdown";
 import { Toolbar, ToolbarSearch } from "@accel/ui/components/shared/Toolbar";
 import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { cn } from "@accel/ui/lib/utils";
-import type { DetectionEvent } from "@/types/detection";
+import type { DetectionEvent, Severity } from "@/types/detection";
 import { EventDrawer } from "@/pages/detection-feed/EventDrawer";
 import { EscalateModal } from "@/pages/detection-feed/EscalateModal";
 import { LinkCaseModal } from "@/pages/detection-feed/LinkCaseModal";
 import { useIncidentCasesStore } from "@/stores/useIncidentCasesStore";
 import { SkeletonList, ErrorState } from "../PRD_Detection_Feed/shared";
 import {
-  ALERT_AT,
-  CLEAR_BELOW,
   SITE_OPTIONS,
   SITUATIONS,
   USE_CASE_LABEL,
@@ -28,37 +26,48 @@ import {
   scoreOf,
   type Situation,
 } from "./data";
-import { FactorChips, RiskBandBadge, RiskScore } from "./parts";
-import { asEvent, riskBand } from "./helpers";
+import { SituationSeverityBadge } from "./parts";
+import { SEVERITY_LABEL, asEvent, severityOf } from "./helpers";
+import { RecommendationStrip } from "./Recommendation";
+import { ViewTabs } from "./ViewTabs";
 import { useDipStore } from "./store";
 import { SituationDrawer } from "./SituationDrawer";
 import { DismissSituationModal } from "./DismissSituationModal";
 import type { DipForcedState } from "./StateTester";
 
-/* ─── Risk bands (KPI cards + filter) ───────────────────────────────────── */
+/* ─── KPI cards + filter — the Detection Feed's own scale ───────────────── */
 
-type Band = "all" | "high" | "elevated" | "low";
+type Filter = "all" | Severity | "escalated";
 
-function bandOf(s: Situation): Exclude<Band, "all"> {
-  const score = scoreOf(s);
-  return score >= ALERT_AT ? "high" : score >= CLEAR_BELOW ? "elevated" : "low";
-}
-
-const BANDS: { key: Band; label: string; sub: string; tone: KpiTone }[] = [
-  { key: "all", label: "All situations", sub: "Open, escalated or watching", tone: "primary" },
-  { key: "high", label: "High risk", sub: `Score ${ALERT_AT}+ — alerting`, tone: "severity-critical" },
-  { key: "elevated", label: "Elevated", sub: `Score ${CLEAR_BELOW}–${ALERT_AT - 1}`, tone: "warning" },
-  { key: "low", label: "Low risk", sub: `Below ${CLEAR_BELOW}`, tone: "success" },
+const KPIS: { key: Filter; label: string; sub: string; tone: KpiTone }[] = [
+  { key: "all", label: "Total", sub: "Across 3 sites", tone: "primary" },
+  { key: "critical", label: "Critical", sub: "Immediate threat", tone: "severity-critical" },
+  { key: "medium", label: "Medium", sub: "Needs review", tone: "severity-medium" },
+  { key: "low", label: "Low", sub: "Informational", tone: "severity-low" },
+  { key: "escalated", label: "Escalated", sub: "In incident case", tone: "success" },
 ];
 
-const EMPTY_COPY: Record<Band, { title: string; description: string }> = {
+function matches(s: Situation, f: Filter) {
+  if (f === "all") return true;
+  if (f === "escalated") return s.status === "escalated";
+  return severityOf(s) === f;
+}
+
+const EMPTY_COPY: Record<Filter, { title: string; description: string }> = {
   all: {
     title: "No developing situations",
-    description: `DIP is combining detections across 3 sites. A situation alerts when its risk score reaches ${ALERT_AT}.`,
+    description: "DIP is combining detections across 3 sites. A situation shows here when it needs attention.",
   },
-  high: { title: "No high-risk situations", description: `Situations scoring ${ALERT_AT} or more show here.` },
-  elevated: { title: "No elevated situations", description: `Situations scoring ${CLEAR_BELOW}–${ALERT_AT - 1} show here.` },
-  low: { title: "No low-risk situations", description: `Situations scoring below ${CLEAR_BELOW} show here.` },
+  critical: { title: "No critical situations", description: "Immediate threats show here." },
+  medium: { title: "No medium situations", description: "Situations that need review show here." },
+  low: { title: "No low situations", description: "Informational situations show here." },
+  escalated: { title: "Nothing escalated yet", description: "Situations you escalate or link to a case show here." },
+};
+
+const SEVERITY_EDGE: Record<Severity, string> = {
+  critical: "border-l-severity-critical",
+  medium: "border-l-severity-medium",
+  low: "border-l-severity-low",
 };
 
 /** The situation id first (so the case points back to DIP), then the real detections it combined. */
@@ -79,24 +88,19 @@ function CardShell({
   children?: React.ReactNode;
   actions: React.ReactNode;
 }) {
-  const band = riskBand(scoreOf(s));
   return (
     <div
       data-slot="dip-situation-card"
       onClick={onOpen}
       className={cn(
-        "grid cursor-pointer gap-3 rounded-xl border border-l-[3px] border-border bg-card p-3.5 transition-colors hover:bg-muted/30",
-        "grid-cols-[56px_1fr] md:grid-cols-[56px_1fr_auto] md:gap-4",
-        band.tone === "critical" ? "border-l-severity-critical" : band.tone === "warning" ? "border-l-warning" : "border-l-success"
+        "grid cursor-pointer grid-cols-1 gap-3 rounded-xl border border-l-[3px] border-border bg-card p-3.5 transition-colors hover:bg-muted/30",
+        "md:grid-cols-[1fr_auto] md:gap-4",
+        SEVERITY_EDGE[severityOf(s)]
       )}
     >
-      <div data-slot="dip-situation-card-score" className="self-start pt-1">
-        <RiskScore situation={s} />
-      </div>
-
       <div data-slot="dip-situation-card-body" className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <RiskBandBadge situation={s} />
+          <SituationSeverityBadge situation={s} />
           <StatusBadge tone="neutral" dot={false}>{USE_CASE_LABEL[s.useCase]}</StatusBadge>
           {s.status === "escalated" && <StatusBadge tone="success">Escalated · {s.caseId}</StatusBadge>}
           {!s.summary && <StatusBadge tone="violet" dot={false}>AI summary pending</StatusBadge>}
@@ -109,7 +113,6 @@ function CardShell({
           {s.title}
         </Button>
         <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">{s.summary ?? s.ruleSummary}</p>
-        {children}
         <p className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <MapPin className="size-3" />
@@ -121,12 +124,13 @@ function CardShell({
           </span>
           <span>{s.signals.length} detections combined</span>
         </p>
+        {children}
       </div>
 
       <div
         data-slot="dip-situation-card-actions"
         onClick={(e) => e.stopPropagation()}
-        className="col-span-2 flex flex-wrap gap-1.5 md:col-span-1 md:flex-col md:items-stretch md:self-start"
+        className="flex flex-wrap gap-1.5 md:flex-col md:items-stretch md:self-start"
       >
         {actions}
       </div>
@@ -145,20 +149,25 @@ export default function SituationsPage({
 }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const showDismissed = pathname === "/dip/dismissed";
+  const showDismissed = pathname === "/detection-feed/dip/dismissed";
 
   const createCase = useIncidentCasesStore((s) => s.createCase);
   const storeLinkEvents = useIncidentCasesStore((s) => s.linkEvents);
   const overrides = useDipStore((s) => s.overrides);
   const patch = useDipStore((s) => s.patch);
 
-  const [band, setBand] = React.useState<Band>("all");
+  const [filter, setFilter] = React.useState<Filter>("all");
   const [sites, setSites] = React.useState<string[]>([]);
   const [useCases, setUseCases] = React.useState<string[]>([]);
   const [search, setSearch] = React.useState("");
   const [showPilot, setShowPilot] = React.useState(true);
 
   const [drawerId, setDrawerId] = React.useState<string | null>(null);
+  /** Set when the card's recommendation strip opened the drawer — scrolls to that section. */
+  const [drawerFocus, setDrawerFocus] = React.useState<"recommendation" | undefined>(undefined);
+  const openDrawer = (id: string, focus?: "recommendation") => { setDrawerFocus(focus); setDrawerId(id); };
+  /* PROTOTYPE-ONLY: simulated live situations, as on the Detection Feed tab — the operator pulls them in. */
+  const [liveCount, setLiveCount] = React.useState(0);
   /** A detection opened from the situation drawer — stacks on top of it. */
   const [drawerEvent, setDrawerEvent] = React.useState<DetectionEvent | null>(null);
   const [escalateId, setEscalateId] = React.useState<string | null>(null);
@@ -172,15 +181,21 @@ export default function SituationsPage({
   const dismissed = React.useMemo(() => all.filter((s) => s.status === "dismissed"), [all]);
 
   const counts = React.useMemo(() => {
-    const c: Record<Band, number> = { all: open.length, high: 0, elevated: 0, low: 0 };
-    open.forEach((s) => { c[bandOf(s)] += 1; });
+    const c = {} as Record<Filter, number>;
+    KPIS.forEach((k) => { c[k.key] = open.filter((s) => matches(s, k.key)).length; });
     return c;
   }, [open]);
+
+  React.useEffect(() => {
+    if (forced !== "normal" || showDismissed) return;
+    const id = window.setInterval(() => setLiveCount((c) => c + 1), 8000);
+    return () => window.clearInterval(id);
+  }, [forced, showDismissed]);
 
   const visible = React.useMemo(() => {
     const q = search.trim().toLowerCase();
     return (showDismissed ? dismissed : open)
-      .filter((s) => showDismissed || band === "all" || bandOf(s) === band)
+      .filter((s) => showDismissed || matches(s, filter))
       .filter((s) => sites.length === 0 || sites.includes(s.site))
       .filter((s) => useCases.length === 0 || useCases.includes(s.useCase))
       .filter(
@@ -189,7 +204,7 @@ export default function SituationsPage({
           [s.id, s.title, s.areaDisplay, s.siteDisplay, s.summary ?? s.ruleSummary].some((v) => v.toLowerCase().includes(q))
       )
       .sort((a, b) => scoreOf(b) - scoreOf(a));
-  }, [open, dismissed, showDismissed, band, sites, useCases, search]);
+  }, [open, dismissed, showDismissed, filter, sites, useCases, search]);
 
   const filtered = sites.length > 0 || useCases.length > 0 || search.trim().length > 0;
   const clearFilters = () => { setSites([]); setUseCases([]); setSearch(""); };
@@ -227,9 +242,9 @@ export default function SituationsPage({
 
   const listLabel = showDismissed
     ? "dismissed"
-    : band === "all"
+    : filter === "all"
       ? "situations"
-      : BANDS.find((b) => b.key === band)?.label.toLowerCase();
+      : `${KPIS.find((k) => k.key === filter)?.label.toLowerCase()}`;
 
   return (
     <div data-slot="dip-page" className="space-y-section">
@@ -239,7 +254,7 @@ export default function SituationsPage({
             <PageHeader.Title>Dismissed Situations</PageHeader.Title>
           </PageHeader.Content>
           <PageHeader.Actions>
-            <Button variant="ghost" size="sm" className="gap-1.5 text-base" onClick={() => navigate("/dip")}>
+            <Button variant="ghost" size="sm" className="gap-1.5 text-base" onClick={() => navigate("/detection-feed/dip")}>
               <ArrowLeft className="size-3.5" />
               Back to DIP
             </Button>
@@ -248,7 +263,7 @@ export default function SituationsPage({
       ) : (
         <MainHeader
           dismissedCount={forced === "loading" ? null : dismissed.length}
-          onDismissed={() => navigate("/dip/dismissed")}
+          onDismissed={() => navigate("/detection-feed/dip/dismissed")}
         />
       )}
 
@@ -263,16 +278,16 @@ export default function SituationsPage({
           Each reason below tunes how DIP scores that area. Restore a situation if it was dismissed by mistake.
         </Banner>
       ) : (
-        <KpiGrid cols={4}>
-          {BANDS.map((b) => (
+        <KpiGrid cols={5}>
+          {KPIS.map((k) => (
             <KpiCard
-              key={b.key}
-              label={b.label}
-              value={forced === "loading" ? "—" : forced === "empty" ? 0 : counts[b.key]}
-              sub={b.sub}
-              tone={b.tone}
-              active={band === b.key && b.key !== "all"}
-              onClick={() => setBand(band === b.key ? "all" : b.key)}
+              key={k.key}
+              label={k.label}
+              value={forced === "loading" ? "—" : forced === "empty" ? 0 : counts[k.key]}
+              sub={k.sub}
+              tone={k.tone}
+              active={filter === k.key && k.key !== "all"}
+              onClick={() => setFilter(filter === k.key ? "all" : k.key)}
             />
           ))}
         </KpiGrid>
@@ -282,8 +297,8 @@ export default function SituationsPage({
         <ToolbarSearch value={search} onChange={setSearch} placeholder="Search situations…" />
         <FilterDropdown label="All sites" options={SITE_OPTIONS} selected={sites} onChange={setSites} className="w-full sm:w-44" />
         <FilterDropdown label="All use cases" options={USE_CASE_OPTIONS} selected={useCases} onChange={setUseCases} className="w-full sm:w-52" />
-        {(filtered || band !== "all") && !showDismissed && (
-          <Button variant="link" className="h-auto p-0 text-sm text-muted-foreground" onClick={() => { clearFilters(); setBand("all"); }}>
+        {(filtered || filter !== "all") && !showDismissed && (
+          <Button variant="link" className="h-auto p-0 text-sm text-muted-foreground" onClick={() => { clearFilters(); setFilter("all"); }}>
             Clear all
           </Button>
         )}
@@ -291,8 +306,22 @@ export default function SituationsPage({
 
       {forced === "normal" && visible.length > 0 && (
         <p data-slot="dip-page-list-header" className="px-1 text-base text-muted-foreground">
-          <strong className="text-foreground">{visible.length}</strong> {listLabel} · highest risk first
+          <strong className="text-foreground">{visible.length}</strong> {listLabel} · most severe first
         </p>
+      )}
+
+      {/* ── Live "N new situations" pill — same as the Detection Feed tab ─── */}
+      {forced === "normal" && !showDismissed && liveCount > 0 && (
+        <Button variant="outline" size="sm" data-slot="dip-page-live-pill"
+          onClick={() => {
+            toast.message(`Loaded ${liveCount} new situation${liveCount === 1 ? "" : "s"}`);
+            setLiveCount(0);
+          }}
+          className="mx-auto flex h-auto gap-2 rounded-full border border-info/40 bg-info/15 px-4 py-1.5 text-sm font-semibold text-info shadow-raised transition-colors hover:bg-info/25 hover:text-info dark:border-info/40 dark:bg-info/15 dark:hover:bg-info/25"
+        >
+          <Zap className="size-3.5" />
+          {liveCount} new situation{liveCount === 1 ? "" : "s"} — click to show
+        </Button>
       )}
 
       {forced === "loading" ? (
@@ -303,11 +332,11 @@ export default function SituationsPage({
         <EmptyState
           data-slot="dip-page-empty"
           icon={showDismissed ? Trash2 : Radar}
-          title={showDismissed ? "No dismissed situations" : EMPTY_COPY[forced === "empty" ? "all" : band].title}
+          title={showDismissed ? "No dismissed situations" : EMPTY_COPY[forced === "empty" ? "all" : filter].title}
           description={
             showDismissed
               ? "Situations you dismiss — and why — show here."
-              : EMPTY_COPY[forced === "empty" ? "all" : band].description
+              : EMPTY_COPY[forced === "empty" ? "all" : filter].description
           }
           action={forced === "empty" ? <Button size="sm" variant="outline" onClick={onResolveForced}>Show sample data</Button> : undefined}
         />
@@ -325,7 +354,7 @@ export default function SituationsPage({
               <CardShell
                 key={s.id}
                 situation={s}
-                onOpen={() => setDrawerId(s.id)}
+                onOpen={() => openDrawer(s.id)}
                 actions={
                   <Button
                     variant="outline"
@@ -349,7 +378,7 @@ export default function SituationsPage({
               <CardShell
                 key={s.id}
                 situation={s}
-                onOpen={() => setDrawerId(s.id)}
+                onOpen={() => openDrawer(s.id)}
                 actions={
                   s.status === "escalated" ? (
                     <Button variant="outline" size="sm" className="text-xs" onClick={() => viewCase(s)}>
@@ -370,7 +399,7 @@ export default function SituationsPage({
                   )
                 }
               >
-                <FactorChips situation={s} />
+                <RecommendationStrip situation={s} onOpen={() => openDrawer(s.id, "recommendation")} />
               </CardShell>
             )
           )}
@@ -392,6 +421,7 @@ export default function SituationsPage({
           setDrawerId(null);
         }}
         onOpenEvent={setDrawerEvent}
+        focus={drawerFocus}
       />
 
       <EventDrawer
@@ -409,14 +439,13 @@ export default function SituationsPage({
         onConfirm={(data) => {
           if (!escalateSituation) return;
           const s = escalateSituation;
-          const score = scoreOf(s);
           const caseId = createCase({
             title: data.title,
             severity: data.severity,
             site: s.site,
             siteDisplay: s.siteDisplay,
             assignedTo: data.assignee,
-            notes: [`Escalated from DIP situation ${s.id} — risk ${score} (${riskBand(score).label}).`, data.notes.trim()]
+            notes: [`Escalated from DIP situation ${s.id} — ${SEVERITY_LABEL[severityOf(s)]}.`, data.notes.trim()]
               .filter(Boolean)
               .join("\n\n"),
             incidentIds: caseIncidentIds(s),
@@ -475,25 +504,30 @@ export default function SituationsPage({
   );
 }
 
+/** Same header as the Detection Feed tab — title, Live, Dismissed, then the DIP / Detection Feed tabs — so switching tabs doesn't jump. */
 function MainHeader({ dismissedCount, onDismissed }: { dismissedCount: number | null; onDismissed: () => void }) {
   return (
     <PageHeader>
       <PageHeader.Content>
         <PageHeader.Title>
           <span className="flex items-center gap-2.5">
-            DIP
-            <StatusBadge tone="success">Live</StatusBadge>
+            Detection Feed
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/15 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-success">
+              <span className="size-1.5 animate-pulse rounded-full bg-success" />
+              Live
+            </span>
           </span>
         </PageHeader.Title>
       </PageHeader.Content>
-      {dismissedCount !== null && (
-        <PageHeader.Actions>
+      <PageHeader.Actions>
+        {dismissedCount !== null && (
           <Button variant="ghost" size="sm" className="gap-1.5 text-base" onClick={onDismissed}>
             <Trash2 className="size-3.5" />
             Dismissed ({dismissedCount})
           </Button>
-        </PageHeader.Actions>
-      )}
+        )}
+        <ViewTabs />
+      </PageHeader.Actions>
     </PageHeader>
   );
 }

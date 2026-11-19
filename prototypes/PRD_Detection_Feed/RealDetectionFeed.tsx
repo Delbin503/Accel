@@ -545,7 +545,13 @@ const DATE_PRESETS: { key: DatePreset; label: string; display: string }[] = [
 export default function DetectionFeedPage({
   forced = "normal",
   onResolveForced = () => {},
-}: { forced?: ForcedState; onResolveForced?: () => void }) {
+  headerActions,
+}: {
+  forced?: ForcedState;
+  onResolveForced?: () => void;
+  /** Extra controls at the end of the page header's actions (the DIP / Detection Feed tabs). */
+  headerActions?: React.ReactNode;
+}) {
   const navigate = useNavigate();
   const { createCase, linkEvents: storeLinkEvents } = useIncidentCasesStore();
 
@@ -825,17 +831,20 @@ export default function DetectionFeedPage({
             </span>
           </PageHeader.Title>
         </PageHeader.Content>
-        {forced !== "loading" && (
+        {(forced !== "loading" || headerActions) && (
           <PageHeader.Actions>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-1.5 text-base"
-              onClick={() => navigate("/detection-feed/dismissed")}
-            >
-              <Trash2 className="size-3.5" />
-              Dismissed ({dismissedIds.size + MOCK_DISMISSED.length})
-            </Button>
+            {forced !== "loading" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="gap-1.5 text-base"
+                onClick={() => navigate("/detection-feed/dismissed")}
+              >
+                <Trash2 className="size-3.5" />
+                Dismissed ({dismissedIds.size + MOCK_DISMISSED.length})
+              </Button>
+            )}
+            {headerActions}
           </PageHeader.Actions>
         )}
       </PageHeader>

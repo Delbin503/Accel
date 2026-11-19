@@ -1,35 +1,15 @@
 import { MOCK_EVENTS } from "@/mocks/detectionFeed";
 import { eventImage } from "@/mocks/detectionImages";
-import type { DetectionEvent } from "@/types/detection";
+import type { DetectionEvent, Severity } from "@/types/detection";
 import { ALERT_AT, CLEAR_BELOW, scoreOf, type Situation } from "./data";
 
-/** Text colour for a score: alerting / in the 50–79 band / below the clear line. */
-export function scoreTextClass(score: number) {
-  return score >= ALERT_AT ? "text-severity-critical" : score >= CLEAR_BELOW ? "text-warning" : "text-success";
+/** Severity, on the Detection Feed's scale: Critical (80+), Medium (50–79), Low (below 50). */
+export function severityOf(s: Pick<Situation, "behaviour" | "context">): Severity {
+  const score = scoreOf(s);
+  return score >= ALERT_AT ? "critical" : score >= CLEAR_BELOW ? "medium" : "low";
 }
 
-/** Risk band for a score — label + StatusBadge tone. */
-export function riskBand(score: number): { label: string; tone: "critical" | "warning" | "success" } {
-  if (score >= ALERT_AT) return { label: "High risk", tone: "critical" };
-  if (score >= CLEAR_BELOW) return { label: "Elevated", tone: "warning" };
-  return { label: "Low risk", tone: "success" };
-}
-
-/** Headline numbers for the drawer's risk panel, read from the score history. */
-export function riskStats(s: Situation) {
-  const h = s.history;
-  const last = h[h.length - 1];
-  const prev = h.length > 1 ? h[h.length - 2] : last;
-  const peak = h.reduce((best, p) => (p.score > best.score ? p : best), h[0]);
-  const firstAlert = h.find((p) => p.score >= ALERT_AT);
-  return {
-    delta: last.score - prev.score,
-    deltaSince: prev.t,
-    peak: peak.score,
-    peakAt: peak.t,
-    firstAlertAt: firstAlert?.t ?? null,
-  };
-}
+export const SEVERITY_LABEL: Record<Severity, string> = { critical: "Critical", medium: "Medium", low: "Low" };
 
 /** The first captured frame among the situation's signals, if any. */
 export function keyFrame(situation: Situation): string | undefined {
@@ -104,7 +84,7 @@ export function asEvent(s: Situation): DetectionEvent {
     ...base,
     id: s.id,
     status: "pending",
-    severity: scoreOf(s) >= ALERT_AT ? "critical" : "medium",
+    severity: severityOf(s),
     typeLabel: s.title,
     summary: s.summary ?? s.ruleSummary,
     site: s.site,

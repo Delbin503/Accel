@@ -1,9 +1,9 @@
-import type * as React from "react";
+import * as React from "react";
 import { ListChecks, MapPin, RotateCcw, Sparkles } from "lucide-react";
 import type { DetectionEvent } from "@/types/detection";
 import { signalEvents } from "./helpers";
 import { DetectionCard } from "./DetectionCard";
-import { RecommendationPanel, RiskScorePanel } from "./RiskPanels";
+import { RecommendationPanel } from "./Recommendation";
 import { Button } from "@accel/ui/components/ui/button";
 import { Skeleton } from "@accel/ui/components/ui/skeleton";
 import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
@@ -18,7 +18,7 @@ import {
   DetailDrawerTitle,
 } from "@accel/ui/components/shared/DetailDrawer";
 import { USE_CASE_LABEL, formatMinutes, type Situation } from "./data";
-import { EntityGrid, RiskBandBadge, RuleMatch, ScoreBreakdown, SituationThumb } from "./parts";
+import { EntityGrid, SituationSeverityBadge, SituationThumb } from "./parts";
 
 interface SituationDrawerProps {
   situation: Situation | null;
@@ -32,6 +32,8 @@ interface SituationDrawerProps {
   /** Replaces the footer's actions — e.g. opened from an Incident Case, where escalating again makes no sense. */
   footer?: React.ReactNode;
   onOpenEvent: (event: DetectionEvent) => void;
+  /** Scroll to a section when the drawer opens — the card's recommendation strip opens it at "recommendation". */
+  focus?: "recommendation";
 }
 
 export function SituationDrawer({
@@ -45,7 +47,18 @@ export function SituationDrawer({
   onRestore,
   footer,
   onOpenEvent,
+  focus,
 }: SituationDrawerProps) {
+  const id = s?.id;
+  React.useEffect(() => {
+    if (!open || focus !== "recommendation") return;
+    /* Wait for the drawer to mount and slide in, then bring the section into view. */
+    const t = window.setTimeout(() => {
+      document.querySelector('[data-slot="dip-drawer-recommendation"]')?.scrollIntoView({ block: "start", behavior: "smooth" });
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [open, focus, id]);
+
   if (!s) return null;
   const events = signalEvents(s);
 
@@ -53,7 +66,7 @@ export function SituationDrawer({
     <DetailDrawer open={open} onOpenChange={(v) => !v && onClose()} size="lg">
       <DetailDrawerHeader data-slot="dip-drawer-header">
         <div className="flex flex-wrap items-center gap-1.5">
-          <RiskBandBadge situation={s} />
+          <SituationSeverityBadge situation={s} />
           <StatusBadge tone="neutral" dot={false}>{USE_CASE_LABEL[s.useCase]}</StatusBadge>
           {s.status === "escalated" && <StatusBadge tone="success">Escalated · {s.caseId}</StatusBadge>}
         </div>
@@ -66,11 +79,6 @@ export function SituationDrawer({
       </DetailDrawerHeader>
 
       <DetailDrawerBody data-slot="dip-drawer-body">
-        {/* ── Score + trend ─────────────────────────────────────────── */}
-        <DetailDrawerSection data-slot="dip-drawer-score" title="Risk score">
-          <RiskScorePanel situation={s} />
-        </DetailDrawerSection>
-
         {/* ── Why this is flagged ───────────────────────────────────── */}
         <DetailDrawerSection
           data-slot="dip-drawer-why"
@@ -116,16 +124,6 @@ export function SituationDrawer({
           action={<StatusBadge tone="violet" dot={false}>AI-suggested</StatusBadge>}
         >
           <RecommendationPanel key={s.id} situation={s} />
-        </DetailDrawerSection>
-
-        {/* ── What drove the score ──────────────────────────────────── */}
-        <DetailDrawerSection data-slot="dip-drawer-breakdown" title="What drove the score">
-          <ScoreBreakdown situation={s} />
-        </DetailDrawerSection>
-
-        {/* ── Correlation ───────────────────────────────────────────── */}
-        <DetailDrawerSection data-slot="dip-drawer-rule" title="Signals combined">
-          <RuleMatch situation={s} />
         </DetailDrawerSection>
 
         {/* ── Entities (object graph) ───────────────────────────────── */}

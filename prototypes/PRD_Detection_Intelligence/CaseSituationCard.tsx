@@ -9,13 +9,13 @@ import { DetailDrawerFooterStart } from "@accel/ui/components/shared/DetailDrawe
 import { cn } from "@accel/ui/lib/utils";
 import { EventDrawer } from "@/pages/detection-feed/EventDrawer";
 import type { DetectionEvent } from "@/types/detection";
-import { SITUATIONS, USE_CASE_LABEL, formatMinutes, scoreOf } from "./data";
-import { riskBand } from "./helpers";
-import { RiskBandBadge, RiskScore } from "./parts";
+import { SITUATIONS, USE_CASE_LABEL, formatMinutes } from "./data";
+import { severityOf } from "./helpers";
+import { SituationSeverityBadge } from "./parts";
 import { useDipStore } from "./store";
 import { SituationDrawer } from "./SituationDrawer";
 
-const EDGE = { critical: "border-l-severity-critical", warning: "border-l-warning", success: "border-l-success" } as const;
+const EDGE = { critical: "border-l-severity-critical", medium: "border-l-severity-medium", low: "border-l-severity-low" } as const;
 
 /**
  * The DIP situation an Incident Case was raised from, shown in the case drawer.
@@ -31,7 +31,6 @@ export function CaseSituationCard({ id }: { id: string }) {
   const [event, setEvent] = React.useState<DetectionEvent | null>(null);
   if (!base) return null;
   const s = { ...base, ...override };
-  const band = riskBand(scoreOf(s));
 
   return (
     <>
@@ -41,20 +40,17 @@ export function CaseSituationCard({ id }: { id: string }) {
         onClick={() => setOpen(true)}
         aria-label={`DIP situation ${s.id}: ${s.title} — view details`}
         className={cn(
-          "grid w-full grid-cols-[48px_1fr_auto] items-start gap-3 rounded-xl border border-l-[3px] border-border bg-card p-3 text-left transition-colors hover:bg-muted/30",
-          EDGE[band.tone]
+          "grid w-full grid-cols-[1fr_auto] items-start gap-3 rounded-xl border border-l-[3px] border-border bg-card p-3 text-left transition-colors hover:bg-muted/30",
+          EDGE[severityOf(s)]
         )}
       >
-        <span className="pt-0.5">
-          <RiskScore situation={s} />
-        </span>
         <span className="min-w-0 space-y-1.5">
           <span className="flex flex-wrap items-center gap-1.5">
             <StatusBadge tone="violet" dot={false} className="gap-1">
               <Sparkles className="size-3" />
               DIP
             </StatusBadge>
-            <RiskBandBadge situation={s} />
+            <SituationSeverityBadge situation={s} />
             <StatusBadge tone="neutral" dot={false}>{USE_CASE_LABEL[s.useCase]}</StatusBadge>
           </span>
           <span className="block text-sm font-semibold text-foreground">{s.title}</span>
@@ -94,7 +90,7 @@ export function CaseSituationCard({ id }: { id: string }) {
             <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
               Back to case
             </Button>
-            <Button size="sm" className="gap-1.5" onClick={() => navigate("/dip")}>
+            <Button size="sm" className="gap-1.5" onClick={() => navigate("/detection-feed/dip")}>
               <Sparkles className="size-3.5" />
               Open in DIP
             </Button>

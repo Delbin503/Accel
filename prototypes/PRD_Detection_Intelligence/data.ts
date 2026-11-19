@@ -93,6 +93,8 @@ export interface Situation {
   entities: SituationEntity[];
   /** Suggested next steps for the operator, most urgent first. AI-suggested — the operator decides. */
   recommendation: string[];
+  /** The first step in a few words, shown on the card ("Hold Gantry 3 · dispatch to Corridor-E"). */
+  nextAction: string;
   /** Set when an operator dismissed it — the feedback DIP learns from. */
   dismissal?: { reason: string; by: string; at: string; notes?: string };
 }
@@ -158,7 +160,20 @@ function curve(start: string, stepMin: number, points: number[], s: Pick<Situati
 
 /* ─── Situations ───────────────────────────────────────────────────────── */
 
-type Draft = Omit<Situation, "history" | "recommendation"> & { curve: { start: string; step: number; points: number[] } };
+type Draft = Omit<Situation, "history" | "recommendation" | "nextAction"> & { curve: { start: string; step: number; points: number[] } };
+
+/* The first step, short, for the card. */
+const NEXT_ACTIONS: Record<string, string> = {
+  "SIT-0519-014": "Send a patrol to Loading Bay A · approach from the yard side",
+  "SIT-0519-011": "Lock down Armoury-B · alert the armed response team",
+  "SIT-0519-012": "Confirm with PER-U-7790's supervisor · send a guard to Server Room 3",
+  "SIT-0519-009": "Cordon 50 m around the Main Gate · call the police liaison",
+  "SIT-0518-021": "Add the 22:12–22:31 clip to CASE-2026-0142",
+  "SIT-0518-018": "Keep watching Parking P1 · patrol if they return",
+  "SIT-0519-006": "Remind the Loading Bay A guard of the pat-down SOP",
+  "SIT-0519-004": "No action needed · dismiss so DIP learns",
+  "SIT-0518-016": "Confirm the night cleaner's shift with facilities",
+};
 
 /* Suggested next steps per situation (from the SOP for the use case + what DIP saw). */
 const RECOMMENDATIONS: Record<string, string[]> = {
@@ -568,6 +583,7 @@ export const SITUATIONS: Situation[] = DRAFTS.map(({ curve: c, ...s }) => ({
   ...s,
   history: curve(c.start, c.step, c.points, s),
   recommendation: RECOMMENDATIONS[s.id] ?? [],
+  nextAction: NEXT_ACTIONS[s.id] ?? RECOMMENDATIONS[s.id]?.[0] ?? "",
 }));
 
 export const SITE_OPTIONS = Array.from(new Map(SITUATIONS.map((s) => [s.site, s.siteDisplay])).entries()).map(
