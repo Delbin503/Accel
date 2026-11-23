@@ -12,6 +12,7 @@ import {
   Check,
   Link2,
   CheckSquare,
+  Download,
 } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
 import { Input } from "@accel/ui/components/ui/input";
@@ -339,12 +340,14 @@ function SelectionBar({
   count,
   onClear,
   onDismissAll,
+  onExportAll,
   onLinkAll,
   onEscalateAll,
 }: {
   count: number;
   onClear: () => void;
   onDismissAll: () => void;
+  onExportAll: () => void;
   onLinkAll: () => void;
   onEscalateAll: () => void;
 }) {
@@ -380,6 +383,15 @@ function SelectionBar({
         >
           <Trash2 className="size-3.5" />
           Dismiss
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-1.5 text-sm"
+          onClick={onExportAll}
+        >
+          <Download className="size-3.5" />
+          Export Clip
         </Button>
         <Button
           variant="outline"
@@ -808,6 +820,11 @@ export default function DetectionFeedPage() {
         count={selectedIds.size}
         onClear={() => setSelectedIds(new Set())}
         onDismissAll={() => setDismissEventId("__batch__")}
+        onExportAll={() =>
+          toast.success(`Exporting ${selectedIds.size} clip${selectedIds.size > 1 ? "s" : ""}`, {
+            description: "Selected event clips are being prepared.",
+          })
+        }
         onLinkAll={() => {
           const selectedArr = allEvents.filter((e) => selectedIds.has(e.id));
           const sites = [...new Set(selectedArr.map((e) => e.site))];
@@ -842,6 +859,13 @@ export default function DetectionFeedPage() {
         onClose={() => setDrawerEventId(null)}
         onEscalate={() => drawerEvent && setEscalateEventId(drawerEvent.id)}
         onDismiss={() => drawerEvent && setDismissEventId(drawerEvent.id)}
+        onLink={() => drawerEvent && openLinkModal(drawerEvent.id)}
+        onExportClip={() =>
+          drawerEvent &&
+          toast.success("Exporting clip", {
+            description: `${drawerEvent.id} · ${drawerEvent.camera}`,
+          })
+        }
       />
 
       {/* ── Escalate modal ───────────────────────────────────────────────── */}

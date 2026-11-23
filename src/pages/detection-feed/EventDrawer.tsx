@@ -1,6 +1,12 @@
 import * as React from "react";
-import { Play, Settings, Sparkles, ChevronDown, ChevronUp } from "lucide-react";
+import { Play, Settings, Sparkles, ChevronDown, ChevronUp, Download, FolderPlus, Link2 } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@accel/ui/components/ui/dropdown-menu";
 import {
   DetailDrawer,
   DetailDrawerBody,
@@ -466,9 +472,13 @@ interface EventDrawerProps {
   onClose: () => void;
   onEscalate: () => void;
   onDismiss: () => void;
+  /** When set, Escalate and Link are merged into an "Update Case" menu. */
+  onLink?: () => void;
+  /** When set, the footer shows an "Export Clip" action. */
+  onExportClip?: () => void;
 }
 
-export function EventDrawer({ event, open, onClose, onEscalate, onDismiss }: EventDrawerProps) {
+export function EventDrawer({ event, open, onClose, onEscalate, onDismiss, onLink, onExportClip }: EventDrawerProps) {
   const [viewEntity, setViewEntity] = React.useState<AnyEntity | null>(null);
 
   // Close the entity sub-drawer when a different event is shown (adjusted
@@ -587,6 +597,46 @@ export function EventDrawer({ event, open, onClose, onEscalate, onDismiss }: Eve
             <Button variant="outline" size="sm">
               View {event.caseId} →
             </Button>
+          ) : onLink ? (
+            /* Non-modal so choosing an item can close the drawer and open the
+               case modal without leaving the page's pointer events locked. */
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" className="gap-1.5">
+                  Update Case
+                  <ChevronDown className="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                data-slot="event-drawer-update-case-menu"
+                align="start"
+                side="top"
+                className="z-[var(--z-popover)] w-48"
+              >
+                <DropdownMenuItem
+                  className="gap-2"
+                  onSelect={() => {
+                    onClose();
+                    onEscalate();
+                  }}
+                >
+                  <FolderPlus className="size-4" />
+                  Escalate New Case
+                </DropdownMenuItem>
+                {event.status !== "escalated" && (
+                  <DropdownMenuItem
+                    className="gap-2"
+                    onSelect={() => {
+                      onClose();
+                      onLink();
+                    }}
+                  >
+                    <Link2 className="size-4" />
+                    Link Existing Case
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : (
             <Button
               size="sm"
@@ -598,13 +648,19 @@ export function EventDrawer({ event, open, onClose, onEscalate, onDismiss }: Eve
               Escalate New Case
             </Button>
           )}
-          {event.status !== "escalated" && (
+          {!onLink && event.status !== "escalated" && (
             <Button
               variant="outline"
               size="sm"
               onClick={() => {}}
             >
               Link Existing Case
+            </Button>
+          )}
+          {onExportClip && (
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={onExportClip}>
+              <Download className="size-3.5" />
+              Export Clip
             </Button>
           )}
         </DetailDrawerFooterStart>
