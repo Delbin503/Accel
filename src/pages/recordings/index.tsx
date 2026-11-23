@@ -414,13 +414,15 @@ function PlayRow({ rec, title, onPlay, selected, onSelect }: {
   );
 }
 
-export function RecordingDrawer({ rec, open, bookmarked, onClose, onDelete, onExport, onToggleBookmark, onPlay }: {
+export function RecordingDrawer({ rec, open, bookmarked, onClose, onDelete, onExport, onEnhance, onToggleBookmark, onPlay }: {
   rec: DayRecording | null;
   open: boolean;
   bookmarked: boolean;
   onClose: () => void;
   onDelete: () => void;
   onExport: (items: DayRecording[]) => void;
+  /** Opens Video Enhancement on the videos ticked in the drawer. */
+  onEnhance: (items: DayRecording[]) => void;
   onToggleBookmark: () => void;
   onPlay: (rec: DayRecording) => void;
 }) {
@@ -565,18 +567,28 @@ export function RecordingDrawer({ rec, open, bookmarked, onClose, onDelete, onEx
       </DetailDrawerBody>
 
       <DetailDrawerFooter data-slot="recording-drawer-footer">
-        {bookmarked && (
-          <DetailDrawerFooterStart>
-            <p className="inline-flex items-center gap-1.5 text-xs text-warning">
-              <Lock className="size-3" />
+        <DetailDrawerFooterStart className="min-w-0">
+          <Button
+            variant="outline"
+            disabled={bookmarked}
+            aria-label={bookmarked ? `${rec.id} is bookmarked and cannot be deleted` : "Delete recording"}
+            className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
+            onClick={onDelete}
+          >
+            <Trash2 className="size-3.5" />
+            Delete Recording
+          </Button>
+          {bookmarked && (
+            <p className="inline-flex min-w-0 items-center gap-1.5 text-xs text-warning">
+              <Lock className="size-3 shrink-0" />
               Bookmarked — remove the bookmark before it can be deleted.
             </p>
-          </DetailDrawerFooterStart>
-        )}
-        {/* Export is never blocked by a bookmark — it takes a copy, it does not remove anything. */}
+          )}
+        </DetailDrawerFooterStart>
+        {/* Export and Enhance are never blocked by a bookmark — neither changes the original. */}
         <Button
           variant="outline"
-          className="gap-1.5"
+          className="shrink-0 gap-1.5"
           disabled={chosen.length === 0}
           onClick={() => onExport(chosen)}
           aria-label={chosen.length === 0 ? "Select a recording to export" : `Export ${chosen.length} recording${chosen.length === 1 ? "" : "s"} from ${rec.id} as a zip`}
@@ -585,14 +597,13 @@ export function RecordingDrawer({ rec, open, bookmarked, onClose, onDelete, onEx
           Export{multi && ` (${chosen.length})`}
         </Button>
         <Button
-          variant="outline"
-          disabled={bookmarked}
-          aria-label={bookmarked ? `${rec.id} is bookmarked and cannot be deleted` : "Delete recording"}
-          className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
-          onClick={onDelete}
+          className="shrink-0 gap-1.5"
+          disabled={chosen.length === 0}
+          onClick={() => onEnhance(chosen)}
+          aria-label={chosen.length === 0 ? "Select a recording to enhance" : `Enhance ${chosen.length} recording${chosen.length === 1 ? "" : "s"} from ${rec.id}`}
         >
-          <Trash2 className="size-3.5" />
-          Delete Recording
+          <Sparkles className="size-3.5" />
+          Enhance{multi && ` (${chosen.length})`}
         </Button>
       </DetailDrawerFooter>
     </DetailDrawer>
@@ -1074,6 +1085,9 @@ export default function RecordingsPage({
         onClose={() => setDrawerId(null)}
         onDelete={() => drawerRec && requestDelete([drawerRec.id])}
         onExport={(items) => drawerRec && setExportTarget({ rec: drawerRec, items })}
+        onEnhance={(items) =>
+          drawerRec && navigate(enhancePath, { state: { recordingId: drawerRec.id, fileIds: items.map((i) => i.id) } })
+        }
         onToggleBookmark={() => drawerRec && toggleBookmark(drawerRec.id)}
         onPlay={(r) => setPlaying(r)}
       />

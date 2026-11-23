@@ -1,15 +1,10 @@
 import * as React from "react";
 import { ItemButton } from "@accel/ui/components/ui/item";
 import {
-  CircleDot,
   Maximize2,
   Pause,
   Play,
-  RotateCcw,
-  RotateCw,
   Video,
-  Volume2,
-  VolumeX,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -18,20 +13,14 @@ import { DialogTitle } from "@accel/ui/components/ui/dialog";
 import { cn } from "@accel/ui/lib/utils";
 import { RECORDING_TYPES, TONE_CLASSES } from "@/lib/recordingTypes";
 import { IconButton, PlaybackSettingsMenu, ZoomSurface } from "@accel/ui/components/shared/PlaybackControls";
-import { LIVE_STATE, NO_ZOOM, isZoomed, zoomPercent, zoomTransform, type PlaybackState } from "@accel/ui/lib/playback";
+import { NO_ZOOM, isZoomed, zoomPercent, zoomTransform } from "@accel/ui/lib/playback";
 import { periodsFor, type DayRecording } from "@/mocks/dayRecordings";
+import { RecordingPlaybackBar } from "./RecordingPlaybackBar";
+import { fmtClock, useRecordingPlayback } from "./recordingPlayback";
 
 /* The player is a pop-up now, not the first thing in the drawer — a camera-day
    holds several recordings, so there is no single video to lead with. The
    drawer lists the day's recordings and this opens the one you pick. */
-
-function fmtClock(sec: number): string {
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = sec % 60;
-  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
 
 /* Mounted under a key of the recording id, so picking a different recording
    starts a fresh player instead of resetting one through an effect. */
@@ -42,31 +31,12 @@ function PlayerBody({ recording, zoomArmed, setZoomArmed }: {
   zoomArmed: boolean;
   setZoomArmed: (v: boolean) => void;
 }) {
-  const [currentSec, setCurrentSec] = React.useState(0);
-  const [isPlaying, setIsPlaying] = React.useState(false);
-  /* Same state shape the live tiles use, so the controls behave identically. */
-  const [pb, setPb] = React.useState<PlaybackState>(LIVE_STATE);
-
   const totalSec = recording.durationMinutes * 60;
-
-  React.useEffect(() => {
-    if (!isPlaying || totalSec === 0) return;
-    const id = setInterval(() => {
-      setCurrentSec((s) => {
-        if (s >= totalSec) {
-          setIsPlaying(false);
-          return totalSec;
-        }
-        return s + 30;
-      });
-    }, 500 / pb.speed);
-    return () => clearInterval(id);
-  }, [isPlaying, totalSec, pb.speed]);
+  const { currentSec, setCurrentSec, isPlaying, setIsPlaying, pb, setPb } = useRecordingPlayback(totalSec);
 
   const def = RECORDING_TYPES.find((t) => t.id === recording.type) ?? RECORDING_TYPES[0];
   const tone = TONE_CLASSES[def.tone];
   const periods = periodsFor(recording);
-  const progress = totalSec > 0 ? (currentSec / totalSec) * 100 : 0;
 
   function seekTo(fraction: number) {
     setCurrentSec(Math.round(Math.min(1, Math.max(0, fraction)) * totalSec));
@@ -136,69 +106,17 @@ function PlayerBody({ recording, zoomArmed, setZoomArmed }: {
             )}
 
             {/* Overlay controls — the same bar the live tiles carry. */}
-            <div data-slot="recording-player-controls" className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-1 bg-gradient-to-t from-scrim/90 via-scrim/70 to-transparent px-3 pb-2 pt-8">
-              <div className="flex items-center justify-between gap-2 text-3xs text-media-foreground/70">
-                <span className="font-mono">{recording.startsAtDisplay}</span>
-                <span className="inline-flex items-center gap-1">
-                  <CircleDot className="size-3 text-success" />
-                  <strong className="text-media-foreground">{periods.length}</strong> detected period{periods.length === 1 ? "" : "s"}
-                </span>
-                <span className="font-mono">{recording.endsAtDisplay}</span>
-              </div>
-
-              <div
-                role="slider"
-                tabIndex={0}
-                aria-label="Playback position"
-                aria-valuemin={0}
-                aria-valuemax={totalSec}
-                aria-valuenow={currentSec}
-                aria-valuetext={fmtClock(currentSec)}
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  seekTo((e.clientX - r.left) / r.width);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowLeft") { e.preventDefault(); setCurrentSec((c) => Math.max(0, c - 30)); }
-                  if (e.key === "ArrowRight") { e.preventDefault(); setCurrentSec((c) => Math.min(totalSec, c + 30)); }
-                }}
-                className="group/track relative flex h-4 w-full cursor-pointer items-center"
-              >
-                <div className="absolute inset-x-0 h-1 rounded-full bg-media-foreground/25" />
-                <div className="absolute left-0 h-1 rounded-full bg-severity-critical" style={{ width: `${progress}%` }} />
-                {periods.map((p) => (
-                  <span key={p.label + p.at} title={p.label}
-                    className={cn("absolute size-1.5 -translate-x-1/2 rounded-full",
-                      p.tone === "info" && "bg-info",
-                      p.tone === "warning" && "bg-warning",
-                      p.tone === "critical" && "bg-severity-critical")}
-                    style={{ left: `${p.at * 100}%` }} />
-                ))}
-                <span className="absolute size-3 -translate-x-1/2 scale-0 rounded-full bg-severity-critical transition-transform group-hover/track:scale-100"
-                  style={{ left: `${progress}%` }} />
-              </div>
-
-              <div className="flex items-center gap-1">
-                <IconButton label="Back 30 seconds" onClick={() => setCurrentSec((c) => Math.max(0, c - 30))}>
-                  <RotateCcw className="size-4" />
-                </IconButton>
-                <IconButton label={isPlaying ? "Pause" : "Play"} onClick={() => setIsPlaying((v) => !v)}>
-                  {isPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
-                </IconButton>
-                <IconButton label="Forward 30 seconds" onClick={() => setCurrentSec((c) => Math.min(totalSec, c + 30))}>
-                  <RotateCw className="size-4" />
-                </IconButton>
-                <IconButton label={pb.muted ? "Unmute" : "Mute"} onClick={() => setPb((c) => ({ ...c, muted: !c.muted }))}>
-                  {pb.muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
-                </IconButton>
-                <span className="ml-1 font-mono text-3xs text-media-foreground/85">
-                  {fmtClock(currentSec)} / {recording.durationDisplay}
-                </span>
-
-                <div className="ml-auto flex items-center gap-0.5">
-                  {pb.speed !== 1 && (
-                    <span className="rounded bg-media-foreground/15 px-1 font-mono text-3xs font-semibold text-media-foreground">{pb.speed}×</span>
-                  )}
+            <RecordingPlaybackBar
+              recording={recording}
+              currentSec={currentSec}
+              onSeek={setCurrentSec}
+              isPlaying={isPlaying}
+              onTogglePlay={() => setIsPlaying((v) => !v)}
+              pb={pb}
+              onPbChange={(next) => setPb((c) => ({ ...c, ...next }))}
+              className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-scrim/90 via-scrim/70 to-transparent px-3 pb-2 pt-8"
+              actions={
+                <>
                   {isZoomed(pb.zoom) && (
                     <span className="rounded bg-media-foreground/15 px-1 font-mono text-3xs font-semibold text-media-foreground">
                       {zoomPercent(pb.zoom)}
@@ -220,9 +138,9 @@ function PlayerBody({ recording, zoomArmed, setZoomArmed }: {
                   <IconButton label="Fullscreen">
                     <Maximize2 className="size-4" />
                   </IconButton>
-                </div>
-              </div>
-            </div>
+                </>
+              }
+            />
           </div>
         </div>
 

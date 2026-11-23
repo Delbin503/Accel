@@ -9,13 +9,16 @@ import { Slider } from "@accel/ui/components/ui/slider";
 import { Switch } from "@accel/ui/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
 import { SectionCard } from "@accel/ui/components/shared/SectionCard";
+import { PlaybackSettingsMenu } from "@accel/ui/components/shared/PlaybackControls";
 import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { cn } from "@accel/ui/lib/utils";
-import { ALL_RECORDINGS, cameraDayFiles } from "@/mocks/dayRecordings";
+import { ALL_RECORDINGS, cameraDayFiles, type DayRecording } from "@/mocks/dayRecordings";
 import { useNvrDefaultsStore } from "@/stores/useNvrDefaultsStore";
 import { cameraFrame } from "@/mocks/cameraFrames";
+import { RecordingPlaybackBar } from "@/pages/recordings/RecordingPlaybackBar";
+import { useRecordingPlayback } from "@/pages/recordings/recordingPlayback";
 import { CropOverlay } from "./CropOverlay";
-import { ExportEnhancedModal } from "./ExportEnhancedModal";
+import { ExportEnhancedModal, type ExportableRecording } from "./ExportEnhancedModal";
 import { TypeChip } from "./TypeChip";
 import { useDownloadsStore } from "@/stores/useDownloadsStore";
 import {
@@ -42,7 +45,7 @@ const NEUTRAL: Enhancement = {
   sharpness: 0,
 };
 
-/** What one recording has been given. Each recording opened keeps its own. */
+/** What one video file has been given. Every video keeps its own. */
 interface RecordingSettings {
   enh: Enhancement;
   /** The saved crop switched on for it, if any. */
@@ -166,12 +169,34 @@ function CroppedFrame({ src, filter, rect }: { src: string | undefined; filter: 
   );
 }
 
+/** The timeline under the frame. Keyed by video, so each one starts at its beginning. */
+function VideoPlayerBar({ video }: { video: DayRecording }) {
+  const { currentSec, setCurrentSec, isPlaying, setIsPlaying, pb, setPb } = useRecordingPlayback(video.durationMinutes * 60);
+  return (
+    <RecordingPlaybackBar
+      recording={video}
+      currentSec={currentSec}
+      onSeek={setCurrentSec}
+      isPlaying={isPlaying}
+      onTogglePlay={() => setIsPlaying((v) => !v)}
+      pb={pb}
+      onPbChange={(next) => setPb((c) => ({ ...c, ...next }))}
+      className="mt-3"
+      actions={<PlaybackSettingsMenu pb={pb} onChange={(next) => setPb((c) => ({ ...c, ...next }))} />}
+    />
+  );
+}
+
 export function VideoEnhancement() {
   /* Opened from Recordings → Enhance, the page starts on that recording; the
-     dropdown switches to any other. */
-  const sent = useLocation().state as { recordingId?: string } | null;
+     dropdown switches to any other. From the drawer it also carries the videos
+     that were ticked there. */
+  const sent = useLocation().state as { recordingId?: string; fileIds?: string[] } | null;
   const [recordingId, setRecordingId] = React.useState(
     () => ALL_RECORDINGS.find((r) => r.id === sent?.recordingId)?.id ?? ALL_RECORDINGS[0].id,
+  );
+  const [sentVideos, setSentVideos] = React.useState<{ recordingId: string; ids: string[] } | null>(() =>
+    sent?.recordingId && sent.fileIds?.length ? { recordingId: sent.recordingId, ids: sent.fileIds } : null,
   );
   const recording = ALL_RECORDINGS.find((r) => r.id === recordingId) ?? ALL_RECORDINGS[0];
   /* The camera-day's video files, any of which can be the one on screen: an
@@ -180,19 +205,24 @@ export function VideoEnhancement() {
      video — the same list the Recordings drawer shows. */
   const maxVideoMinutes = useNvrDefaultsStore((s) => s.maxVideoMinutes);
   const files = React.useMemo(() => cameraDayFiles(recording, maxVideoMinutes), [recording, maxVideoMinutes]);
-  const [fileId, setFileId] = React.useState(recordingId);
+  // The videos ticked in the drawer, until Show all brings back the rest.
+  const sentIds = sentVideos?.recordingId === recordingId ? sentVideos.ids : null;
+  const listed = sentIds ? files.filter((f) => sentIds.includes(f.id)) : files;
+  const [fileId, setFileId] = React.useState(() => sent?.fileIds?.[0] ?? recordingId);
   // A split recording has no file under its own id; it opens on its first part.
-  const file = files.find((f) => f.id === fileId) ?? files[0];
+  const file = files.find((f) => f.id === fileId) ?? listed[0] ?? files[0];
   const frame = cameraFrame(recording.cameraId);
-  /* Every recording opened from the dropdown keeps its own enhancements, so
-     switching away and back loses nothing, and Export Enhanced can send
-     several at once. */
+  /* Every video keeps its own enhancements, so switching away and back loses
+     nothing, and Export can send several at once. */
   const [settings, setSettings] = React.useState<Record<string, RecordingSettings>>({});
-  const [opened, setOpened] = React.useState<string[]>(() => [recordingId]);
-  const { enh, cropId: activeCropId } = settings[recordingId] ?? UNTOUCHED;
+  const { enh, cropId: activeCropId } = settings[file.id] ?? UNTOUCHED;
+  const fileIndex = React.useMemo(
+    () => new Map(ALL_RECORDINGS.flatMap((r) => cameraDayFiles(r, maxVideoMinutes)).map((f) => [f.id, f] as const)),
+    [maxVideoMinutes],
+  );
 
   function update(fn: (cur: RecordingSettings) => RecordingSettings) {
-    setSettings((all) => ({ ...all, [recordingId]: fn(all[recordingId] ?? UNTOUCHED) }));
+    setSettings((all) => ({ ...all, [file.id]: fn(all[file.id] ?? UNTOUCHED) }));
   }
   const setActiveCropId = (cropId: string | null) => update((cur) => ({ ...cur, cropId }));
 
@@ -216,26 +246,26 @@ export function VideoEnhancement() {
     ].filter((a): a is string => Boolean(a));
   }
 
-  /** Every recording opened this session, the one on screen first. */
-  const exportable = [recordingId, ...opened.filter((id) => id !== recordingId)].flatMap((id) => {
-    const rec = ALL_RECORDINGS.find((r) => r.id === id);
-    return rec ? [{ rec, files: cameraDayFiles(rec, maxVideoMinutes), applied: summarize(settings[id] ?? UNTOUCHED) }] : [];
-  });
+  /** Every video with enhancements, across all recordings, the one on screen first. */
+  const exportable: ExportableRecording[] = Object.entries(settings)
+    .flatMap(([id, videoSettings]) => {
+      const video = fileIndex.get(id);
+      const applied = summarize(videoSettings);
+      return video && applied.length > 0 ? [{ rec: video, files: [video], applied }] : [];
+    })
+    .sort((a, b) => Number(b.rec.id === file.id) - Number(a.rec.id === file.id));
+  const enhancedIds = new Set(exportable.map((i) => i.rec.id));
 
-  /* An operation camera-day is one recording split into files — the operation
-     recording, its standby and the motion clips — so its enhancements are set
-     once and carry to every file. Moving between them keeps the settings. */
+  // Moving between videos keeps what each one was given.
   function pickFile(id: string) {
     setFileId(id);
     setDraft(null);
   }
 
-  // Each camera-day keeps its own enhancements; a new one starts untouched.
   function pickRecording(id: string) {
     setRecordingId(id);
     setFileId(id);
     setDraft(null);
-    setOpened((o) => (o.includes(id) ? o : [...o, id]));
   }
 
   const dirty = JSON.stringify(enh) !== JSON.stringify(NEUTRAL) || activeCropId !== null;
@@ -323,15 +353,16 @@ export function VideoEnhancement() {
             <RotateCcw className="size-3.5" />
             Reset
           </Button>
-          {/* Enabled while any opened recording has enhancements, not only the one on screen. */}
+          {/* Counts every enhanced video, not only the one on screen. */}
           <Button
             size="sm"
-            disabled={!exportable.some((i) => i.applied.length > 0)}
+            disabled={exportable.length === 0}
             className="gap-1.5"
+            aria-label={`Export ${exportable.length} enhanced video${exportable.length === 1 ? "" : "s"}`}
             onClick={() => setExportOpen(true)}
           >
             <Download className="size-3.5" />
-            Export Enhanced
+            Export ({exportable.length})
           </Button>
         </PageHeader.Actions>
       </PageHeader>
@@ -420,6 +451,10 @@ export function VideoEnhancement() {
                 </span>
               )}
             </div>
+
+            <div data-slot="video-enhancement-page-player">
+              <VideoPlayerBar key={file.id} video={file} />
+            </div>
           </div>
 
           {/* Resolved settings — legible in review without opening devtools */}
@@ -436,6 +471,65 @@ export function VideoEnhancement() {
 
         {/* ── Controls ── */}
         <div data-slot="video-enhancement-page-controls" className="flex flex-col gap-4">
+          {/* ── Pick the video first; the settings below belong to it ── */}
+          {files.length > 1 && (
+            <SectionCard
+              collapsible
+              size="sm"
+              title={`Recordings in ${recording.id}`}
+              description={`${listed.length === files.length ? files.length : `${listed.length} of ${files.length}`} videos · set per video`}
+              action={
+                listed.length < files.length ? (
+                  <Button
+                    variant="link"
+                    className="h-auto border-0 p-0 text-xs font-normal text-primary-ink"
+                    onClick={() => setSentVideos(null)}
+                  >
+                    Show all
+                  </Button>
+                ) : undefined
+              }
+              flushBody
+            >
+              <ul data-slot="video-enhancement-page-files-list" className="max-h-60 divide-y divide-border/60 overflow-y-auto">
+                {listed.map((f) => {
+                  const active = f.id === file.id;
+                  return (
+                    <li key={f.id}>
+                      <ItemButton variant="plain"
+                        type="button"
+                        onClick={() => pickFile(f.id)}
+                        aria-current={active ? "true" : undefined}
+                        className={cn(
+                          "gap-3 py-2 pr-4 transition-colors duration-[var(--duration-fast)] ease-standard",
+                          active ? "bg-primary/10" : "hover:bg-muted/50",
+                          // Motion clips sit under their standby.
+                          f.type === "motion" ? "pl-8" : "pl-4"
+                        )}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className={cn("truncate font-mono text-sm", active ? "font-semibold text-primary-ink" : "text-foreground")}>
+                            {f.id}
+                          </p>
+                          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono text-2xs text-muted-foreground">
+                            <span className="whitespace-nowrap">{f.startsAt} – {f.endsAt} · {f.fileSizeDisplay}</span>
+                            {enhancedIds.has(f.id) && (
+                              <span className="inline-flex items-center gap-0.5 font-sans font-semibold text-primary-ink">
+                                <Sparkles className="size-3" />
+                                Enhanced
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                        <TypeChip rec={f} />
+                      </ItemButton>
+                    </li>
+                  );
+                })}
+              </ul>
+            </SectionCard>
+          )}
+
           <SectionCard collapsible size="sm" title="Image" description="Applied on playback and on export.">
             <div data-slot="video-enhancement-page-image-controls" className="space-y-4">
               <AdjustmentSlider
@@ -525,48 +619,6 @@ export function VideoEnhancement() {
             </div>
           </SectionCard>
 
-          {/* ── The camera-day's other files — operation only ── */}
-          {files.length > 1 && (
-            <SectionCard
-              collapsible
-              size="sm"
-              title={`Recordings in ${recording.id}`}
-              description={`${files.length} files · enhancements apply to all`}
-              flushBody
-            >
-              <ul data-slot="video-enhancement-page-files-list" className="max-h-96 divide-y divide-border/60 overflow-y-auto">
-                {files.map((f) => {
-                  const active = f.id === file.id;
-                  return (
-                    <li key={f.id}>
-                      <ItemButton variant="plain"
-                        type="button"
-                        onClick={() => pickFile(f.id)}
-                        aria-current={active ? "true" : undefined}
-                        className={cn(
-                          "gap-3 py-2 pr-4 transition-colors duration-[var(--duration-fast)] ease-standard",
-                          active ? "bg-primary/10" : "hover:bg-muted/50",
-                          // Motion clips sit under their standby.
-                          f.type === "motion" ? "pl-8" : "pl-4"
-                        )}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className={cn("truncate font-mono text-sm", active ? "font-semibold text-primary-ink" : "text-foreground")}>
-                            {f.id}
-                          </p>
-                          <p className="mt-0.5 whitespace-nowrap font-mono text-2xs text-muted-foreground">
-                            {f.startsAt} – {f.endsAt} · {f.fileSizeDisplay}
-                          </p>
-                        </div>
-                        <TypeChip rec={f} />
-                      </ItemButton>
-                    </li>
-                  );
-                })}
-              </ul>
-            </SectionCard>
-          )}
-
           <div data-slot="video-enhancement-page-hint" className="rounded-xl border border-border bg-card p-3">
             <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
               <Sparkles className="mt-0.5 size-3 flex-shrink-0 text-primary-ink" />
@@ -581,12 +633,12 @@ export function VideoEnhancement() {
         open={exportOpen}
         onOpenChange={setExportOpen}
         items={exportable}
-        currentId={recording.id}
+        currentId={file.id}
         onExport={(chosen) => {
           setExportOpen(false);
           const all = chosen.flatMap((c) => c.files);
           const totalMb = all.reduce((t, f) => t + f.fileSizeMb, 0);
-          const fileName = chosen.length === 1 ? `${chosen[0].rec.id}-enhanced.zip` : `Accel-enhanced-${chosen.length}-recordings.zip`;
+          const fileName = chosen.length === 1 ? `${chosen[0].rec.id}-enhanced.zip` : `Accel-enhanced-${chosen.length}-videos.zip`;
           // Progress shows in the top bar's download indicator, as Recordings → Export does.
           startDownload({
             fileName,
