@@ -645,8 +645,8 @@ export function VideoEnhancement() {
             files: all.map((f) => ({ name: `${f.id}-enhanced.mp4`, size: f.fileSizeDisplay })),
             totalMb,
           });
-          toast.success(`Exporting ${fileName}`, {
-            description: "Follow its progress from the download icon at the top.",
+          toast.success(`Preparing ${fileName}`, {
+            description: "Download it from the download icon at the top once it is ready.",
             duration: 3000,
           });
         }}

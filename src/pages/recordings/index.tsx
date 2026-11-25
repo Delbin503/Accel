@@ -1105,8 +1105,8 @@ export default function RecordingsPage({
           const fileName = `${exportName(target)}.zip`;
           // Progress shows in the top bar's download indicator.
           startDownload({ fileName, files: files.map((f) => ({ name: f.name, size: f.size })), totalMb });
-          toast.success(`Downloading ${fileName}`, {
-            description: "Follow its progress from the download icon at the top.",
+          toast.success(`Preparing ${fileName}`, {
+            description: "Download it from the download icon at the top once it is ready.",
             duration: 3000,
           });
         }}
