@@ -13,12 +13,9 @@ import {
   Save,
   X,
   AlertTriangle,
-  AlertOctagon,
-  Info,
   TriangleAlert,
   Activity,
   Mail,
-  Smartphone,
   KeyRound,
   RefreshCw,
   Video,
@@ -64,7 +61,7 @@ const SECTIONS: { key: Section; label: string; icon: React.ElementType; descript
   { key: "detection",        label: "Detection Engine", icon: Brain,           description: "Confidence thresholds, models" },
   { key: "camera-defaults",  label: "Camera Defaults",  icon: Video,           description: "RTSP, codec, frame rate, recording" },
   { key: "nvr-defaults",     label: "NVR Defaults",     icon: Database,        description: "Channel cleanup, storage warnings" },
-  { key: "notifications",    label: "Notifications",    icon: Bell,            description: "Delivery channels, alert pop-ups" },
+  { key: "notifications",    label: "Notifications",    icon: Bell,            description: "Default delivery channels" },
   { key: "integrations",     label: "Integrations",     icon: Webhook,         description: "Coming in a later update" },
   { key: "security",         label: "Security",         icon: ShieldCheck,     description: "Auth policy & audit" },
 ];
@@ -675,7 +672,6 @@ function AlertPopupsCard() {
         {POPUP_SEVERITIES.map((sev) => (
           <PrefRow
             key={sev}
-            icon={sev === "low" ? Info : sev === "medium" ? AlertTriangle : AlertOctagon}
             title={POPUP_ROWS[sev].title}
             description={POPUP_ROWS[sev].description}
             control={<Toggle checked={severities.includes(sev)} onChange={(on) => setSeverity(sev, on)} />}
@@ -691,40 +687,45 @@ function AlertPopupsCard() {
   );
 }
 
+/* Who hears about an incident case, by its severity. */
+const CASE_RULES: { key: Severity; title: string }[] = [
+  { key: "critical", title: "Critical cases" },
+  { key: "medium", title: "Medium cases" },
+  { key: "low", title: "Low cases" },
+];
+
 function NotificationsSection() {
   const [emailEnabled, setEmailEnabled] = React.useState(true);
-  const [smsEnabled, setSmsEnabled] = React.useState(false);
-  const emailFrom = "alerts@accel.ai";
-  const smsProvider = "twilio";
-  const [criticalAll, setCriticalAll] = React.useState(true);
-  const [mediumAdminOnly, setMediumAdminOnly] = React.useState(true);
+  const [inAppEnabled, setInAppEnabled] = React.useState(true);
+  const [caseRules, setCaseRules] = React.useState<Record<Severity, boolean>>({ critical: true, medium: true, low: true });
 
   return (
     <div data-slot="notifications-section" className="flex flex-col gap-4">
       <SectionCard title="Delivery Channels" description="Which channels can the system use to reach users.">
-        <div className="space-y-2">
+        <div data-slot="notifications-channels" className="space-y-2">
           <PrefRow icon={Mail} title="Email"
-            description={`From: ${emailFrom}`}
+            description="Alert and transactional emails for operational notifications."
             control={<Toggle checked={emailEnabled} onChange={setEmailEnabled} />} />
-          <PrefRow icon={Smartphone} title="SMS"
-            description={`Provider: ${smsProvider} · billed per message`}
-            control={<Toggle checked={smsEnabled} onChange={setSmsEnabled} />} />
+          <PrefRow icon={Bell} title="In-App"
+            description="Bell notifications for operational notifications."
+            control={<Toggle checked={inAppEnabled} onChange={setInAppEnabled} />} />
         </div>
       </SectionCard>
 
-      <SectionCard title="Notification Rules" description="Default targeting when an incident is created.">
-        <div className="space-y-2">
-          <PrefRow title="Critical → notify everyone"
-            description="Critical detections fan out to all roles via every enabled channel."
-            control={<Toggle checked={criticalAll} onChange={setCriticalAll} />} />
-          <PrefRow title="Medium → admins only"
-            description="Medium severity stays within Admins and Owners."
-            control={<Toggle checked={mediumAdminOnly} onChange={setMediumAdminOnly} />} />
+      <SectionCard title="Notification Rules" description="Who gets notified when an incident case is created or updated.">
+        <div data-slot="notifications-rules" className="space-y-2">
+          {CASE_RULES.map((rule) => (
+            <PrefRow
+              key={rule.key}
+              title={rule.title}
+              description="Notifies the assignee, owners and admins."
+              control={<Toggle checked={caseRules[rule.key]} onChange={(on) => setCaseRules((r) => ({ ...r, [rule.key]: on }))} />}
+            />
+          ))}
         </div>
       </SectionCard>
 
       <AlertPopupsCard />
-
     </div>
   );
 }
