@@ -60,6 +60,7 @@ import { allTrackStates, type TrackState } from "./weaponTracks";
 import { MapExpandModal, TrackingPanel, WeaponBadges } from "./ReidTracking";
 import { DetectionCardStack, DetectionsPanel } from "./ReidDetections";
 import { feedDrawerPath, useLiveDetectionsStore, type LiveDetection } from "./liveDetections";
+import { useAlertPopupsStore } from "@/stores/useAlertPopupsStore";
 import { ItemButton } from "@accel/ui/components/ui/item";
 
 /* Live Monitoring, rebuilt for the Phase 1.3 synchronised-playback proposal,
@@ -856,9 +857,15 @@ export function ReidLiveMonitoring({
       quiet: panelOpen,
     };
   });
-  /* Simulated feed: the first detection lands shortly after the wall opens, then one every 8s. */
+  /* Simulated feed: the first detection lands shortly after the wall opens, then one every 8s.
+     Only the severities chosen in System Configuration → Notifications pop up
+     as a card; the rest are still listed in the Detections tab. */
   React.useEffect(() => {
-    const raise = () => raiseDetection(feedRef.current.onlineIds, feedRef.current.quiet);
+    const raise = () =>
+      raiseDetection(
+        feedRef.current.onlineIds,
+        (event) => !feedRef.current.quiet && useAlertPopupsStore.getState().severities.includes(event.severity)
+      );
     const first = window.setTimeout(raise, 2500);
     const tick = window.setInterval(raise, 8000);
     return () => {

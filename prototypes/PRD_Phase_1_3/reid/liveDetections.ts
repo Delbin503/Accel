@@ -28,8 +28,9 @@ interface LiveDetectionsState {
   cardIds: string[];
   /** How many have been raised — walks the simulated feed forward. */
   raised: number;
-  /** `quiet` lists it without a corner card — for when the Detections tab is already showing it. */
-  raise: (cameraIds: string[], quiet?: boolean) => void;
+  /** `showCard` decides whether it also gets a corner card — no card when the
+   *  Detections tab is already showing it, or its severity doesn't pop up. */
+  raise: (cameraIds: string[], showCard?: (event: DetectionEvent) => boolean) => void;
   dismissCard: (id: string) => void;
   clearCards: () => void;
 }
@@ -39,7 +40,7 @@ export const useLiveDetectionsStore = create<LiveDetectionsState>((set) => ({
   cardIds: [],
   raised: 0,
   /** Raises the next feed event that belongs to one of the given (online) cameras. */
-  raise: (cameraIds, quiet = false) =>
+  raise: (cameraIds, showCard = () => true) =>
     set((s) => {
       const pool = MOCK_EVENTS.filter((e) => e.status !== "dismissed" && cameraIds.includes(e.camera));
       if (pool.length === 0) return s;
@@ -48,7 +49,7 @@ export const useLiveDetectionsStore = create<LiveDetectionsState>((set) => ({
       return {
         raised: s.raised + 1,
         detections: [detection, ...s.detections].slice(0, MAX_KEPT),
-        cardIds: quiet ? s.cardIds : [detection.id, ...s.cardIds],
+        cardIds: showCard(event) ? [detection.id, ...s.cardIds] : s.cardIds,
       };
     }),
   dismissCard: (id) => set((s) => ({ cardIds: s.cardIds.filter((x) => x !== id) })),

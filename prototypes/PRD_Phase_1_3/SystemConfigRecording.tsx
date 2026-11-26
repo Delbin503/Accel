@@ -13,6 +13,8 @@ import {
   Save,
   X,
   AlertTriangle,
+  AlertOctagon,
+  Info,
   TriangleAlert,
   Activity,
   Mail,
@@ -37,6 +39,9 @@ import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { EmptyState } from "@accel/ui/components/shared";
 import { cn } from "@accel/ui/lib/utils";
 import { useNvrDefaultsStore } from "@/stores/useNvrDefaultsStore";
+import { POPUP_SEVERITIES, useAlertPopupsStore } from "@/stores/useAlertPopupsStore";
+import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
+import type { Severity } from "@/types/detection";
 import { TIMEZONES, DEFAULT_TIMEZONE } from "@/lib/timezones";
 import type { UserRole } from "@/types/users";
 import { RecordingSchedule } from "./RecordingSchedule";
@@ -59,7 +64,7 @@ const SECTIONS: { key: Section; label: string; icon: React.ElementType; descript
   { key: "detection",        label: "Detection Engine", icon: Brain,           description: "Confidence thresholds, models" },
   { key: "camera-defaults",  label: "Camera Defaults",  icon: Video,           description: "RTSP, codec, frame rate, recording" },
   { key: "nvr-defaults",     label: "NVR Defaults",     icon: Database,        description: "Channel cleanup, storage warnings" },
-  { key: "notifications",    label: "Notifications",    icon: Bell,            description: "Default delivery channels" },
+  { key: "notifications",    label: "Notifications",    icon: Bell,            description: "Delivery channels, alert pop-ups" },
   { key: "integrations",     label: "Integrations",     icon: Webhook,         description: "Coming in a later update" },
   { key: "security",         label: "Security",         icon: ShieldCheck,     description: "Auth policy & audit" },
 ];
@@ -644,6 +649,48 @@ function DetectionSection() {
 
 /* ── Notifications ───────────────────────────────────────────────────── */
 
+const POPUP_ROWS: Record<Severity, { title: string; description: string }> = {
+  critical: { title: "Critical alerts", description: "Highest priority — needs action now." },
+  medium: { title: "Medium alerts", description: "Needs attention soon." },
+  low: { title: "Low alerts", description: "Routine detections — usually fine to read later in the Detection Feed." },
+};
+
+/* Which severities pop up as a card on Live Monitoring. Applies straight
+   away, like the NVR defaults: the setting lives in a store other pages read. */
+function AlertPopupsCard() {
+  const severities = useAlertPopupsStore((s) => s.severities);
+  const setSeverity = useAlertPopupsStore((s) => s.setSeverity);
+  const summary =
+    severities.length === POPUP_SEVERITIES.length ? "All severities"
+    : severities.length === 0 ? "No pop-ups"
+    : `${severities.map((s) => POPUP_ROWS[s].title.split(" ")[0]).join(" & ")} only`;
+
+  return (
+    <SectionCard
+      title="Alert Pop-ups"
+      description="Which detection severities pop up on screen. Switched-off severities still reach the Detection Feed."
+      action={<StatusBadge data-slot="alert-popups-summary" tone={severities.length ? "info" : "neutral"}>{summary}</StatusBadge>}
+    >
+      <div data-slot="alert-popups-rows" className="space-y-2">
+        {POPUP_SEVERITIES.map((sev) => (
+          <PrefRow
+            key={sev}
+            icon={sev === "low" ? Info : sev === "medium" ? AlertTriangle : AlertOctagon}
+            title={POPUP_ROWS[sev].title}
+            description={POPUP_ROWS[sev].description}
+            control={<Toggle checked={severities.includes(sev)} onChange={(on) => setSeverity(sev, on)} />}
+          />
+        ))}
+      </div>
+      {severities.length === 0 && (
+        <p data-slot="alert-popups-none" className="mt-3 text-xs text-muted-foreground">
+          Nothing will pop up. New detections still appear in the Detection Feed and the Live Monitoring Detections tab.
+        </p>
+      )}
+    </SectionCard>
+  );
+}
+
 function NotificationsSection() {
   const [emailEnabled, setEmailEnabled] = React.useState(true);
   const [smsEnabled, setSmsEnabled] = React.useState(false);
@@ -675,6 +722,8 @@ function NotificationsSection() {
             control={<Toggle checked={mediumAdminOnly} onChange={setMediumAdminOnly} />} />
         </div>
       </SectionCard>
+
+      <AlertPopupsCard />
 
     </div>
   );

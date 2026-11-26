@@ -3,13 +3,13 @@ import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/
 import { ItemButton } from "@accel/ui/components/ui/item";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
-import { Crop, Download, Pencil, RotateCcw, Sparkles, Trash2 } from "lucide-react";
+import { Crop, Download, Maximize2, Minimize2, Pencil, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
 import { Slider } from "@accel/ui/components/ui/slider";
 import { Switch } from "@accel/ui/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
 import { SectionCard } from "@accel/ui/components/shared/SectionCard";
-import { PlaybackSettingsMenu } from "@accel/ui/components/shared/PlaybackControls";
+import { IconButton, PlaybackSettingsMenu } from "@accel/ui/components/shared/PlaybackControls";
 import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { cn } from "@accel/ui/lib/utils";
 import { ALL_RECORDINGS, cameraDayFiles, type DayRecording } from "@/mocks/dayRecordings";
@@ -170,7 +170,11 @@ function CroppedFrame({ src, filter, rect }: { src: string | undefined; filter: 
 }
 
 /** The timeline under the frame. Keyed by video, so each one starts at its beginning. */
-function VideoPlayerBar({ video }: { video: DayRecording }) {
+function VideoPlayerBar({ video, isFullscreen, onToggleFullscreen }: {
+  video: DayRecording;
+  isFullscreen: boolean;
+  onToggleFullscreen: () => void;
+}) {
   const { currentSec, setCurrentSec, isPlaying, setIsPlaying, pb, setPb } = useRecordingPlayback(video.durationMinutes * 60);
   return (
     <RecordingPlaybackBar
@@ -182,7 +186,15 @@ function VideoPlayerBar({ video }: { video: DayRecording }) {
       pb={pb}
       onPbChange={(next) => setPb((c) => ({ ...c, ...next }))}
       className="mt-3"
-      actions={<PlaybackSettingsMenu pb={pb} onChange={(next) => setPb((c) => ({ ...c, ...next }))} />}
+      actions={
+        <>
+          {/* The settings menu opens in a layer outside the fullscreen element, so it waits until fullscreen ends. */}
+          {!isFullscreen && <PlaybackSettingsMenu pb={pb} onChange={(next) => setPb((c) => ({ ...c, ...next }))} />}
+          <IconButton label={isFullscreen ? "Exit fullscreen" : "Fullscreen"} onClick={onToggleFullscreen}>
+            {isFullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+          </IconButton>
+        </>
+      }
     />
   );
 }
@@ -233,6 +245,22 @@ export function VideoEnhancement() {
   const [draft, setDraft] = React.useState<CropDraft | null>(null);
   const activeCrop = savedCrops.find((c) => c.id === activeCropId) ?? null;
   const [exportOpen, setExportOpen] = React.useState(false);
+
+  /* Fullscreen takes the video and its player bar; Escape or the button leaves it. */
+  const stageRef = React.useRef<HTMLDivElement>(null);
+  const [isFullscreen, setIsFullscreen] = React.useState(false);
+  React.useEffect(() => {
+    const onChange = () => setIsFullscreen(document.fullscreenElement !== null && document.fullscreenElement === stageRef.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+  function toggleFullscreen() {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+      return;
+    }
+    stageRef.current?.requestFullscreen().catch(() => toast.error("Fullscreen isn't available in this browser."));
+  }
   const startDownload = useDownloadsStore((s) => s.start);
 
   /** A recording's enhancements in words, e.g. ["Brightness 120%", "Crop 1 · 60% × 50%"]. */
@@ -427,7 +455,13 @@ export function VideoEnhancement() {
             </div>
           )}
 
-          <div data-slot="video-enhancement-page-stage" className="bg-media p-4">
+          <div
+            ref={stageRef}
+            data-slot="video-enhancement-page-stage"
+            className={cn("bg-media p-4", isFullscreen && "flex flex-col items-center justify-center p-6")}
+          >
+            {/* In fullscreen the frame and its bar take the widest 16:9 that still leaves room for the bar. */}
+            <div data-slot="video-enhancement-page-stage-inner" className={cn("w-full", isFullscreen && "w-[min(100%,calc((100vh-8rem)*16/9))]")}>
             <div className="relative mx-auto aspect-video w-full overflow-hidden rounded-lg">
               {/* Drawing shows the whole frame; otherwise a crop that is on shows only what it keeps. */}
               {activeCrop && !draft ? (
@@ -453,7 +487,8 @@ export function VideoEnhancement() {
             </div>
 
             <div data-slot="video-enhancement-page-player">
-              <VideoPlayerBar key={file.id} video={file} />
+              <VideoPlayerBar key={file.id} video={file} isFullscreen={isFullscreen} onToggleFullscreen={toggleFullscreen} />
+            </div>
             </div>
           </div>
 

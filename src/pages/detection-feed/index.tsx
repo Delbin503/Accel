@@ -4,12 +4,10 @@ import { toast } from "sonner";
 import {
   Search,
   Trash2,
-  MapPin,
   ChevronDown,
   ChevronUp,
   SlidersHorizontal,
   X,
-  Check,
   Link2,
   CheckSquare,
   Download,
@@ -23,8 +21,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@accel/ui/components/ui/select";
-import { cn } from "@accel/ui/lib/utils";
-import { eventImage } from "@/mocks/detectionImages";
 import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { KpiCard, KpiGrid, type KpiTone } from "@accel/ui/components/shared/KpiCard";
 import { DateRangeBar } from "@accel/ui/components/shared/DateRangeBar";
@@ -33,9 +29,8 @@ import { EmptyState } from "@accel/ui/components/shared/EmptyState";
 import { MOCK_EVENTS, DATE_GROUPS, FILTER_OPTIONS, MOCK_DISMISSED } from "@/mocks/detectionFeed";
 import type { DetectionEvent } from "@/types/detection";
 import type { EscalateFormData } from "./EscalateModal";
-import { SeverityBadge } from "./shared";
-import { parseEventText } from "./shared-utils";
 import { EventDrawer } from "./EventDrawer";
+import { EventsTable } from "./EventsTable";
 import { EscalateModal } from "./EscalateModal";
 import { DismissModal } from "./DismissModal";
 import { LinkCaseModal } from "./LinkCaseModal";
@@ -63,164 +58,6 @@ const AREA_OPTIONS = Array.from(
 )
   .map(([value, label]) => ({ value, label }))
   .sort((a, b) => a.label.localeCompare(b.label));
-
-/* ─── CCTV thumbnail with bboxes ─────────────────────────────────────────── */
-
-function EventThumb({ event, selected }: { event: DetectionEvent; selected: boolean }) {
-  const frame = eventImage(event.id);
-
-  return (
-    <div className="relative h-[90px] w-[140px] flex-shrink-0 overflow-hidden rounded-md bg-camera-feed">
-      {frame && (
-        <img
-          src={frame}
-          alt={`${event.camera} at ${event.time} — ${event.typeLabel}`}
-          className="absolute inset-0 size-full object-cover"
-        />
-      )}
-      <div
-        className={cn(
-          "absolute left-1.5 top-1.5 z-10 flex size-4 items-center justify-center rounded border border-media-foreground/80",
-          selected ? "bg-primary border-primary" : "bg-scrim/60"
-        )}
-      >
-        {selected && <Check className="size-2.5 text-media-foreground" strokeWidth={3} />}
-      </div>
-      {/* Only events without a captured frame need the synthetic overlay. */}
-      {!frame && event.bboxes.map((box, i) => (
-        <React.Fragment key={i}>
-          <div
-            className={cn(
-              "absolute border-2",
-              box.variant === "person"  ? "border-info bg-info/10"
-              : box.variant === "vehicle" ? "border-violet bg-violet/10"
-              : "border-primary bg-primary/10"
-            )}
-            style={{ top: box.top, left: box.left, width: box.width, height: box.height }}
-          />
-          <span
-            className={cn(
-              "absolute -translate-y-full rounded-sm px-0.5 py-px text-3xs font-semibold text-status-foreground",
-              box.variant === "person"  ? "bg-info"
-              : box.variant === "vehicle" ? "bg-violet"
-              : "bg-primary-fill text-primary-foreground"
-            )}
-            style={{ top: box.top, left: box.left }}
-          >
-            {box.label}
-          </span>
-        </React.Fragment>
-      ))}
-      <span className="absolute bottom-1.5 left-1.5 rounded bg-scrim/75 px-1 py-px font-mono text-2xs text-media-foreground">
-        {event.time.slice(0, 5)}
-      </span>
-    </div>
-  );
-}
-
-/* ─── Individual event card ──────────────────────────────────────────────── */
-
-function EventCard({
-  event,
-  selected,
-  onSelect,
-  onOpen,
-  onEscalate,
-  onDismiss,
-  onLink,
-  onViewCase,
-}: {
-  event: DetectionEvent;
-  selected: boolean;
-  onSelect: (id: string) => void;
-  onOpen: (id: string) => void;
-  onEscalate: (id: string) => void;
-  onDismiss: (id: string) => void;
-  onLink: (id: string) => void;
-  onViewCase: () => void;
-}) {
-  return (
-    <div data-slot="event-card"
-      onClick={() => onOpen(event.id)}
-      className={cn(
-        "relative grid cursor-pointer rounded-xl border border-l-[3px] bg-card p-3.5 transition-all hover:bg-muted/30",
-        "grid-cols-[140px_1fr] gap-3",
-        "sm:grid-cols-[140px_1fr_auto] sm:gap-4",
-        selected ? "border-primary bg-primary/10" : "border-border"
-        /* Escalated cards used to fade to opacity-75, which dropped their text
-           below 4.5:1; the "Escalated" status badge already marks them. */
-      )}
-      style={{ borderLeftColor: `var(--severity-${event.severity})` }}
-    >
-      {/* Thumbnail — row 1 col 1 */}
-      <div data-slot="event-card-thumb" className="self-start" onClick={(e) => { e.stopPropagation(); onSelect(event.id); }}>
-        <EventThumb event={event} selected={selected} />
-      </div>
-
-      {/* Body — row 1 col 2 */}
-      <div data-slot="event-card-body" className="min-w-0">
-        <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-          <SeverityBadge severity={event.severity} />
-          <span className="text-base font-semibold text-foreground">{event.typeLabel}</span>
-          {event.status === "escalated" && (
-            <span className="inline-flex items-center gap-1 rounded bg-success/15 px-1.5 py-0.5 text-3xs font-bold uppercase tracking-wider text-success">
-              <span className="size-1.5 rounded-full bg-success" />
-              Escalated
-            </span>
-          )}
-          <span
-            title={event.useCaseTitle}
-            className="cursor-help rounded border border-border bg-muted px-1.5 py-px font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary-ink"
-          >
-            {event.useCaseId}
-          </span>
-          <span className="inline-flex items-center gap-1 rounded border border-violet/20 bg-violet/15 px-1.5 py-px font-mono text-2xs text-muted-foreground hover:border-violet hover:text-violet">
-            <span className="size-1.5 rounded-full bg-violet" />
-            {event.model}
-          </span>
-        </div>
-        <p className="mb-2 text-base leading-relaxed text-muted-foreground">
-          {parseEventText(event.summary)}
-        </p>
-        <div className="flex flex-wrap items-center gap-3.5 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1">
-            <MapPin className="size-2.5" />
-            {event.siteDisplay} · {event.areaDisplay} · {event.camera}
-          </span>
-        </div>
-      </div>
-
-      {/* Action buttons — row 2 full-width on mobile, col 3 row 1 on desktop */}
-      <div data-slot="event-card-actions"
-        className="col-span-2 flex flex-wrap gap-1.5 sm:col-span-1 sm:flex-col sm:items-stretch sm:self-start sm:gap-1.5"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {event.status === "escalated" ? (
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-xs"
-            onClick={(e) => { e.stopPropagation(); onViewCase(); }}
-          >
-            View Case →
-          </Button>
-        ) : (
-          <>
-            <Button size="sm" className="text-xs" onClick={() => onEscalate(event.id)}>
-              Escalate New Case
-            </Button>
-            <Button variant="outline" size="sm" className="text-xs" onClick={() => onLink(event.id)}>
-              Link Existing Case
-            </Button>
-            <Button variant="ghost" size="sm" className="text-xs" onClick={() => onDismiss(event.id)}>
-              Dismiss
-            </Button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
 
 /* ─── Collapsible filter panel ───────────────────────────────────────────── */
 
@@ -535,6 +372,12 @@ export default function DetectionFeedPage() {
     [visibleEvents, isSelecting]
   );
 
+  /* The list runs newest day first, as the day groups did. */
+  const listed = grouped.flatMap((g) => g.events);
+
+  const exportClip = (event: DetectionEvent) =>
+    toast.success("Exporting clip", { description: `${event.id} · ${event.camera}` });
+
   const pendingCount = visibleEvents.filter((e) => e.status === "pending").length;
 
   const hasActiveFilters =
@@ -787,32 +630,21 @@ export default function DetectionFeedPage() {
           }
         />
       ) : (
-        grouped.map((group) => (
-          <div data-slot="detection-feed-page-group" key={group.key} className="space-y-2.5">
-            <div className="flex items-center gap-2.5 border-b border-border pb-2">
-              <span className="text-base font-bold text-foreground">
-                {group.label} · {group.date}
-              </span>
-              <span className="text-sm text-muted-foreground">{group.events.length} events</span>
-            </div>
-            {group.events.map((event) => (
-              <EventCard
-                key={event.id}
-                event={event}
-                selected={selectedIds.has(event.id)}
-                onSelect={toggleSelect}
-                onOpen={setDrawerEventId}
-                onEscalate={setEscalateEventId}
-                onDismiss={setDismissEventId}
-                onLink={openLinkModal}
-                onViewCase={() => {
-                  const caseId = eventCaseMap[event.id];
-                  navigate(caseId ? `/incidents/${caseId}` : "/incidents");
-                }}
-              />
-            ))}
-          </div>
-        ))
+        <EventsTable
+          events={listed}
+          selectedIds={selectedIds}
+          onToggle={toggleSelect}
+          onToggleAll={(checked) => setSelectedIds(checked ? new Set(listed.map((e) => e.id)) : new Set())}
+          onOpen={setDrawerEventId}
+          onEscalate={setEscalateEventId}
+          onLink={openLinkModal}
+          onDismiss={setDismissEventId}
+          onExportClip={exportClip}
+          onViewCase={(event) => {
+            const caseId = eventCaseMap[event.id];
+            navigate(caseId ? `/incidents/${caseId}` : "/incidents");
+          }}
+        />
       )}
 
       {/* ── Selection bar ────────────────────────────────────────────────── */}
@@ -860,12 +692,7 @@ export default function DetectionFeedPage() {
         onEscalate={() => drawerEvent && setEscalateEventId(drawerEvent.id)}
         onDismiss={() => drawerEvent && setDismissEventId(drawerEvent.id)}
         onLink={() => drawerEvent && openLinkModal(drawerEvent.id)}
-        onExportClip={() =>
-          drawerEvent &&
-          toast.success("Exporting clip", {
-            description: `${drawerEvent.id} · ${drawerEvent.camera}`,
-          })
-        }
+        onExportClip={() => drawerEvent && exportClip(drawerEvent)}
       />
 
       {/* ── Escalate modal ───────────────────────────────────────────────── */}

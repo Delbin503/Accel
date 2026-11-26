@@ -64,7 +64,7 @@ function App() {
                       <Route path="/detection-feed/dip/*" element={<SituationsPage forced={forced} onResolveForced={resolve} />} />
                       <Route
                         path="/detection-feed/events"
-                        element={<RealDetectionFeed forced={phaseOneForced} onResolveForced={resolve} headerActions={<ViewTabs />} />}
+                        element={<RealDetectionFeed forced={phaseOneForced} onResolveForced={resolve} headerActions={<ViewTabs />} layout="cards" />}
                       />
                       <Route path="/detection-feed/dismissed" element={<RealDismissed forced={phaseOneForced} onResolveForced={resolve} />} />
                       <Route path="/incidents" element={<RealIncidentCases forced={phaseOneForced} onResolveForced={resolve} />} />

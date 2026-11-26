@@ -1,11 +1,10 @@
-import * as React from "react";
 import { Download, Package, X } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import { Progress } from "@accel/ui/components/ui/progress";
 import { cn } from "@accel/ui/lib/utils";
 import { formatBytes } from "@accel/ui/lib/formatters";
-import { EXPIRES_MINUTES, isActive, useDownloadsStore, type DownloadJob } from "@/stores/useDownloadsStore";
+import { isActive, useDownloadsStore, type DownloadJob } from "@/stores/useDownloadsStore";
 
 /* Top-bar download button. A plain download icon; while an export runs, a
    ring around it fills with the overall progress, and a dot shows when an
@@ -30,7 +29,6 @@ function rate(mbps: number): string {
 }
 
 const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
-const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
 /** "5 secs left", "12 mins left", "1 hr 5 mins left". */
 function timeLeft(sec: number): string {
@@ -41,17 +39,7 @@ function timeLeft(sec: number): string {
   return `${plural(h, "hr")}${m ? ` ${plural(m, "min")}` : ""} left`;
 }
 
-/** Re-renders every `ms` so "expires in" counts down while the list is open. */
-function useNow(ms: number): number {
-  const [now, setNow] = React.useState(() => Date.now());
-  React.useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(t);
-  }, [ms]);
-  return now;
-}
-
-function DownloadItem({ job, now }: { job: DownloadJob; now: number }) {
+function DownloadItem({ job }: { job: DownloadJob }) {
   const download = useDownloadsStore((s) => s.download);
   const cancel = useDownloadsStore((s) => s.cancel);
   const n = job.files.length;
@@ -74,7 +62,6 @@ function DownloadItem({ job, now }: { job: DownloadJob; now: number }) {
     : job.status === "cancelled" ? "Cancelled"
     : null;
 
-  const minutesLeft = job.expiresAt ? clamp(Math.ceil((job.expiresAt - now) / 60_000), 1, EXPIRES_MINUTES) : 0;
 
   return (
     <li data-slot="downloads-indicator-item" className="space-y-2 px-4 py-3">
@@ -126,9 +113,7 @@ function DownloadItem({ job, now }: { job: DownloadJob; now: number }) {
 
       {job.status === "ready" && (
         <div data-slot="downloads-indicator-item-ready" className="flex items-center justify-between gap-3">
-          <p data-slot="downloads-indicator-item-expiry" className="text-2xs text-muted-foreground">
-            <span data-slot="downloads-indicator-item-size" className="font-mono">{size(job.totalMb)}</span> · expires in {plural(minutesLeft, "min")}
-          </p>
+          <p data-slot="downloads-indicator-item-size" className="font-mono text-2xs text-muted-foreground">{size(job.totalMb)}</p>
           <Button data-slot="downloads-indicator-item-download" size="sm" className="gap-1.5" onClick={() => download(job.id)}>
             <Download className="size-3.5" />
             Download
@@ -153,11 +138,10 @@ function DownloadItem({ job, now }: { job: DownloadJob; now: number }) {
 }
 
 function DownloadList({ jobs }: { jobs: DownloadJob[] }) {
-  const now = useNow(30_000);
   return (
     <ul data-slot="downloads-indicator-list" className="max-h-96 divide-y divide-border overflow-y-auto">
       {jobs.map((j) => (
-        <DownloadItem key={j.id} job={j} now={now} />
+        <DownloadItem key={j.id} job={j} />
       ))}
     </ul>
   );

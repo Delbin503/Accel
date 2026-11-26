@@ -78,8 +78,14 @@ const unmapped = [...discovered].filter((s) => !mapped.has(s) && !OWN_TAB.has(s)
 /* Phase 1.3 pages — each card opens the prototype straight on its page (?p=).
    Customizable Dashboard, System Configuration (Recording Schedule),
    Synchronised Playback, Recordings and Video Enhancement were merged into
-   Phase 1 — they open from the Phase 1 dashboard's sidebar now. */
+   Phase 1 — they open from the Phase 1 dashboard's sidebar now. Recordings
+   is also listed here, as a Phase 1.3 module of its own. */
 const PHASE_13 = "PRD_Phase_1_3";
+const RECORDINGS_MODULE = {
+  name: "Recordings Module",
+  desc: "Recordings · Video Enhancement · Downloads",
+  path: "/recordings",
+};
 const AAR_PAGE = { name: "AAR", desc: "After Action Review · indoor range", path: "/aar" };
 const REID_MODULE = {
   name: "Model (Re-ID) Module",
@@ -196,7 +202,7 @@ function PrototypeIndex() {
   const phase13Ready = has(PHASE_13);
   const counts: Record<TabKey, number> = {
     "phase-1": 1 + STANDALONE_PROTOTYPES.length + unmapped.length,
-    "phase-1-3": 1,
+    "phase-1-3": 2,
     "phase-2": 4,
   };
 
@@ -247,6 +253,7 @@ function PrototypeIndex() {
       {tab === "phase-1-3" && (
         <Section title="Phase 1.3" badge="P1" count="Opens with its own navigation">
           <LinkCard name={REID_MODULE.name} desc={REID_MODULE.desc} href={phase13Ready ? `/${PHASE_13}/?p=${REID_MODULE.path}` : null} />
+          <LinkCard name={RECORDINGS_MODULE.name} desc={RECORDINGS_MODULE.desc} href={phase13Ready ? `/${PHASE_13}/?p=${RECORDINGS_MODULE.path}` : null} />
         </Section>
       )}
 
