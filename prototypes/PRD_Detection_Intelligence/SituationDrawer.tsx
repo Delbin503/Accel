@@ -1,9 +1,11 @@
 import * as React from "react";
-import { ListChecks, MapPin, RotateCcw, Sparkles } from "lucide-react";
+import { MapPin, RotateCcw, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
 import type { DetectionEvent } from "@/types/detection";
 import { signalEvents } from "./helpers";
 import { DetectionCard } from "./DetectionCard";
 import { RecommendationPanel } from "./Recommendation";
+import { CorroborationBadge, CorroborationPanel } from "./Corroboration";
+import { PredictionCard } from "./Prediction";
 import { Button } from "@accel/ui/components/ui/button";
 import { Skeleton } from "@accel/ui/components/ui/skeleton";
 import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
@@ -32,7 +34,8 @@ interface SituationDrawerProps {
   /** Replaces the footer's actions — e.g. opened from an Incident Case, where escalating again makes no sense. */
   footer?: React.ReactNode;
   onOpenEvent: (event: DetectionEvent) => void;
-  /** Scroll to a section when the drawer opens — the card's recommendation strip opens it at "recommendation". */
+  /** Scroll to a section when the drawer opens — the card's recommendation strip opens it at
+      "recommendation", which is the Prediction section (prediction + suggested steps). */
   focus?: "recommendation";
 }
 
@@ -54,7 +57,7 @@ export function SituationDrawer({
     if (!open || focus !== "recommendation") return;
     /* Wait for the drawer to mount and slide in, then bring the section into view. */
     const t = window.setTimeout(() => {
-      document.querySelector('[data-slot="dip-drawer-recommendation"]')?.scrollIntoView({ block: "start", behavior: "smooth" });
+      document.querySelector('[data-slot="dip-drawer-prediction"]')?.scrollIntoView({ block: "start", behavior: "smooth" });
     }, 250);
     return () => window.clearTimeout(t);
   }, [open, focus, id]);
@@ -112,18 +115,38 @@ export function SituationDrawer({
           </div>
         </DetailDrawerSection>
 
-        {/* ── Recommendation ────────────────────────────────────────── */}
+        {/* ── Corroboration: independent cameras / models + the nearby-camera agent ── */}
         <DetailDrawerSection
-          data-slot="dip-drawer-recommendation"
+          data-slot="dip-drawer-corroboration"
           title={
             <span className="flex items-center gap-2">
-              <ListChecks className="size-3.5 text-primary-ink" />
-              Recommendation
+              <ShieldCheck className="size-3.5 text-success" />
+              Corroboration
             </span>
           }
-          action={<StatusBadge tone="violet" dot={false}>AI-suggested</StatusBadge>}
+          action={<CorroborationBadge situation={s} />}
         >
-          <RecommendationPanel key={s.id} situation={s} />
+          <CorroborationPanel key={s.id} situation={s} />
+        </DetailDrawerSection>
+
+        {/* ── Prediction + suggested next steps ─────────────────────── */}
+        <DetailDrawerSection
+          data-slot="dip-drawer-prediction"
+          title={
+            <span className="flex items-center gap-2">
+              <TrendingUp className="size-3.5 text-violet" />
+              Prediction
+            </span>
+          }
+          action={<StatusBadge tone="violet" dot={false}>AI-suggested · Beta</StatusBadge>}
+        >
+          <div className="space-y-4">
+            <PredictionCard situation={s} />
+            <div data-slot="dip-drawer-recommendation" className="space-y-2">
+              <p className="text-xs font-semibold text-foreground">Suggested next steps</p>
+              <RecommendationPanel key={s.id} situation={s} />
+            </div>
+          </div>
         </DetailDrawerSection>
 
         {/* ── Entities (object graph) ───────────────────────────────── */}

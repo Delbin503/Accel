@@ -98,3 +98,29 @@ export function asEvent(s: Situation): DetectionEvent {
     caseId: s.caseId,
   };
 }
+
+/* ─── Corroboration ────────────────────────────────────────────────────── */
+
+export type CorroborationLevel = "strong" | "partial" | "single";
+
+export const CORROBORATION_LABEL: Record<CorroborationLevel, string> = {
+  strong: "Well corroborated",
+  partial: "Partly corroborated",
+  single: "Single source",
+};
+
+/**
+ * How many independent sources back the situation: its own cameras plus any
+ * nearby camera the agent found confirming it, and the distinct model families
+ * (versions ignored) that raised its detections.
+ * Strong = 2+ cameras and 2+ models · partial = one of the two · single = neither.
+ */
+export function corroborationOf(s: Pick<Situation, "signals" | "nearby">) {
+  const cameras = new Set(s.signals.map((x) => x.camera));
+  const nearbyConfirms = s.nearby.filter((n) => n.result === "confirms");
+  for (const n of nearbyConfirms) cameras.add(n.camera);
+  const models = new Set(s.signals.map((x) => x.model.split(" ")[0]));
+  const level: CorroborationLevel =
+    cameras.size >= 2 && models.size >= 2 ? "strong" : cameras.size >= 2 || models.size >= 2 ? "partial" : "single";
+  return { cameras: cameras.size, models: models.size, nearbyConfirms: nearbyConfirms.length, level };
+}

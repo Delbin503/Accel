@@ -62,6 +62,40 @@ export interface Signal {
   eventId?: string;
 }
 
+/** What a nearby camera showed when DIP's corroboration agent checked it. */
+export type NearbyResult = "confirms" | "no-sighting" | "no-view";
+
+/** One camera next to the situation's area that the corroboration agent checked
+    for the same person or vehicle. Not one of the situation's own cameras. */
+export interface NearbyCheck {
+  camera: string;
+  place: string;
+  result: NearbyResult;
+  detail: string;
+}
+
+/**
+ * Where DIP expects the tracked subject to go next, from re-ID tracks.
+ * PROTOTYPE: needs the CV team's re-ID trajectory model; the values are mock.
+ */
+export interface Prediction {
+  /** Who or what is being tracked ("TRK-4471", "Grey sedan"). */
+  subject: string;
+  /** The prediction, in a few words ("Likely heading to Door 4"). */
+  headline: string;
+  likelihood: "likely" | "possible";
+  /** Time horizon ("~2 min", "next 30 min"). */
+  within: string;
+  /** Places along the expected route, current place first. */
+  path: string[];
+  /** Why DIP expects this. */
+  basis: string;
+  /** The next most likely outcome, if any. */
+  alternative?: string;
+  /** Index of the recommended step this prediction informs. */
+  step?: number;
+}
+
 export interface Situation {
   id: string;
   useCase: UseCase;
@@ -97,6 +131,10 @@ export interface Situation {
   nextAction: string;
   /** Set when an operator dismissed it — the feedback DIP learns from. */
   dismissal?: { reason: string; by: string; at: string; notes?: string };
+  /** Nearby cameras the corroboration agent checked. */
+  nearby: NearbyCheck[];
+  /** Where the tracked subject is likely to go next. Absent when nobody is being tracked. */
+  prediction?: Prediction;
 }
 
 /* ─── Scoring ──────────────────────────────────────────────────────────── */
@@ -160,7 +198,7 @@ function curve(start: string, stepMin: number, points: number[], s: Pick<Situati
 
 /* ─── Situations ───────────────────────────────────────────────────────── */
 
-type Draft = Omit<Situation, "history" | "recommendation" | "nextAction"> & { curve: { start: string; step: number; points: number[] } };
+type Draft = Omit<Situation, "history" | "recommendation" | "nextAction" | "nearby" | "prediction"> & { curve: { start: string; step: number; points: number[] } };
 
 /* The first step, short, for the card. */
 const NEXT_ACTIONS: Record<string, string> = {
@@ -179,6 +217,7 @@ const NEXT_ACTIONS: Record<string, string> = {
 const RECOMMENDATIONS: Record<string, string[]> = {
   "SIT-0519-014": [
     "Send the nearest patrol to Loading Bay A. Approach from the yard side, not the roller door.",
+    "Cover Door 4 first — DIP expects the subject to head there next.",
     "Don't engage alone — the subject's hands are concealed. Request backup if they don't respond.",
     "Turn on the Loading Bay A floodlights and keep Cam-01 on the video wall.",
     "If they leave, keep tracking TRK-4471 across Cam-02 and the perimeter cameras.",
@@ -192,6 +231,7 @@ const RECOMMENDATIONS: Record<string, string[]> = {
   "SIT-0519-012": [
     "Call PER-U-7790's supervisor to confirm whether the visit was approved.",
     "Send a guard to Server Room 3 to check the door and escort them out if it wasn't.",
+    "If they've already left, meet them at the Warehouse entrance — DIP expects them there next.",
     "Check the door log for who held the door at 11:47 — likely a tailgate.",
     "If it wasn't approved, escalate and suspend the badge pending review.",
   ],
@@ -579,11 +619,105 @@ DRAFTS.push({
   ],
 });
 
+/* Nearby cameras the corroboration agent checked, per situation. */
+const NEARBY: Record<string, NearbyCheck[]> = {
+  "SIT-0519-014": [
+    { camera: "Cam-03", place: "Yard fence", result: "confirms", detail: "TRK-4471 walked the fence line at 02:49, 5 min before Cam-01 saw them" },
+    { camera: "Cam-05", place: "Door 4 corridor", result: "no-sighting", detail: "Nobody in view since 02:30" },
+    { camera: "Cam-06", place: "Yard gate", result: "no-view", detail: "Floodlight off — too dark to see" },
+  ],
+  "SIT-0519-011": [
+    { camera: "Cam-13", place: "Corridor-E", result: "confirms", detail: "Same person (re-ID match) walked Corridor-E at 14:20 carrying a long case" },
+    { camera: "Cam-14", place: "Armoury-B east exit", result: "no-sighting", detail: "Nobody has left by the east exit" },
+  ],
+  "SIT-0519-012": [
+    { camera: "Cam-09", place: "IT corridor", result: "confirms", detail: "PER-U-7790 followed an IT staff member through the door at 11:46" },
+    { camera: "Cam-10", place: "Server Room 3 rear", result: "no-sighting", detail: "Nobody at the rear door" },
+  ],
+  "SIT-0519-009": [
+    { camera: "Cam-17", place: "Airport Blvd exit", result: "confirms", detail: "Grey sedan, same partial plate, left eastbound at 08:48" },
+    { camera: "Cam-18", place: "Gatehouse", result: "no-view", detail: "Offline since 07:10" },
+  ],
+  "SIT-0518-021": [
+    { camera: "Cam-23", place: "Pier 4 north", result: "confirms", detail: "Worker pushing crate AST-2207 at 22:19" },
+    { camera: "Cam-24", place: "Warehouse 2 door", result: "no-sighting", detail: "Crate not seen entering Warehouse 2" },
+  ],
+  "SIT-0518-018": [
+    { camera: "Cam-05", place: "Parking P1 east exit", result: "confirms", detail: "Same person left on foot at 16:36" },
+    { camera: "Cam-06", place: "Parking P1 first row", result: "no-sighting", detail: "No contact with other cars" },
+  ],
+  "SIT-0519-006": [
+    { camera: "Cam-02", place: "Loading Bay A dock", result: "no-view", detail: "The truck blocks the view of the pat-down point" },
+  ],
+  "SIT-0519-004": [
+    { camera: "Cam-09", place: "Reception", result: "confirms", detail: "Visitor signed in at the desk at 09:44" },
+  ],
+  "SIT-0518-016": [
+    { camera: "Cam-12", place: "Canteen B kitchen door", result: "confirms", detail: "Left through the kitchen door at 23:41" },
+  ],
+};
+
+/* Where the tracked subject is likely to go next (re-ID tracks). Situations
+   with nobody being tracked have none. */
+const PREDICTIONS: Record<string, Prediction> = {
+  "SIT-0519-014": {
+    subject: "TRK-4471",
+    headline: "Likely heading to Door 4",
+    likelihood: "likely",
+    within: "~2 min",
+    path: ["Loading Bay A", "Yard (Cam-02)", "Door 4 · badge-only"],
+    basis: "Each of the last 3 loops ended nearer the yard, and Door 4 is the closest way in from there.",
+    alternative: "Less likely: leaves through the yard gate.",
+    step: 1,
+  },
+  "SIT-0519-011": {
+    subject: "Unknown person",
+    headline: "Likely leaving by the east exit into Corridor-E",
+    likelihood: "likely",
+    within: "~1 min",
+    path: ["Armoury-B", "East exit", "Corridor-E (Cam-13)"],
+    basis: "They came in from Corridor-E and have turned towards the east exit twice.",
+    alternative: "Less likely: stays inside Armoury-B.",
+    step: 0,
+  },
+  "SIT-0519-012": {
+    subject: "PER-U-7790",
+    headline: "Likely heading back to the Warehouse",
+    likelihood: "likely",
+    within: "~3 min",
+    path: ["Server Room 3", "IT corridor (Cam-09)", "Warehouse"],
+    basis: "PER-U-7790's usual route this week runs IT corridor → Warehouse.",
+    alternative: "Less likely: stays at the rack row.",
+    step: 2,
+  },
+  "SIT-0519-009": {
+    subject: "Grey sedan",
+    headline: "Driver unlikely to come back for the bag",
+    likelihood: "likely",
+    within: "next 30 min",
+    path: ["Main Gate", "Airport Blvd exit (Cam-17)", "Eastbound"],
+    basis: "The sedan left eastbound at 08:48 and hasn't been seen on any site camera since.",
+    alternative: "Possible: returns through the secondary gate.",
+    step: 2,
+  },
+  "SIT-0518-018": {
+    subject: "Unknown person",
+    headline: "Possibly back in Parking P1 around 16:30 tomorrow",
+    likelihood: "possible",
+    within: "next 24 h",
+    path: ["East exit", "Parking P1 · second row"],
+    basis: "Re-ID matched the same person in Parking P1 at about 16:30 on 2 other days this week.",
+    step: 1,
+  },
+};
+
 export const SITUATIONS: Situation[] = DRAFTS.map(({ curve: c, ...s }) => ({
   ...s,
   history: curve(c.start, c.step, c.points, s),
   recommendation: RECOMMENDATIONS[s.id] ?? [],
   nextAction: NEXT_ACTIONS[s.id] ?? RECOMMENDATIONS[s.id]?.[0] ?? "",
+  nearby: NEARBY[s.id] ?? [],
+  prediction: PREDICTIONS[s.id],
 }));
 
 export const SITE_OPTIONS = Array.from(new Map(SITUATIONS.map((s) => [s.site, s.siteDisplay])).entries()).map(

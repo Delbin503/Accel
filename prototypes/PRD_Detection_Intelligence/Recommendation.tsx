@@ -2,6 +2,7 @@ import { ArrowRight, ChevronRight, CircleCheck } from "lucide-react";
 import { ItemButton } from "@accel/ui/components/ui/item";
 import { Checkbox } from "@accel/ui/components/ui/checkbox";
 import { Banner } from "@accel/ui/components/shared/Banner";
+import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
 import { cn } from "@accel/ui/lib/utils";
 import type { Severity } from "@/types/detection";
 import { USE_CASE_LABEL, lifecycleOf, type Lifecycle, type Situation } from "./data";
@@ -96,6 +97,11 @@ export function RecommendationPanel({ situation: s }: { situation: Situation }) 
                 className={cn("min-w-0 flex-1 cursor-pointer text-sm leading-relaxed", checked ? "text-muted-foreground line-through" : "text-foreground")}
               >
                 {step}
+                {s.prediction?.step === i && (
+                  <StatusBadge tone="violet" dot={false} className="ml-1.5 align-middle">
+                    From prediction
+                  </StatusBadge>
+                )}
               </label>
               <Checkbox id={id} checked={checked} onCheckedChange={() => toggleStep(s.id, i)} className="mt-0.5" />
             </li>
@@ -103,7 +109,7 @@ export function RecommendationPanel({ situation: s }: { situation: Situation }) 
         })}
       </ol>
       <p className="text-xs text-muted-foreground">
-        Suggested from the {USE_CASE_LABEL[s.useCase].toLowerCase()} SOP and what DIP saw. Tick steps as you go — you decide.
+        Suggested from the {USE_CASE_LABEL[s.useCase].toLowerCase()} SOP{s.prediction ? ", what DIP saw and where it expects them next" : " and what DIP saw"}. Tick steps as you go — you decide.
       </p>
     </div>
   );
