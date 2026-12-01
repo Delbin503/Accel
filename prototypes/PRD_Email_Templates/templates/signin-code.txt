@@ -1,0 +1,27 @@
+Your sign-in code
+Secure sign-in verification
+
+Hi {{firstName}},
+
+Enter the code below to finish signing in to Accel.
+
+YOUR SIGN-IN CODE
+{{code}}
+Expires in {{expiryMinutes}} minutes
+
+Keep your code secure. Never share it with anyone.
+
+Didn't try to sign in?
+Don't share this code. Someone may have your password - reset it and contact our support team right away.
+Request IP: {{requestIp}} - {{requestedAt}}
+
+Thank you,
+Accel Support Team
+Sigmawave AI
+
+--
+Important account notification. You cannot unsubscribe from transactional emails.
+(c) 2026 Sigmawave AI. All rights reserved.
+Privacy Policy: https://accel.com/privacy
+Terms & Conditions: https://accel.com/terms
+Contact Us: {{supportEmail}}
