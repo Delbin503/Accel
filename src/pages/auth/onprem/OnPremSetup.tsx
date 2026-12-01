@@ -53,6 +53,7 @@ import {
 } from "@accel/ui/components/ui/popover";
 import { TimeSelect } from "@accel/ui/components/shared/TimeSelect";
 import { cn } from "@accel/ui/lib/utils";
+import { COUNTRY_CODES, phoneNumberError, sanitizePhoneNumber } from "@accel/ui/lib/dialCodes";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useSitesStore } from "@/stores/useSitesStore";
 import { makeBlankSite } from "@/mocks/sites";
@@ -347,6 +348,8 @@ export default function OnPremSetupPage({
     if (!MEMBER_EMAIL_RE.test(ownerEmail.trim()))
       return setError("Enter a valid owner email address.");
     if (ownerDepartments.length === 0) return setError("Enter at least one department.");
+    const phoneError = phoneNumberError(ownerDialCode, ownerPhoneNumber);
+    if (phoneError) return setError(phoneError);
     if (ownerOrg.trim().length < 2) return setError("Enter the organization name.");
     setStep("site");
   }
@@ -1174,27 +1177,6 @@ function Label({
   );
 }
 
-const COUNTRY_CODES: { code: string; name: string }[] = [
-  { code: "+65", name: "Singapore" },
-  { code: "+60", name: "Malaysia" },
-  { code: "+62", name: "Indonesia" },
-  { code: "+66", name: "Thailand" },
-  { code: "+63", name: "Philippines" },
-  { code: "+84", name: "Vietnam" },
-  { code: "+91", name: "India" },
-  { code: "+86", name: "China" },
-  { code: "+852", name: "Hong Kong" },
-  { code: "+81", name: "Japan" },
-  { code: "+82", name: "South Korea" },
-  { code: "+61", name: "Australia" },
-  { code: "+64", name: "New Zealand" },
-  { code: "+44", name: "United Kingdom" },
-  { code: "+1", name: "United States" },
-  { code: "+971", name: "United Arab Emirates" },
-  { code: "+966", name: "Saudi Arabia" },
-  { code: "+49", name: "Germany" },
-  { code: "+33", name: "France" },
-];
 
 function PhoneField({
   dialCode,
@@ -1209,6 +1191,11 @@ function PhoneField({
 }) {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
+  const [focused, setFocused] = React.useState(false);
+  const hintId = React.useId();
+  /* Digits only, up to the country's maximum; says how many digits the country needs
+     while the number is short — muted while typing, red once the field loses focus. */
+  const error = phoneNumberError(dialCode, number);
   const list = COUNTRY_CODES.filter(
     (c) =>
       !query ||
@@ -1217,7 +1204,13 @@ function PhoneField({
   );
 
   return (
-    <div className="flex h-10 w-full items-stretch overflow-hidden rounded-md border border-input bg-background focus-within:border-primary">
+    <div>
+    <div
+      className={cn(
+        "flex h-10 w-full items-stretch overflow-hidden rounded-md border border-input bg-background focus-within:border-primary",
+        error && !focused && "border-severity-critical"
+      )}
+    >
       <Popover
         open={open}
         onOpenChange={(v) => {
@@ -1276,12 +1269,23 @@ function PhoneField({
       </Popover>
       <Input
         value={number}
-        onChange={(e) => onNumber(e.target.value)}
+        onChange={(e) => onNumber(sanitizePhoneNumber(dialCode, e.target.value))}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        aria-label="Phone number"
+        aria-invalid={error && !focused ? true : undefined}
+        aria-describedby={error ? hintId : undefined}
         placeholder="9123 4567"
         inputMode="tel"
         autoComplete="tel-national"
         className="w-auto rounded-none border-0 py-0 shadow-none md:text-base dark:bg-transparent focus-visible:ring-0 h-full min-w-0 flex-1 bg-transparent px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
       />
+    </div>
+    {error && (
+      <p id={hintId} className={cn("mt-1 text-2xs", focused ? "text-muted-foreground" : "text-severity-critical")}>
+        {error}
+      </p>
+    )}
     </div>
   );
 }

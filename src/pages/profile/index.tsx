@@ -15,6 +15,8 @@ import {
   CircleUser,
   Eye,
   EyeOff,
+  Check,
+  CircleAlert,
 } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
 import { Input } from "@accel/ui/components/ui/input";
@@ -136,7 +138,21 @@ export function ChangePasswordModal({ open, onClose }: { open: boolean; onClose:
                 {showConfirm ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
               </Button>
             </div>
-            {errors.confirm && <p className="mt-1 text-xs text-severity-critical">{errors.confirm}</p>}
+            {errors.confirm ? (
+              <p className="mt-1 text-xs text-severity-critical">{errors.confirm}</p>
+            ) : (
+              <div data-slot="profile-page-password-match" aria-live="polite">
+                {confirm && (next === confirm ? (
+                  <p className="mt-1.5 flex items-center gap-1 text-2xs font-semibold uppercase tracking-wider text-success">
+                    <Check className="size-3" strokeWidth={3} /> Passwords match
+                  </p>
+                ) : !next.startsWith(confirm) && (
+                  <p className="mt-1.5 flex items-center gap-1 text-2xs text-severity-critical">
+                    <CircleAlert className="size-3" /> Passwords don't match.
+                  </p>
+                ))}
+              </div>
+            )}
           </div>
         </ModalBody>
         <ModalFooter>

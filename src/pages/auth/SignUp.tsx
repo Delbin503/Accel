@@ -32,6 +32,7 @@ import {
   TriangleAlert,
   Trash2,
   Lock as LockIcon,
+  CircleAlert,
 } from "lucide-react";
 import { Progress } from "@accel/ui/components/ui/progress";
 import { Label } from "@accel/ui/components/ui/label";
@@ -91,6 +92,7 @@ import { ItemButton } from "@accel/ui/components/ui/item";
 import { RadioGroup, RadioGroupItem } from "@accel/ui/components/ui/radio-group";
 import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
 import { ToolbarSearch } from "@accel/ui/components/shared/Toolbar";
+import { COUNTRY_CODES, phoneNumberError, sanitizePhoneNumber } from "@accel/ui/lib/dialCodes";
 
 /* ── Wizard steps ───────────────────────────────────────────────────── */
 /* Account (+ verify email) → plan (pick, payment) → site → team → review & checkout.
@@ -138,27 +140,6 @@ const PLAN_COLORS: Record<CloudPlanId, { bg: string; border: string; text: strin
   "professional-cloud": { bg: "bg-secondary/10", border: "border-secondary/40", text: "text-secondary-foreground" },
 };
 
-const COUNTRY_CODES: { code: string; name: string }[] = [
-  { code: "+65", name: "Singapore" },
-  { code: "+60", name: "Malaysia" },
-  { code: "+62", name: "Indonesia" },
-  { code: "+66", name: "Thailand" },
-  { code: "+63", name: "Philippines" },
-  { code: "+84", name: "Vietnam" },
-  { code: "+91", name: "India" },
-  { code: "+86", name: "China" },
-  { code: "+852", name: "Hong Kong" },
-  { code: "+81", name: "Japan" },
-  { code: "+82", name: "South Korea" },
-  { code: "+61", name: "Australia" },
-  { code: "+64", name: "New Zealand" },
-  { code: "+44", name: "United Kingdom" },
-  { code: "+1", name: "United States" },
-  { code: "+971", name: "United Arab Emirates" },
-  { code: "+966", name: "Saudi Arabia" },
-  { code: "+49", name: "Germany" },
-  { code: "+33", name: "France" },
-];
 
 type InviteRole = "admin" | "user";
 
@@ -387,6 +368,8 @@ export default function SignUpPage({
     if (lastName.trim().length < 1) return "Enter your last name.";
     if (departments.length === 0) return "Enter at least one department.";
     if (!email.includes("@")) return "Enter a valid email address.";
+    const phoneError = phoneNumberError(dialCode, phoneNumber);
+    if (phoneError) return phoneError;
     // Password is checked on the account form only; when editing from review a blank one keeps the one already set.
     if (step === "account" && !(editing && password === "")) {
       if (password.length < 8) return "Password must be at least 8 characters.";
@@ -788,20 +771,34 @@ export default function SignUpPage({
             </Field>
             <PasswordStrengthBar className="mt-1.5" password={password} />
           </div>
-          <Field label="Confirm password" icon={Lock}>
-            <Input
-              type={showConfirmPw ? "text" : "password"}
-              value={confirmPw}
-              onChange={(e) => setConfirmPw(e.target.value)}
-              placeholder="Re-type your password"
-              className="h-10 px-9 text-base"
-              autoComplete="new-password"
-            />
-            <EyeToggle
-              on={showConfirmPw}
-              onClick={() => setShowConfirmPw((v) => !v)}
-            />
-          </Field>
+          <div>
+            <Field label="Confirm password" icon={Lock}>
+              <Input
+                type={showConfirmPw ? "text" : "password"}
+                value={confirmPw}
+                onChange={(e) => setConfirmPw(e.target.value)}
+                placeholder="Re-type your password"
+                className="h-10 px-9 text-base"
+                autoComplete="new-password"
+              />
+              <EyeToggle
+                on={showConfirmPw}
+                onClick={() => setShowConfirmPw((v) => !v)}
+              />
+            </Field>
+            {/* Says so as soon as the two agree; flags a mismatch once it can't be a prefix still being typed. */}
+            <div data-slot="sign-up-page-password-match" aria-live="polite">
+              {confirmPw && (password === confirmPw ? (
+                <p className="mt-1.5 flex items-center gap-1 text-2xs font-semibold uppercase tracking-wider text-success">
+                  <Check className="size-3" strokeWidth={3} /> Passwords match
+                </p>
+              ) : !password.startsWith(confirmPw) && (
+                <p className="mt-1.5 flex items-center gap-1 text-2xs text-severity-critical">
+                  <CircleAlert className="size-3" /> Passwords don't match.
+                </p>
+              ))}
+            </div>
+          </div>
           <label className="flex items-start gap-2 text-sm text-muted-foreground">
             <Checkbox
               checked={agreedTos}
@@ -2024,6 +2021,11 @@ function PhoneField({
 }) {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
+  const [focused, setFocused] = React.useState(false);
+  const hintId = React.useId();
+  /* Digits only, up to the country's maximum; says how many digits the country needs
+     while the number is short — muted while typing, red once the field loses focus. */
+  const error = phoneNumberError(dialCode, number);
   const list = COUNTRY_CODES.filter(
     (c) =>
       !query ||
@@ -2032,7 +2034,13 @@ function PhoneField({
   );
 
   return (
-    <div className="flex h-10 w-full items-stretch overflow-hidden rounded-md border border-input bg-background focus-within:border-primary">
+    <div>
+    <div
+      className={cn(
+        "flex h-10 w-full items-stretch overflow-hidden rounded-md border border-input bg-background focus-within:border-primary",
+        error && !focused && "border-severity-critical"
+      )}
+    >
       <Popover
         open={open}
         onOpenChange={(v) => {
@@ -2093,12 +2101,23 @@ function PhoneField({
       </Popover>
       <Input
         value={number}
-        onChange={(e) => onNumber(e.target.value)}
+        onChange={(e) => onNumber(sanitizePhoneNumber(dialCode, e.target.value))}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        aria-label="Phone number"
+        aria-invalid={error && !focused ? true : undefined}
+        aria-describedby={error ? hintId : undefined}
         placeholder="9123 4567"
         inputMode="tel"
         autoComplete="tel-national"
         className="h-full min-w-0 flex-1 bg-transparent px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus:outline-none rounded-none border-0 py-0 shadow-none md:text-base dark:bg-transparent focus-visible:ring-0"
       />
+    </div>
+    {error && (
+      <p id={hintId} className={cn("mt-1 text-2xs", focused ? "text-muted-foreground" : "text-severity-critical")}>
+        {error}
+      </p>
+    )}
     </div>
   );
 }

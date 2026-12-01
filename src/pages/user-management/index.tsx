@@ -58,7 +58,7 @@ import { Textarea } from "@accel/ui/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { cn } from "@accel/ui/lib/utils";
-import { DEFAULT_DIAL_CODE, splitPhone } from "@accel/ui/lib/dialCodes";
+import { DEFAULT_DIAL_CODE, phoneNumberError, splitPhone } from "@accel/ui/lib/dialCodes";
 import { PhoneField } from "@accel/ui/components/shared/PhoneField";
 import {
   MOCK_USERS,
@@ -2030,7 +2030,7 @@ export function EditUserModal({
         <ModalFooter>
           <Button
             size="sm"
-            disabled={unchanged || !firstName.trim()}
+            disabled={unchanged || !firstName.trim() || !!phoneNumberError(dialCode, phoneNumber)}
             onClick={() =>
               onConfirm({
                 firstName: firstName.trim(),
