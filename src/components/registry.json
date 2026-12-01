@@ -71,6 +71,7 @@
       "LineChart"
     ],
     "layout": [
+      "MobileTabBar",
       "PageHeader"
     ],
     "app": [

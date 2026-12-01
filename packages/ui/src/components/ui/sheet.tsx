@@ -56,18 +56,23 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  container,
   onOpenAutoFocus,
   onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
+  /** Accel: portal into this element instead of <body> — e.g. a device-preview
+      screen, so a bottom sheet stays inside the phone instead of the browser.
+      The container needs a transform (or `contain: layout`) so `fixed` resolves to it. */
+  container?: HTMLElement | null
 }) {
   // Accel: focus goes back to whatever opened the sheet (row, button, menu
   // item) — see hooks/use-restore-focus.
   const focus = useRestoreFocus(onOpenAutoFocus, onCloseAutoFocus)
   return (
-    <SheetPortal>
+    <SheetPortal container={container}>
       <SheetOverlay />
       <SheetPrimitive.Content
         data-slot="sheet-content"

@@ -1,0 +1,14 @@
+/* Pull in the real app theme (tokens, fonts, dark-mode variants). */
+@import "../../src/index.css";
+
+/* Tailwind v4 content sources — scan both the prototype and the reused src components. */
+@source "../../src";
+@source "../../packages/ui/src";
+@source ".";
+
+/* Mobile app feel: no rubber-band page scroll or tap flash; inner panes scroll. */
+html,
+body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}

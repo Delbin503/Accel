@@ -9,3 +9,5 @@ export {
   PageHeaderMeta,
   PageHeaderTitle,
 } from "./PageHeader";
+export { MobileTabBar, MobileTabBarItem } from "./MobileTabBar";
+export type { MobileTabBarProps, MobileTabBarItemProps } from "./MobileTabBar";
