@@ -6,7 +6,7 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "../ui/chart";
-import { CHART_PALETTE } from "./palette";
+import { CHART_PALETTE, useAnimateOnMount } from "./palette";
 import { cn } from "../../lib/utils";
 
 export interface DonutDatum {
@@ -25,6 +25,7 @@ export interface DonutChartProps {
 
 /** Token-styled donut/pie chart with an optional center label. */
 function DonutChart({ data, centerLabel, className }: DonutChartProps) {
+  const animate = useAnimateOnMount();
   const config: ChartConfig = Object.fromEntries(
     data.map((d, i) => [d.name, { label: d.name, color: d.color ?? CHART_PALETTE[i % CHART_PALETTE.length] }])
   );
@@ -33,7 +34,7 @@ function DonutChart({ data, centerLabel, className }: DonutChartProps) {
       <ChartContainer config={config} className="mx-auto aspect-square h-56">
         <PieChart>
           <ChartTooltip content={<ChartTooltipContent nameKey="name" hideLabel />} />
-          <Pie data={data} dataKey="value" nameKey="name" innerRadius={60} strokeWidth={2}>
+          <Pie data={data} dataKey="value" nameKey="name" innerRadius={60} strokeWidth={2} isAnimationActive={animate}>
             {data.map((d, i) => (
               <Cell key={d.name} fill={d.color ?? CHART_PALETTE[i % CHART_PALETTE.length]} />
             ))}

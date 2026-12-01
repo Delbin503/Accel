@@ -11,6 +11,7 @@ import {
   referenceLineProps,
   seriesColor,
   toChartConfig,
+  useAnimateOnMount,
   xAxisProps,
   yAxisProps,
   type ChartAxesProps,
@@ -31,6 +32,7 @@ export interface LineChartProps extends ChartAxesProps {
 /** Token-styled multi-series line chart. */
 function LineChart({ data, xKey, series, showLegend, dots, className, xAxis, yAxis, referenceLines, valueFormatter }: LineChartProps) {
   const config = toChartConfig(series);
+  const animate = useAnimateOnMount();
   return (
     <ChartContainer data-slot="line-chart" config={config} className={cn("h-64 w-full", className)}>
       <ReLineChart accessibilityLayer data={data} margin={chartMargin(xAxis)}>
@@ -45,6 +47,7 @@ function LineChart({ data, xKey, series, showLegend, dots, className, xAxis, yAx
         {series.map((s, i) => (
           <Line
             key={s.key}
+            isAnimationActive={animate}
             dataKey={s.key}
             type="monotone"
             stroke={seriesColor(series, i)}

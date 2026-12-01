@@ -1,3 +1,4 @@
+import * as React from "react";
 import type { ChartConfig } from "../ui/chart";
 
 /** A single plotted series. Color defaults to the project chart palette. */
@@ -126,4 +127,25 @@ export function referenceLineProps(line: ChartReferenceLine) {
       ? { value: line.label, position: "insideTopRight" as const, fill: color, fontSize: 11 }
       : undefined,
   };
+}
+
+/* ── Animation ───────────────────────────────────────────────────────────── */
+
+/** How long Recharts' entry animation runs (its default). */
+const ENTRY_ANIMATION_MS = 1500;
+
+/**
+ * Accel: charts animate when they first appear, then update in place.
+ * Recharts replays its draw-in animation whenever `data` changes, so a page
+ * filter (a date range, a site) made every chart redraw from zero and the
+ * whole page looked like it reloaded. After the first animation this turns
+ * animation off; later data changes swap in without the redraw.
+ */
+export function useAnimateOnMount(): boolean {
+  const [animate, setAnimate] = React.useState(true);
+  React.useEffect(() => {
+    const t = window.setTimeout(() => setAnimate(false), ENTRY_ANIMATION_MS);
+    return () => window.clearTimeout(t);
+  }, []);
+  return animate;
 }

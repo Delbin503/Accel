@@ -80,6 +80,7 @@ export function TrackMap({
   map,
   states,
   focusId,
+  focusIds,
   highlightCameraId,
   size,
   persons,
@@ -90,6 +91,8 @@ export function TrackMap({
   states: TrackState[];
   /** The selected weapon; null draws every weapon alike. */
   focusId: string | null;
+  /** Several selected weapons at once (the dashboard's map); wins over `focusId` when given. */
+  focusIds?: string[];
   /** The zone to light up; defaults to the selected weapon's camera. */
   highlightCameraId?: string | null;
   size: "mini" | "full";
@@ -119,8 +122,12 @@ export function TrackMap({
   const mapMid = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
   const py = (y: number) => H - (offY + (y - minY) * scale);
 
-  const focused = states.find((s) => s.track.id === focusId) ?? null;
-  const litCamera = highlightCameraId ?? focused?.cameraId ?? null;
+  const selected = new Set(focusIds ?? (focusId ? [focusId] : []));
+  const isSel = (st: TrackState) => selected.has(st.track.id);
+  const focusedList = states.filter(isSel);
+  const anySel = focusedList.length > 0;
+  /* The zones to light up: the given camera, else every selected weapon's camera. */
+  const litCameras = new Set(highlightCameraId ? [highlightCameraId] : focusedList.flatMap((st) => (st.cameraId ? [st.cameraId] : [])));
 
   // Camera labels and headcounts, in screen space — drawn, and kept clear of weapon labels.
   const camFs = full ? 22 : 11;
@@ -142,9 +149,9 @@ export function TrackMap({
 
   // Weapon labels: the selected one first, so it gets the best spot.
   const fs = full ? 14 : 9;
-  const chipText = (st: TrackState) => (full || st === focused) && st.cameraId ? `${st.track.id} · ${st.cameraId}` : st.track.id;
-  const dotR = (st: TrackState) => (st === focused ? (full ? 8 : 5) : full ? 6 : 4);
-  const order = [...states].sort((a, b) => Number(b === focused) - Number(a === focused));
+  const chipText = (st: TrackState) => (full || isSel(st)) && st.cameraId ? `${st.track.id} · ${st.cameraId}` : st.track.id;
+  const dotR = (st: TrackState) => (isSel(st) ? (full ? 8 : 5) : full ? 6 : 4);
+  const order = [...states].sort((a, b) => Number(isSel(b)) - Number(isSel(a)));
   const labels = placeLabels(
     order.map((st) => ({
       id: st.track.id,
@@ -158,28 +165,31 @@ export function TrackMap({
     W,
     H
   );
-  const faded = (st: TrackState) => focused !== null && st !== focused;
+  const faded = (st: TrackState) => anySel && !isSel(st);
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${mapLabel(map)} with ${states.length} weapon${states.length === 1 ? "" : "s"}${focused ? `, ${focused.track.id} selected` : ""}`} className="block h-auto w-full">
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${mapLabel(map)} with ${states.length} weapon${states.length === 1 ? "" : "s"}${anySel ? `, ${focusedList.map((st) => st.track.id).join(", ")} selected` : ""}`} className="block h-auto w-full">
       <rect width={W} height={H} className="fill-media-raised" />
 
       {zoneMarks.map((m) => {
-        const on = m.id === litCamera;
+        const on = litCameras.has(m.id);
+        /* A camera's view on the one floor — faint and dashed, so where two
+           cameras overlap it doesn't read as a second floor or layer. */
         return (
           <polygon
             key={m.id}
             points={m.zone.map((p) => `${px(p.x)},${py(p.y)}`).join(" ")}
             strokeWidth={on ? (full ? 3 : 2) : 1}
             strokeLinejoin="round"
-            className={on ? "fill-media-foreground/20 stroke-media-foreground/95" : "fill-media-foreground/10 stroke-media-foreground/30"}
+            strokeDasharray={on ? undefined : full ? "8 6" : "4 3"}
+            className={on ? "fill-media-foreground/15 stroke-media-foreground/95" : "fill-media-foreground/5 stroke-media-foreground/40"}
           />
         );
       })}
       {zoneMarks.map((m) => (
         <g key={m.id}>
           <text x={m.lx} y={m.ly} textAnchor="middle" dominantBaseline="middle" fontSize={camFs} fontWeight={700}
-            className={cn("font-mono", m.id === litCamera ? "fill-media-foreground/95" : "fill-media-foreground/45")}>
+            className={cn("font-mono", litCameras.has(m.id) ? "fill-media-foreground/95" : "fill-media-foreground/45")}>
             {m.id.replace("Cam-", "C")}
           </text>
           {persons && (
@@ -206,7 +216,7 @@ export function TrackMap({
           key={`t-${st.track.id}`}
           points={st.trail.map((p) => `${px(p.x)},${py(p.y)}`).join(" ")}
           fill="none"
-          strokeWidth={st === focused ? (full ? 4 : 2.5) : full ? 2 : 1.5}
+          strokeWidth={isSel(st) ? (full ? 4 : 2.5) : full ? 2 : 1.5}
           strokeLinecap="round"
           strokeLinejoin="round"
           strokeDasharray={faded(st) ? (full ? "6 6" : "3 3") : undefined}
@@ -228,7 +238,7 @@ export function TrackMap({
             opacity={faded(st) ? 0.4 : 1}
             onClick={() => onPick?.(st.track.id)}
           >
-            {st === focused && (
+            {isSel(st) && (
               <>
                 <circle r={t} className="animate-pulse fill-severity-critical/20 stroke-none" />
                 {/* Target brackets, so the selection reads even where trails cross. */}
@@ -240,8 +250,8 @@ export function TrackMap({
                 />
               </>
             )}
-            <circle r={r} strokeWidth={st === focused ? (full ? 2.5 : 1.5) : 1.5}
-              className={cn("fill-severity-critical", st === focused ? "stroke-media-foreground/95" : "stroke-media")} />
+            <circle r={r} strokeWidth={isSel(st) ? (full ? 2.5 : 1.5) : 1.5}
+              className={cn("fill-severity-critical", isSel(st) ? "stroke-media-foreground/95" : "stroke-media")} />
           </g>
         );
       })}
@@ -249,7 +259,7 @@ export function TrackMap({
         const box = labels[st.track.id];
         const x = px(st.pos.x);
         const y = py(st.pos.y);
-        const sel = st === focused;
+        const sel = isSel(st);
         // The leader runs to the chip's nearest point.
         const lx = Math.max(box.x, Math.min(x, box.x + box.w));
         const ly = Math.max(box.y, Math.min(y, box.y + box.h));

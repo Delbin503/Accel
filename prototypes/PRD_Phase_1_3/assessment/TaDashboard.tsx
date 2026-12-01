@@ -1470,7 +1470,8 @@ export function TaDashboard({
               Reset
             </Button>
             <Button variant="outline" size="sm" onClick={cancelEditing}>Cancel</Button>
-            <Button size="sm" className="gap-1.5" onClick={finishEditing}>
+            {/* Nothing to save until the layout differs from where editing began. */}
+            <Button size="sm" className="gap-1.5" onClick={finishEditing} disabled={layout.join() === snapshot.join()}>
               <Check className="size-3.5" />
               Done
             </Button>

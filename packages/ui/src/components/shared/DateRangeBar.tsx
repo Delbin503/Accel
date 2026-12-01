@@ -42,6 +42,9 @@ export interface DateRangeBarProps {
   onCustomApply?: (from: string, to: string) => void;
   /** Fired when the user presses Reset inside the custom popover. */
   onCustomReset?: () => void;
+  /** Latest date the custom range can reach (ISO `YYYY-MM-DD`). Default: today.
+      Accel: a range into the future has nothing to show, so it can't be picked. */
+  maxDate?: string;
 
   /** Optional content rendered on the right (e.g. "Showing Today · 5 events"). */
   showingLabel?: React.ReactNode;
@@ -80,8 +83,12 @@ export function DateRangeBar({
   showingLabel,
   onClear,
   label = "Date Range",
+  maxDate,
   className,
 }: DateRangeBarProps) {
+  const latest = maxDate ?? isoToday();
+  /* Typed dates past the latest one snap back to it (the picker already stops there). */
+  const clamp = (v: string) => (v && v > latest ? latest : v);
   const fieldId = React.useId();
   const [customOpen, setCustomOpen] = React.useState(false);
   const [localFrom, setLocalFrom] = React.useState(customFrom);
@@ -161,10 +168,11 @@ export function DateRangeBar({
                   data-slot="date-range-bar-custom-input"
                   type="date"
                   value={localFrom}
-                  max={localTo || undefined}
+                  max={localTo && localTo < latest ? localTo : latest}
                   onChange={(e) => {
-                    setLocalFrom(e.target.value);
-                    onCustomChange?.(e.target.value, localTo);
+                    const v = clamp(e.target.value);
+                    setLocalFrom(v);
+                    onCustomChange?.(v, localTo);
                   }}
                   className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground"
                 />
@@ -179,13 +187,18 @@ export function DateRangeBar({
                   type="date"
                   value={localTo}
                   min={localFrom || undefined}
+                  max={latest}
                   onChange={(e) => {
-                    setLocalTo(e.target.value);
-                    onCustomChange?.(localFrom, e.target.value);
+                    const v = clamp(e.target.value);
+                    setLocalTo(v);
+                    onCustomChange?.(localFrom, v);
                   }}
                   className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground"
                 />
               </div>
+              <p data-slot="date-range-bar-custom-hint" className="text-2xs text-muted-foreground">
+                Up to today — future dates have no data.
+              </p>
               <div data-slot="date-range-bar-custom-actions" className="flex justify-end gap-1.5 pt-1">
                 <Button
                   variant="ghost"
@@ -233,4 +246,10 @@ export function DateRangeBar({
       )}
     </div>
   );
+}
+
+/** Today as ISO `YYYY-MM-DD` in the viewer's time zone. */
+function isoToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
