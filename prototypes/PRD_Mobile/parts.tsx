@@ -61,7 +61,7 @@ export function ScreenHeader({
         /* Large title with its actions on the same row, centred on the title. */
         <div data-slot="mobile-screen-header-large" className="px-4 pt-3 pb-3">
           <div data-slot="mobile-screen-header-large-row" className="flex items-center gap-3">
-            <h1 data-slot="mobile-screen-header-title" className="min-w-0 flex-1 truncate text-4xl font-bold tracking-tight text-foreground">{title}</h1>
+            <h1 data-slot="mobile-screen-header-title" className="min-w-0 flex-1 truncate text-3xl font-bold tracking-tight text-foreground">{title}</h1>
             {actions && (
               <div data-slot="mobile-screen-header-large-actions" className="flex shrink-0 items-center gap-1">
                 {actions}

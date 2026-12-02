@@ -81,6 +81,10 @@ import { SectionCard } from "@accel/ui/components/shared/SectionCard";
 import { DescriptionList, DescriptionItem } from "@accel/ui/components/shared/DescriptionList";
 import type { UserRole } from "@/types/users";
 import { makeBlankSite } from "@/mocks/sites";
+import { DEPARTMENTS } from "@/mocks/departments";
+
+/** Select value for the Department dropdown's "Others" — never a real department name. */
+const DEPT_OTHER = "__other__";
 import { AuthBackground } from "@/components/app/AuthBackground";
 import { AuthStepBar, type AuthStepKey } from "@/components/app/AuthStepBar";
 import { PasswordStrengthBar } from "@accel/ui/components/shared/PasswordStrengthBar";
@@ -290,6 +294,8 @@ export default function SignUpPage({
   const [firstName, setFirstName] = React.useState(demo ? DEMO_SIGNUP.firstName : "");
   const [lastName, setLastName] = React.useState(demo ? DEMO_SIGNUP.lastName : "");
   const [departments, setDepartments] = React.useState<string[]>(demo ? DEMO_SIGNUP.departments : []);
+  /* "Others" picked in the Department dropdown — the typed name is then departments[0]. */
+  const [deptOther, setDeptOther] = React.useState(false);
   const [dialCode, setDialCode] = React.useState("+65");
   const [phoneNumber, setPhoneNumber] = React.useState(demo ? DEMO_SIGNUP.phoneNumber : "");
   const fullName = `${firstName} ${lastName}`.trim();
@@ -366,7 +372,7 @@ export default function SignUpPage({
   function accountError(): string | null {
     if (firstName.trim().length < 1) return "Enter your first name.";
     if (lastName.trim().length < 1) return "Enter your last name.";
-    if (departments.length === 0) return "Enter at least one department.";
+    if (departments.length === 0) return deptOther ? "Type your department." : "Select your department.";
     if (!email.includes("@")) return "Enter a valid email address.";
     const phoneError = phoneNumberError(dialCode, phoneNumber);
     if (phoneError) return phoneError;
@@ -726,15 +732,44 @@ export default function SignUpPage({
               />
             </Field>
           </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Department
-            </label>
-            <Input
-              value={departments.join(", ")}
-              onChange={(e) => setDepartments(e.target.value.split(",").map((department) => department.trim()).filter(Boolean))}
-              placeholder="e.g. Security Operations"
-            />
+          {/* Pick from the org's department list; "Others" opens a box to type one that isn't listed. */}
+          <div data-slot="sign-up-page-department" className="space-y-2">
+            <Field label="Department" icon={Building2}>
+              <Select
+                value={deptOther ? DEPT_OTHER : (departments[0] ?? "")}
+                onValueChange={(v) => {
+                  if (v === DEPT_OTHER) {
+                    setDeptOther(true);
+                    setDepartments([]);
+                  } else {
+                    setDeptOther(false);
+                    setDepartments([v]);
+                  }
+                }}
+              >
+                <SelectTrigger aria-label="Department" className="h-10 w-full pl-9 text-base">
+                  <SelectValue placeholder="Select your department" />
+                </SelectTrigger>
+                <SelectContent>
+                  {DEPARTMENTS.map((d) => (
+                    <SelectItem key={d} value={d}>
+                      {d}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={DEPT_OTHER}>Others</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
+            {deptOther && (
+              <Input
+                autoFocus
+                aria-label="Your department"
+                value={departments[0] ?? ""}
+                onChange={(e) => setDepartments(e.target.value.trim() ? [e.target.value] : [])}
+                placeholder="Type your department"
+                className="h-10 text-base"
+              />
+            )}
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">

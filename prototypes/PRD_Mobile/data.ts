@@ -31,6 +31,8 @@ export interface MobileAlert {
   siteDisplay: string;
   areaDisplay: string;
   cameras: string[];
+  /** ISO date (YYYY-MM-DD) — what the date range bar filters on. */
+  date: string;
   dateDisplay: string;
   startedAt: string;
   duration: string;
@@ -57,6 +59,7 @@ function toAlert(s: Situation): MobileAlert {
     siteDisplay: s.siteDisplay,
     areaDisplay: s.areaDisplay,
     cameras: s.cameras,
+    date: s.date,
     dateDisplay: s.dateDisplay,
     startedAt: s.startedAt,
     duration: formatMinutes(s.minutes),
@@ -83,7 +86,21 @@ export const SEVERITY_OPTIONS: { value: Severity; label: string }[] = [
   { value: "low", label: "Low" },
 ];
 
-export const SITES = Array.from(new Map(ALERTS.map((a) => [a.site, a.siteDisplay])).entries()).map(([value, label]) => ({ value, label }));
+export const AREA_OPTIONS = Array.from(new Map(ALERTS.map((a) => [a.situation.area, a.areaDisplay])).entries())
+  .map(([value, label]) => ({ value, label }))
+  .sort((a, b) => a.label.localeCompare(b.label));
+
+/** The web Detection Feed's date presets, against the prototype's "today" (19 May 2026). */
+export const DATE_PRESETS = [
+  { key: "all", label: "All time", from: "", to: "" },
+  { key: "today", label: "Today", from: "2026-05-19", to: "2026-05-19" },
+  { key: "yesterday", label: "Yesterday", from: "2026-05-18", to: "2026-05-18" },
+  { key: "week", label: "This week", from: "2026-05-13", to: "2026-05-19" },
+  { key: "month", label: "This month", from: "2026-05-01", to: "2026-05-19" },
+] as const;
+export const TODAY_ISO = "2026-05-19";
+
+export const SITES =Array.from(new Map(ALERTS.map((a) => [a.site, a.siteDisplay])).entries()).map(([value, label]) => ({ value, label }));
 
 export const CASES: IncidentCase[] = MOCK_CASES;
 

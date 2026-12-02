@@ -1,21 +1,49 @@
 import * as React from "react";
-import { ArrowRight, BellOff, Briefcase, Check, ChevronDown, CircleAlert, MapPin, RotateCw, Search, SearchX, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
+import { BellOff, Calendar, Check, ChevronDown, ChevronRight, CircleAlert, Clock, MapPin, RotateCw, Search, SearchX, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
 import { cn } from "@accel/ui/lib/utils";
 import { Button } from "@accel/ui/components/ui/button";
 import { Input } from "@accel/ui/components/ui/input";
+import { Label } from "@accel/ui/components/ui/label";
 import { ItemButton } from "@accel/ui/components/ui/item";
 import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
 import { Skeleton } from "@accel/ui/components/ui/skeleton";
 import { EmptyState } from "@accel/ui/components/shared/EmptyState";
 import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
 import type { Severity } from "@/types/detection";
-import { useDoneSteps } from "../PRD_Detection_Intelligence/store";
-import { ALERTS, SEVERITY_OPTIONS, SITES, TODAY, USE_CASE_OPTIONS, type MobileAlert } from "./data";
+import { ALERTS, AREA_OPTIONS, DATE_PRESETS, SEVERITY_OPTIONS, SITES, TODAY, TODAY_ISO, USE_CASE_OPTIONS, type MobileAlert } from "./data";
 import { needsMe, useMobileStore, type AlertMeta } from "./store";
-import { AppSheet, BIG, MediaThumb, ScreenHeader, SeverityBadge } from "./parts";
+import { AppSheet, BIG, ScreenHeader, SeverityBadge } from "./parts";
 import type { ForcedState } from "./StateTester";
 
 type Filter = "action" | "all" | "handled";
+type DatePreset = (typeof DATE_PRESETS)[number]["key"] | "custom";
+type Kpi = "all" | Severity | "pending" | "escalated";
+type Status = "pending" | "escalated" | "acknowledged" | "dismissed";
+
+/* The web Detection Feed's six KPIs, on the alerts the phone can see. The dot carries the colour, as on the web cards. */
+const KPIS: { key: Kpi; label: string; dot: string }[] = [
+  { key: "all", label: "Total", dot: "bg-primary" },
+  { key: "critical", label: "Critical", dot: "bg-severity-critical" },
+  { key: "medium", label: "Medium", dot: "bg-severity-medium" },
+  { key: "low", label: "Low", dot: "bg-severity-low" },
+  { key: "pending", label: "Pending", dot: "bg-warning" },
+  { key: "escalated", label: "Escalated", dot: "bg-success" },
+];
+
+/* Same pills as the web feed's Status column, plus "Acknowledged" for an alert handled on the phone without a case. */
+const STATUS: Record<Status, { label: string; tone: "warning" | "success" | "info" | "neutral" }> = {
+  pending: { label: "Pending", tone: "warning" },
+  escalated: { label: "Escalated", tone: "success" },
+  acknowledged: { label: "Acknowledged", tone: "info" },
+  dismissed: { label: "Dismissed", tone: "neutral" },
+};
+
+function statusOf(meta?: AlertMeta): Status {
+  if (meta?.state === "dismissed") return "dismissed";
+  if (meta?.caseId || meta?.escalated) return "escalated";
+  if (meta?.state === "acknowledged") return "acknowledged";
+  return "pending";
+}
 
 export function AlertsScreen({
   forced,
@@ -33,20 +61,57 @@ export function AlertsScreen({
   const [filter, setFilter] = React.useState<Filter>("action");
   const [site, setSite] = React.useState<string | null>(null);
   const [sitePicker, setSitePicker] = React.useState(false);
-  /* Search and filters — the same ones as the DIP tab: text, severity, use case (site is the header switcher). */
+  /* Date range, KPI, search and filters — the same controls as the web Detection Feed (site is the header switcher). */
+  const [datePreset, setDatePreset] = React.useState<DatePreset>("all");
+  const [custom, setCustom] = React.useState({ from: "", to: "" });
+  const [kpi, setKpi] = React.useState<Kpi>("all");
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [filterSheet, setFilterSheet] = React.useState(false);
   const [severities, setSeverities] = React.useState<Severity[]>([]);
   const [useCases, setUseCases] = React.useState<string[]>([]);
-  const filterCount = severities.length + useCases.length;
-  const narrowed = filterCount > 0 || query.trim().length > 0;
-  const clearAll = () => { setQuery(""); setSeverities([]); setUseCases([]); setSearchOpen(false); };
+  const [areas, setAreas] = React.useState<string[]>([]);
+  const sheetCount = severities.length + useCases.length + areas.length + (datePreset !== "all" ? 1 : 0);
+  const activeCount = sheetCount + (kpi !== "all" ? 1 : 0) + (query.trim() ? 1 : 0);
+  const clearSheet = () => {
+    setSeverities([]);
+    setUseCases([]);
+    setAreas([]);
+    setDatePreset("all");
+    setCustom({ from: "", to: "" });
+  };
+  const narrowed = activeCount > 0;
+  const clearAll = () => {
+    setQuery("");
+    clearSheet();
+    setKpi("all");
+    setSearchOpen(false);
+  };
 
-  const visible = forced === "empty" ? [] : ALERTS.filter((a) => (site ? a.site === site : enabledSites[a.site] !== false));
-  const actionCount = visible.filter((a) => needsMe(a.id, a.urgent, metas)).length;
-  const matched = visible.filter((a) => matchesFilters(a, query, severities, useCases));
+  /* A custom range only filters once both ends are set and in order. */
+  const customValid = !!custom.from && !!custom.to && custom.from <= custom.to;
+  const range =
+    datePreset === "custom" ? (customValid ? custom : { from: "", to: "" }) : (DATE_PRESETS.find((p) => p.key === datePreset) ?? DATE_PRESETS[0]);
+  const dateLabel =
+    datePreset === "custom"
+      ? customValid
+        ? `${shortDate(custom.from)} – ${shortDate(custom.to)}`
+        : "Custom date"
+      : (DATE_PRESETS.find((p) => p.key === datePreset)?.label ?? "All time");
+
+  const onSites = forced === "empty" ? [] : ALERTS.filter((a) => (site ? a.site === site : enabledSites[a.site] !== false));
+  const scoped = onSites.filter((a) => !range.from || (a.date >= range.from && a.date <= range.to));
+  const live = scoped.filter((a) => metas[a.id]?.state !== "dismissed");
+  const kpiValue = (k: Kpi) => {
+    if (k === "all") return live.length;
+    if (k === "pending" || k === "escalated") return live.filter((a) => statusOf(metas[a.id]) === k).length;
+    return live.filter((a) => a.severity === k).length;
+  };
+  /* The header's "need you" counts every date — a narrow range must not hide an alert that needs someone. */
+  const actionCount = onSites.filter((a) => needsMe(a.id, a.urgent, metas)).length;
+  const matched = scoped.filter((a) => matchesFilters(a, statusOf(metas[a.id]), query, severities, useCases, areas, kpi));
   const matchedActionCount = matched.filter((a) => needsMe(a.id, a.urgent, metas)).length;
+  const matchedPending = matched.filter((a) => statusOf(metas[a.id]) === "pending").length;
   const shown = matched.filter((a) => {
     const m = metas[a.id];
     if (m?.state === "dismissed") return filter === "handled";
@@ -56,6 +121,13 @@ export function AlertsScreen({
   });
   const groups = groupByDay(shown);
   const siteLabel = site ? SITES.find((s) => s.value === site)?.label : "All sites";
+
+  /* A KPI is a filter toggle, as on the web. It widens the tab to "All" so the list shows what the card counted. */
+  const pickKpi = (k: Kpi) => {
+    const next = k === "all" || k === kpi ? "all" : k;
+    setKpi(next);
+    if (next !== "all") setFilter("all");
+  };
 
   return (
     <div data-slot="mobile-alerts-page" className="flex h-full flex-col">
@@ -83,20 +155,6 @@ export function AlertsScreen({
               className="size-9 rounded-full"
             >
               <Search className="size-4" />
-            </Button>
-            <Button
-              variant={filterCount ? "secondary" : "outline"}
-              size="icon-lg"
-              onClick={() => setFilterSheet(true)}
-              aria-label={filterCount ? `Filter alerts, ${filterCount} active` : "Filter alerts"}
-              className="relative size-9 rounded-full"
-            >
-              <SlidersHorizontal className="size-4" />
-              {filterCount > 0 && (
-                <span data-slot="mobile-alerts-page-filter-count" className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-primary-fill text-3xs font-bold text-primary-foreground">
-                  {filterCount}
-                </span>
-              )}
             </Button>
           </>
         }
@@ -127,26 +185,84 @@ export function AlertsScreen({
         </div>
       )}
 
-      <div data-slot="mobile-alerts-page-filters" className="shrink-0 px-4 pt-3 pb-2">
-        <SegmentedControl
-          type="single"
-          variant="outline"
-          size="lg"
-          value={filter}
-          onValueChange={(v) => v && setFilter(v as Filter)}
-          aria-label="Show"
-          className="flex gap-2"
-        >
-          <SegmentedControlItem value="action" className="h-9 px-3.5">
-            Needs action
-            {matchedActionCount > 0 && <span data-slot="mobile-alerts-page-count" className="rounded-full bg-severity-critical px-1.5 text-2xs font-bold text-status-foreground">{matchedActionCount}</span>}
-          </SegmentedControlItem>
-          <SegmentedControlItem value="all" className="h-9 px-3.5">All</SegmentedControlItem>
-          <SegmentedControlItem value="handled" className="h-9 px-3.5">Handled</SegmentedControlItem>
-        </SegmentedControl>
-      </div>
-
       <div data-slot="mobile-alerts-page-list" className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+        {/* KPIs — the web feed's six as one compact stat card on a phone: dot + label over the number, 3 × 2. Tap to filter. */}
+        <div data-slot="mobile-alerts-page-kpis" role="group" aria-label="Alert counts" className="mt-3 grid grid-cols-3 overflow-hidden rounded-2xl border border-border bg-card">
+          {KPIS.map((k, i) => {
+            const on = k.key !== "all" && kpi === k.key;
+            return (
+              <ItemButton
+                key={k.key}
+                variant="plain"
+                selected={on}
+                onClick={() => pickKpi(k.key)}
+                aria-label={`${k.label}: ${forced === "loading" ? "loading" : kpiValue(k.key)}${k.key === "all" ? "" : on ? ", filtering" : ", tap to filter"}`}
+                className={cn(
+                  "flex-col items-start gap-1 rounded-none border-border px-3.5 py-3 transition-colors active:bg-muted",
+                  i < 3 && "border-b",
+                  i % 3 !== 2 && "border-r",
+                  on && "bg-primary/10"
+                )}
+              >
+                <span data-slot="mobile-alerts-page-kpi-label" className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                  <span data-slot="mobile-alerts-page-kpi-dot" className={cn("size-1.5 rounded-full", k.dot)} />
+                  {k.label}
+                </span>
+                <span data-slot="mobile-alerts-page-kpi-value" className={cn("text-xl leading-none font-semibold tabular-nums", on ? "text-primary-ink" : "text-foreground")}>
+                  {forced === "loading" ? "–" : kpiValue(k.key)}
+                </span>
+              </ItemButton>
+            );
+          })}
+        </div>
+
+        {/* Filters — the web feed's collapsible panel (date range included); on a phone it opens a sheet. */}
+        <ItemButton variant="outline" onClick={() => setFilterSheet(true)} className="mt-2 min-h-12 gap-2.5 rounded-xl px-3.5">
+          <SlidersHorizontal className="size-4 shrink-0 text-muted-foreground" />
+          <span data-slot="mobile-alerts-page-filters-label" className="text-md font-semibold text-foreground">Filters</span>
+          {activeCount > 0 && (
+            <span data-slot="mobile-alerts-page-filters-count" className="rounded-full bg-primary-fill px-2 py-px text-xs font-semibold text-primary-foreground">
+              {activeCount} active
+            </span>
+          )}
+          <span data-slot="mobile-alerts-page-filters-showing" className="ml-auto truncate text-xs text-muted-foreground">
+            Showing <strong data-slot="mobile-alerts-page-filters-range" className="font-semibold text-foreground">{dateLabel}</strong>
+          </span>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+        </ItemButton>
+
+        <div data-slot="mobile-alerts-page-tabs" className="pt-3">
+          <SegmentedControl
+            type="single"
+            variant="outline"
+            size="lg"
+            value={filter}
+            onValueChange={(v) => v && setFilter(v as Filter)}
+            aria-label="Show"
+            className="flex gap-2"
+          >
+            <SegmentedControlItem value="action" className="h-9 px-3.5">
+              Needs action
+              {matchedActionCount > 0 && <span data-slot="mobile-alerts-page-count" className="rounded-full bg-severity-critical px-1.5 text-2xs font-bold text-status-foreground">{matchedActionCount}</span>}
+            </SegmentedControlItem>
+            <SegmentedControlItem value="all" className="h-9 px-3.5">All</SegmentedControlItem>
+            <SegmentedControlItem value="handled" className="h-9 px-3.5">Handled</SegmentedControlItem>
+          </SegmentedControl>
+        </div>
+
+        {forced !== "loading" && forced !== "error" && (
+          <div data-slot="mobile-alerts-page-results" className="flex min-h-8 items-center gap-2 pt-2 text-sm text-muted-foreground">
+            <span data-slot="mobile-alerts-page-results-text">
+              <strong data-slot="mobile-alerts-page-results-count" className="font-semibold text-foreground">{matched.length}</strong> alert{matched.length === 1 ? "" : "s"} match · {matchedPending} pending
+            </span>
+            {narrowed && (
+              <Button variant="link" onClick={clearAll} className="ml-auto h-auto p-0 text-sm text-primary-ink">
+                Clear all
+              </Button>
+            )}
+          </div>
+        )}
+
         {forced === "loading" ? (
           <AlertSkeletons />
         ) : forced === "error" ? (
@@ -175,7 +291,7 @@ export function AlertsScreen({
           />
         ) : (
           groups.map(([day, items]) => (
-            <section key={day} data-slot="mobile-alerts-page-day" className="pt-2">
+            <section key={day} data-slot="mobile-alerts-page-day" className="pt-1">
               <h2 data-slot="mobile-alerts-page-day-title" className="sticky top-0 z-[var(--z-base)] bg-background/90 py-2 text-2xs font-bold tracking-wider text-muted-foreground uppercase backdrop-blur">
                 {day === TODAY ? "Today" : day}
               </h2>
@@ -197,7 +313,7 @@ export function AlertsScreen({
         title="Filter alerts"
         footer={
           <div data-slot="mobile-alerts-page-filter-actions" className="flex w-full gap-2">
-            <Button variant="outline" disabled={filterCount === 0} onClick={() => { setSeverities([]); setUseCases([]); }} className={cn(BIG, "flex-1")}>
+            <Button variant="outline" disabled={sheetCount === 0} onClick={clearSheet} className={cn(BIG, "flex-1")}>
               Clear
             </Button>
             <Button onClick={() => setFilterSheet(false)} className={cn(BIG, "flex-1")}>
@@ -207,8 +323,10 @@ export function AlertsScreen({
         }
       >
         <div data-slot="mobile-alerts-page-filter-groups" className="flex flex-col gap-5">
+          <DateGroup preset={datePreset} onPreset={setDatePreset} custom={custom} onCustom={setCustom} />
           <FilterGroup label="Severity" options={SEVERITY_OPTIONS} value={severities} onChange={(v) => setSeverities(v as Severity[])} />
           <FilterGroup label="Use case" options={USE_CASE_OPTIONS} value={useCases} onChange={setUseCases} />
+          <FilterGroup label="Area" options={AREA_OPTIONS} value={areas} onChange={setAreas} />
         </div>
       </AppSheet>
 
@@ -234,12 +352,76 @@ export function AlertsScreen({
   );
 }
 
-/** Text search over the same fields as the DIP tab's search, plus severity and use case. */
-function matchesFilters(a: MobileAlert, query: string, severities: Severity[], useCases: string[]): boolean {
+/** Text search over the same fields as the web feed's search, plus severity, use case, area and the KPI filter. */
+function matchesFilters(a: MobileAlert, status: Status, query: string, severities: Severity[], useCases: string[], areas: string[], kpi: Kpi): boolean {
   if (severities.length && !severities.includes(a.severity)) return false;
   if (useCases.length && !useCases.includes(a.situation.useCase)) return false;
+  if (areas.length && !areas.includes(a.situation.area)) return false;
+  if (kpi === "pending" || kpi === "escalated") {
+    if (status !== kpi) return false;
+  } else if (kpi !== "all" && a.severity !== kpi) return false;
   const q = query.trim().toLowerCase();
-  return !q || [a.id, a.title, a.areaDisplay, a.siteDisplay, a.summary].some((v) => v.toLowerCase().includes(q));
+  return !q || [a.id, a.title, a.areaDisplay, a.siteDisplay, a.summary, ...a.cameras].some((v) => v.toLowerCase().includes(q));
+}
+
+/** "2026-05-13" → "13 May". */
+function shortDate(iso: string): string {
+  const d = new Date(`${iso}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+/** The web feed's date range bar, as the first group in the filter sheet. Custom shows From / To inline — never past today. */
+function DateGroup({
+  preset,
+  onPreset,
+  custom,
+  onCustom,
+}: {
+  preset: DatePreset;
+  onPreset: (preset: DatePreset) => void;
+  custom: { from: string; to: string };
+  onCustom: (value: { from: string; to: string }) => void;
+}) {
+  const reversed = !!custom.from && !!custom.to && custom.from > custom.to;
+  return (
+    <div data-slot="mobile-alerts-page-filter-group" className="flex flex-col gap-2">
+      <p data-slot="mobile-alerts-page-filter-label" className="flex items-center gap-1.5 text-2xs font-bold tracking-wider text-muted-foreground uppercase">
+        <Calendar className="size-3.5" aria-hidden /> Date range
+      </p>
+      <SegmentedControl
+        type="single"
+        variant="outline"
+        size="lg"
+        value={preset}
+        onValueChange={(v) => v && onPreset(v as DatePreset)}
+        aria-label="Date range"
+        className="flex flex-wrap gap-2"
+      >
+        {DATE_PRESETS.map((p) => (
+          <SegmentedControlItem key={p.key} value={p.key} className="h-10 px-3.5">
+            {p.label}
+          </SegmentedControlItem>
+        ))}
+        <SegmentedControlItem value="custom" className="h-10 px-3.5">
+          <Calendar className="size-4" aria-hidden />
+          Custom date
+        </SegmentedControlItem>
+      </SegmentedControl>
+      {preset === "custom" && (
+        <div data-slot="mobile-alerts-page-custom-fields" className="grid grid-cols-2 gap-2 pt-1">
+          <div data-slot="mobile-alerts-page-custom-field" className="flex flex-col gap-1.5">
+            <Label htmlFor="mobile-date-from">From</Label>
+            <Input id="mobile-date-from" type="date" max={custom.to || TODAY_ISO} value={custom.from} onChange={(e) => onCustom({ ...custom, from: e.target.value })} className="h-11 rounded-xl text-md" />
+          </div>
+          <div data-slot="mobile-alerts-page-custom-field" className="flex flex-col gap-1.5">
+            <Label htmlFor="mobile-date-to">To</Label>
+            <Input id="mobile-date-to" type="date" min={custom.from || undefined} max={TODAY_ISO} value={custom.to} onChange={(e) => onCustom({ ...custom, to: e.target.value })} className="h-11 rounded-xl text-md" />
+          </div>
+          {reversed && <p data-slot="mobile-alerts-page-custom-error" className="col-span-2 text-sm text-destructive">“From” must be on or before “To”.</p>}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** A labelled group of multi-select chips in the filter sheet. */
@@ -275,75 +457,56 @@ function groupByDay(alerts: MobileAlert[]): [string, MobileAlert[]][] {
   return [...map.entries()];
 }
 
-const SEVERITY_EDGE: Record<MobileAlert["severity"], string> = {
-  critical: "border-l-severity-critical",
-  medium: "border-l-severity-medium",
-  low: "border-l-severity-low",
-};
+/** Who or what the alert is about — the web row's asset / person / vehicle line. */
+function subjectOf(a: MobileAlert): string | undefined {
+  return a.situation.entities.find((e) => e.kind === "person" || e.kind === "vehicle" || e.kind === "object")?.label;
+}
 
-/** The DIP card on a phone: severity + use case, title, place and time, detections combined, and the next step. No risk score. */
+/**
+ * One row of the web Detection Feed as a card, without a thumbnail: event ID and
+ * severity, the detection and its subject, the location, then date, time and status.
+ */
 function AlertCard({ alert: a, meta, selected, onOpen }: { alert: MobileAlert; meta?: AlertMeta; selected: boolean; onOpen: () => void }) {
   const unread = a.urgent && meta?.state === "new";
-  const next = useNextStep(a);
+  const status = STATUS[statusOf(meta)];
+  const subject = subjectOf(a);
   return (
     <ItemButton
       variant="outline"
       selected={selected}
       onClick={onOpen}
-      className={cn("items-start gap-3 rounded-2xl border-l-[3px] p-3 active:scale-[0.99]", SEVERITY_EDGE[a.severity], meta?.state === "dismissed" && "opacity-70")}
+      className={cn("flex-col items-stretch gap-2 rounded-2xl p-3.5 active:scale-[0.99]", meta?.state === "dismissed" && "opacity-70")}
     >
-      <MediaThumb src={a.image} alt={`Frame from ${a.cameras[0]}`} className="size-[76px] shrink-0 rounded-xl" />
-      <span data-slot="mobile-alert-card-body" className="flex min-w-0 flex-1 flex-col gap-1">
-        <span data-slot="mobile-alert-card-top" className="flex flex-wrap items-center gap-1.5">
-          <SeverityBadge severity={a.severity} />
-          <StatusBadge tone="neutral" dot={false} className="max-w-full truncate">{a.useCase}</StatusBadge>
-        </span>
+      <span data-slot="mobile-alert-card-top" className="flex items-center justify-between gap-2">
+        <span data-slot="mobile-alert-card-id" className="truncate font-mono text-xs font-semibold text-muted-foreground">{a.id}</span>
+        <SeverityBadge severity={a.severity} />
+      </span>
+      <span data-slot="mobile-alert-card-detection" className="flex min-w-0 flex-col gap-0.5">
         <span data-slot="mobile-alert-card-title" className="line-clamp-2 block text-md leading-snug font-semibold text-foreground">
           {unread && <span data-slot="mobile-alert-card-unread" aria-label="New" className="mr-1.5 mb-0.5 inline-block size-2 rounded-full bg-primary" />}
           {a.title}
         </span>
-        <span data-slot="mobile-alert-card-where" className="block truncate text-sm text-muted-foreground">
-          {a.siteDisplay} · {a.areaDisplay}
+        <span data-slot="mobile-alert-card-subject" className="block truncate text-xs text-muted-foreground">
+          {[a.useCase, subject].filter(Boolean).join(" · ")}
         </span>
-        <span data-slot="mobile-alert-card-when" className="block text-xs text-muted-foreground tabular-nums">
-          From {a.startedAt} · developing {a.duration} · {a.signals.length} detection{a.signals.length === 1 ? "" : "s"} combined
+      </span>
+      <span data-slot="mobile-alert-card-where" className="flex min-w-0 items-start gap-1.5 text-sm">
+        <MapPin className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        <span data-slot="mobile-alert-card-where-text" className="min-w-0 truncate">
+          <span data-slot="mobile-alert-card-camera" className="text-foreground">{a.cameras.join(", ")}</span>
+          <span data-slot="mobile-alert-card-place" className="text-muted-foreground"> · {a.areaDisplay} · {a.siteDisplay}</span>
         </span>
-        {next && (
-          <span data-slot="mobile-alert-card-next" className="mt-0.5 flex items-start gap-1.5 text-sm font-medium text-foreground">
-            <ArrowRight className="mt-0.5 size-3.5 shrink-0 text-primary-ink" aria-hidden />
-            <span data-slot="mobile-alert-card-next-text" className="line-clamp-2">{next}</span>
-          </span>
-        )}
-        <AlertStateLine meta={meta} />
+      </span>
+      <span data-slot="mobile-alert-card-footer" className="flex items-center gap-3 border-t border-border pt-2.5 text-xs text-muted-foreground tabular-nums">
+        <span data-slot="mobile-alert-card-date" className="inline-flex items-center gap-1.5">
+          <Calendar className="size-3 shrink-0" aria-hidden /> {a.dateDisplay}
+        </span>
+        <span data-slot="mobile-alert-card-time" className="inline-flex items-center gap-1.5">
+          <Clock className="size-3 shrink-0" aria-hidden /> {a.startedAt}
+        </span>
+        <StatusBadge tone={status.tone} className="ml-auto">{status.label}</StatusBadge>
       </span>
     </ItemButton>
-  );
-}
-
-/** The DIP card's next step: the first suggested step not yet ticked (ticks are shared with the DIP drawer). */
-function useNextStep(a: MobileAlert): string | null {
-  const done = useDoneSteps(a.id);
-  const steps = a.situation.recommendation;
-  const i = steps.findIndex((_, j) => !done.includes(j));
-  if (steps.length === 0) return null;
-  if (i === -1) return `All ${steps.length} steps done`;
-  return i === 0 ? a.situation.nextAction : steps[i].replace(/\.$/, "");
-}
-
-function AlertStateLine({ meta }: { meta?: AlertMeta }) {
-  if (!meta || meta.state === "new") return null;
-  if (meta.caseId)
-    return (
-      <span data-slot="mobile-alert-card-state" className="inline-flex items-center gap-1 text-xs font-semibold text-primary-ink">
-        <Briefcase className="size-3" /> {meta.caseId}
-      </span>
-    );
-  if (meta.state === "dismissed")
-    return <span data-slot="mobile-alert-card-state" className="text-xs text-muted-foreground">Dismissed · {meta.dismissReason}</span>;
-  return (
-    <span data-slot="mobile-alert-card-state" className="inline-flex items-center gap-1 text-xs font-semibold text-success">
-      <Check className="size-3" /> {meta.escalated ? "Escalated" : meta.assignee ? `Assigned to ${meta.assignee}` : "Acknowledged by you"}
-    </span>
   );
 }
 
@@ -351,13 +514,14 @@ function AlertSkeletons() {
   return (
     <div data-slot="mobile-alerts-page-loading" aria-busy="true" aria-label="Loading alerts" className="flex flex-col gap-2.5 pt-4">
       {Array.from({ length: 5 }, (_, i) => (
-        <div key={i} data-slot="mobile-alerts-page-skeleton" className="flex gap-3 rounded-2xl border border-border bg-card p-3">
-          <Skeleton className="size-[76px] rounded-xl" />
-          <div data-slot="mobile-alerts-page-skeleton-lines" className="flex flex-1 flex-col gap-2 py-1">
-            <Skeleton className="h-4 w-20 rounded-full" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-3 w-2/3" />
+        <div key={i} data-slot="mobile-alerts-page-skeleton" className="flex flex-col gap-2.5 rounded-2xl border border-border bg-card p-3.5">
+          <div data-slot="mobile-alerts-page-skeleton-top" className="flex justify-between">
+            <Skeleton className="h-3.5 w-28" />
+            <Skeleton className="h-5 w-16 rounded-full" />
           </div>
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-3 w-2/3" />
+          <Skeleton className="h-3 w-1/2" />
         </div>
       ))}
     </div>
