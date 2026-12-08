@@ -570,7 +570,8 @@ export function CameraDrawer({
   const [recordingSearch, setRecordingSearch] = React.useState("");
   const [recordingDate, setRecordingDate] = React.useState("all");
   const [customFrom, setCustomFrom] = React.useState("");
-  const [customTo, setCustomTo] = React.useState("");
+  /* "To" always starts on today and can't go past it: there's no footage from the future. */
+  const [customTo, setCustomTo] = React.useState(isoToday);
   const [selectedRecordingIds, setSelectedRecordingIds] = React.useState<Set<string>>(new Set());
   // Detail-fetch phase. Retry clears the forced async state back to content.
   const [retried, setRetried] = React.useState(false);
@@ -586,7 +587,7 @@ export function CameraDrawer({
       setRecordingSearch("");
       setRecordingDate("all");
       setCustomFrom("");
-      setCustomTo("");
+      setCustomTo(isoToday());
       setSelectedRecordingIds(new Set());
       setRetried(false);
     }
@@ -908,7 +909,7 @@ export function CameraDrawer({
                       type="date"
                       value={customFrom}
                       onChange={(e) => setCustomFrom(e.target.value)}
-                      max={customTo || undefined}
+                      max={customTo || isoToday()}
                       className="h-8 w-full rounded-md border border-input bg-background px-2 py-0 text-sm text-foreground shadow-none focus:border-primary focus:outline-none focus-visible:border-primary focus-visible:ring-0 md:text-sm dark:bg-background"
                     />
                   </div>
@@ -919,8 +920,9 @@ export function CameraDrawer({
                     <Input
                       type="date"
                       value={customTo}
-                      onChange={(e) => setCustomTo(e.target.value)}
+                      onChange={(e) => setCustomTo(e.target.value && e.target.value < isoToday() ? e.target.value : isoToday())}
                       min={customFrom || undefined}
+                      max={isoToday()}
                       className="h-8 w-full rounded-md border border-input bg-background px-2 py-0 text-sm text-foreground shadow-none focus:border-primary focus:outline-none focus-visible:border-primary focus-visible:ring-0 md:text-sm dark:bg-background"
                     />
                   </div>
@@ -2045,4 +2047,10 @@ export default function CamerasPage({
 
     </div>
   );
+}
+
+/** Today as ISO `YYYY-MM-DD` in the viewer's time zone. */
+function isoToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }

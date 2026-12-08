@@ -5,7 +5,6 @@ import { BarChart, LineChart } from "@accel/ui/components/charts";
 import {
   ArrowDown,
   ArrowUp,
-  ArrowUpRight,
   Check,
   ChevronDown,
   EyeOff,
@@ -21,6 +20,7 @@ import {
   TriangleAlert,
   Video,
   X,
+  Building2,
 } from "lucide-react";
 import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { Button } from "@accel/ui/components/ui/button";
@@ -72,12 +72,13 @@ const REFERENCE_TODAY = "2026-05-19";
 
 function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div data-slot="dashboard-section" className="overflow-hidden rounded-xl border border-border bg-card">
+    /* h-full: two half-width panels in a row (Recent Detections, Incident Cases) end level. */
+    <div data-slot="dashboard-section" className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card">
       <div data-slot="dashboard-section-header" className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
         <TruncatedText text={title} className="min-w-0 flex-1 text-base font-bold text-foreground" />
         {action}
       </div>
-      <div data-slot="dashboard-section-body" className="p-4">{children}</div>
+      <div data-slot="dashboard-section-body" className="flex-1 p-4">{children}</div>
     </div>
   );
 }
@@ -390,7 +391,7 @@ function PanelFrame({
     >
       {/* The live content, frozen — charts and popovers must not steal the drag. */}
       {/* Top padding makes room for the name tag, so it never covers the panel's own label. */}
-      <div data-slot="panel-frame-content" className="@container pointer-events-none select-none pt-5" aria-hidden>
+      <div data-slot="panel-frame-content" className="@container h-full pointer-events-none select-none pt-5" aria-hidden>
         {children}
       </div>
 
@@ -461,7 +462,7 @@ function PanelDrawer({
 
   return (
     <aside data-slot="panel-drawer"
-      aria-label="Hidden panels"
+      aria-label="Customize dashboard"
       onDragOver={(e) => {
         if (!accepting) return;
         e.preventDefault();
@@ -482,7 +483,7 @@ function PanelDrawer({
     >
       <div data-slot="panel-drawer-header" className="border-b border-border px-4 py-3.5">
         <p className="flex items-center justify-between gap-2 text-base font-bold text-foreground">
-          Hidden panels
+          Customize
           <span className="rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-2xs text-muted-foreground">
             {hidden.length}
           </span>
@@ -587,7 +588,7 @@ function DashboardCanvas({
     setLayout(layout.filter((p) => p !== id));
     setSelected(null);
     toast(`${panelDef(id).title} hidden`, {
-      description: "It's waiting in the Hidden panels drawer.",
+      description: "It's waiting in the Customize drawer.",
       action: { label: "Undo", onClick: () => setLayout(layout) },
     });
   }
@@ -1009,8 +1010,9 @@ export function CustomDashboard({
       <Section
         title="Detections by Site — Severity Breakdown"
         action={
-          <Button variant="ghost" className="gap-1 text-sm" onClick={() => navigate("/detection-feed")}>
-            View feed <ArrowUpRight className="size-3" />
+          <Button variant="secondary" className="gap-1.5" onClick={() => navigate("/detection-feed")}>
+            <TriangleAlert className="size-3.5" />
+            View feed
           </Button>
         }
       >
@@ -1101,13 +1103,9 @@ export function CustomDashboard({
                         </div>
                       </div>
                       <div className="border-t border-border bg-muted/20 px-3 py-2.5">
-                        <Button
-                          variant="link"
-                          onClick={() => navigate("/detection-feed")}
-                          className="inline-flex h-auto items-center gap-1 p-0 text-xs font-semibold text-primary-ink hover:underline"
-                        >
+                        <Button variant="secondary" className="gap-1.5" onClick={() => navigate("/detection-feed")}>
+                          <TriangleAlert className="size-3.5" />
                           View feed for this site
-                          <ArrowUpRight className="size-3" />
                         </Button>
                       </div>
                     </PopoverContent>
@@ -1194,12 +1192,9 @@ export function CustomDashboard({
                       ))}
                     </div>
                     <div className="border-t border-border px-3 py-2">
-                      <Button
-                        variant="ghost"
-                        onClick={() => navigate("/detection-feed")}
-                        className="inline-flex h-auto w-full items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs font-semibold text-primary-ink hover:bg-primary/10"
-                      >
-                        View events for this zone <ArrowUpRight className="size-3" />
+                      <Button variant="secondary" className="gap-1.5 w-full" onClick={() => navigate("/detection-feed")}>
+                        <TriangleAlert className="size-3.5" />
+                        View events for this zone
                       </Button>
                     </div>
                   </PopoverContent>
@@ -1212,8 +1207,9 @@ export function CustomDashboard({
     ),
     "recent-detections": (
       <Section title="Recent Detections"
-        action={<Button variant="ghost" className="gap-1 text-sm" onClick={() => navigate("/detection-feed")}>
-          View all <ArrowUpRight className="size-3" />
+        action={<Button variant="secondary" className="gap-1.5" onClick={() => navigate("/detection-feed")}>
+          <TriangleAlert className="size-3.5" />
+          View all
         </Button>}>
         <div className="space-y-2">
           {recentEvents.length === 0 ? (
@@ -1250,8 +1246,9 @@ export function CustomDashboard({
     ),
     cases: (
       <Section title="Incident Cases"
-        action={<Button variant="ghost" className="gap-1 text-sm" onClick={() => navigate("/incidents")}>
-          View all <ArrowUpRight className="size-3" />
+        action={<Button variant="secondary" className="gap-1.5" onClick={() => navigate("/incidents")}>
+          <FolderOpen className="size-3.5" />
+          View all
         </Button>}>
         <div className="space-y-2">
           {recentCases.length === 0 ? (
@@ -1281,8 +1278,9 @@ export function CustomDashboard({
     ),
     "cameras-by-site": (
       <Section title="Cameras by Site"
-        action={<Button variant="ghost" className="gap-1 text-sm" onClick={() => navigate("/site/overview")}>
-          Sites <ArrowUpRight className="size-3" />
+        action={<Button variant="secondary" className="gap-1.5" onClick={() => navigate("/site/overview")}>
+          <Building2 className="size-3.5" />
+          Sites
         </Button>}>
           {/* 20-site preview: the chart keeps ~52px per site and scrolls sideways. */}
           <div className={cn("h-[260px]", scaleMany && "overflow-x-auto")}>
@@ -1317,9 +1315,9 @@ export function CustomDashboard({
       <Section
         title="Recent Activity Log"
         action={
-          <Button variant="ghost" className="gap-1 text-sm" onClick={() => navigate("/activity-logs")}>
-            <ScrollText className="size-3" />
-            View full log <ArrowUpRight className="size-3" />
+          <Button variant="secondary" className="gap-1.5" onClick={() => navigate("/activity-logs")}>
+            <ScrollText className="size-3.5" />
+            View full log
           </Button>
         }
       >

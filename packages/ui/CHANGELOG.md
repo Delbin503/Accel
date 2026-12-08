@@ -7,6 +7,7 @@ Every pull request that changes `packages/ui/` adds a line under **Unreleased** 
 ## [Unreleased]
 
 ### Added
+- **Tokens now come from Figma.** The "Accel — Tokens" Figma file is the source of truth; its variables are exported to `packages/ui/tokens/*.tokens.json` (W3C design-token format) and `npm run build:tokens` (Style Dictionary) generates the token block in `styles.css` and `lib/print-tokens.generated.ts`. Every token value is unchanged (verified token-by-token). If you edited token values in `styles.css` or `lib/tokens.ts` before, change them in Figma instead — hand edits inside the generated block fail `npm run lint` / CI. How-to: `packages/ui/tokens/README.md`.
 - Spacing role tokens `--spacing-card` (16px), `--spacing-section` (16px), `--spacing-inline` (8px), `--spacing-page` (24px) → `p-card`, `gap-section`, `gap-inline`, `p-page`. KpiCard, DescriptionList and Toolbar use them (same values, no visual change).
 - SectionCard `headingLevel` (2 | 3 | 4, default 3) to keep the page outline in order under a page `h1`.
 - **Icon library** in Storybook (Foundations / Icons → Library): every Lucide icon Accel uses, grouped by meaning, with usage counts, click-to-copy imports, one icon per Accel concept ("Accel meanings"), and the current name for icons Lucide renamed (e.g. use `TriangleAlert`, not `AlertTriangle`). Counts are generated from the code — run `npm run icons:inventory` after adding or removing icons; groups and meanings are in `foundations/iconGroups.ts`.
@@ -18,6 +19,7 @@ Every pull request that changes `packages/ui/` adds a line under **Unreleased** 
 - **Banner** (shared): inline page or form message — `tone` info · success · warning · critical, `size` default · sm, optional `title`, `action` and `onDismiss`. Critical banners use `role="alert"`, the rest `role="status"`. Use it instead of hand-built tinted alert strips.
 
 ### Fixed
+- DateRangeBar: the custom range's **To** date now starts on today (or `maxDate`) instead of empty, comes back to today on Reset or when cleared, and still can't go past today. Leave `customTo` empty to get this; nothing else to change.
 - DateRangeBar preset pills and FilterDropdown options expose their selected state to screen readers (`aria-pressed`).
 - Clickable KpiCards (filter toggles) announce their state with `aria-pressed`.
 - Dialog and Sheet (so Modal, ConfirmDialog, DetailDrawer) return keyboard focus to whatever opened them when they close. Before, focus fell to the page body unless they were opened from a `DialogTrigger`.

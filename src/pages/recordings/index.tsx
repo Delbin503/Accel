@@ -64,7 +64,7 @@ import { FloatingBar } from "@accel/ui/components/shared/FloatingBar";
 import { MOCK_NVRS } from "@/mocks/nvr";
 import { MOCK_RECORDINGS } from "@/mocks/recordings";
 import { useDownloadsStore } from "@/stores/useDownloadsStore";
-import { formatVideoLength, useNvrDefaultsStore } from "@/stores/useNvrDefaultsStore";
+import { useNvrDefaultsStore } from "@/stores/useNvrDefaultsStore";
 
 /* Recordings — the camera-day list introduced in Phase 1.3, now the app's page
    (the Phase 1.3 prototype renders this same component).
@@ -643,19 +643,6 @@ export function RecordingDrawer({ rec, open, bookmarked, onClose, onDelete, onEx
               </p>
               <DrawerPager page={page} pageCount={pageCount} onPage={setPage} />
             </div>
-          )}
-
-          {(parts.length > 1 || standbyParts.length > 1) && maxMinutes && (
-            <p className="text-2xs text-muted-foreground">
-              Long recordings are stored as videos of up to {formatVideoLength(maxMinutes)} each — Max. length per video
-              in System Configuration → NVR Defaults.
-            </p>
-          )}
-          {standby && (
-            <p className="text-2xs text-muted-foreground">
-              Standby runs from closing to opening. Motion-based recording runs inside it: each clip starts
-              when motion is detected and ends once it stops.
-            </p>
           )}
         </DetailDrawerSection>
       </DetailDrawerBody>

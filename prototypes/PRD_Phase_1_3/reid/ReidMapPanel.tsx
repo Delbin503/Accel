@@ -1,7 +1,6 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { toast } from "sonner";
-import { ArrowUpRight, Briefcase, Maximize2, MapPinned, Users, Video } from "lucide-react";
+import { Maximize2, MapPinned, Users, Video } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
 import { Checkbox } from "@accel/ui/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
@@ -10,8 +9,6 @@ import { KpiCard } from "@accel/ui/components/shared/KpiCard";
 import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from "@accel/ui/components/shared/Modal";
 import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
 import { cn } from "@accel/ui/lib/utils";
-import { ASSIGNEES } from "@/mocks/incidentCases";
-import { useIncidentCasesStore } from "@/stores/useIncidentCasesStore";
 import { mapLabel, useReidMapsStore, type ReidMap } from "./reidMaps";
 import { TrackMap } from "./ReidTracking";
 import { TRAIL_SEC, allTrackStates, personCounts, trackWhere, type TrackState } from "./weaponTracks";
@@ -30,13 +27,9 @@ import { TRAIL_SEC, allTrackStates, personCounts, trackWhere, type TrackState } 
 const byConcern = (a: TrackState, b: TrackState) =>
   Number(!!a.track.weapon) - Number(!!b.track.weapon) || a.track.id.localeCompare(b.track.id);
 
-/* Incident cases key sites by a short id ("astra", "fedex", "sembawang"). */
-const siteKey = (siteName: string) => siteName.split(/\s+/)[0].toLowerCase();
-
 export function ReidMapPanel() {
   const navigate = useNavigate();
   const maps = useReidMapsStore((s) => s.maps);
-  const createCase = useIncidentCasesStore((s) => s.createCase);
   const [now, setNow] = React.useState(() => Date.now() / 1000);
   React.useEffect(() => {
     const tick = window.setInterval(() => setNow(Date.now() / 1000), 500);
@@ -61,25 +54,6 @@ export function ReidMapPanel() {
   const toggle = (id: string) => setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
   const clear = () => setSelectedIds([]);
   const watch = () => navigate("/reid/live");
-  const raiseCase = () => {
-    if (!map || selected.length === 0) return;
-    const ids = selected.map((s) => s.track.id);
-    const anyUnregistered = selected.some((s) => !s.track.weapon);
-    const caseId = createCase({
-      title: `${ids.length === 1 ? "Weapon" : "Weapons"} ${ids.join(", ")} on the ${map.name}`,
-      severity: anyUnregistered ? "critical" : "medium",
-      site: siteKey(map.siteName),
-      siteDisplay: map.siteName,
-      assignedTo: ASSIGNEES[0],
-      incidentIds: [],
-      notes: [
-        `Raised from the Re-ID map (${mapLabel(map)}).`,
-        ...selected.map((s) => `${s.track.id} · ${s.track.weapon ?? "Unregistered"} · ${trackWhere(s)}`),
-      ].join("\n"),
-    });
-    toast.success(`Case ${caseId} raised`, { description: `${ids.join(", ")} · assigned to ${ASSIGNEES[0].name}` });
-    clear();
-  };
 
   return (
     <div data-slot="reid-map-panel" className="overflow-hidden rounded-xl border border-border bg-card">
@@ -94,8 +68,9 @@ export function ReidMapPanel() {
           <Button variant="outline" size="icon" className="size-8" onClick={() => setOpen(true)} disabled={!map} aria-label="Enlarge map">
             <Maximize2 className="size-3.5" />
           </Button>
-          <Button variant="ghost" className="gap-1 text-sm" onClick={watch}>
-            Live Monitoring <ArrowUpRight className="size-3" />
+          <Button variant="secondary" className="gap-1.5" onClick={watch}>
+            <Video className="size-3.5" />
+            Live Monitoring
           </Button>
         </div>
       </div>
@@ -140,7 +115,7 @@ export function ReidMapPanel() {
                 <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Weapons on this map · {onMap.length}</p>
               </div>
               <WeaponList map={map} states={onMap} persons={persons} selectedIds={selectedIds} onToggle={toggle} />
-              <SelectionBar count={selected.length} onWatch={watch} onRaise={raiseCase} onClear={clear} />
+              <SelectionBar count={selected.length} onWatch={watch} onClear={clear} />
             </div>
           </div>
         </div>
@@ -172,7 +147,7 @@ export function ReidMapPanel() {
                       Weapons on this map · {onMap.length}
                     </p>
                     <WeaponList map={map} states={onMap} persons={persons} selectedIds={selectedIds} onToggle={toggle} />
-                    <SelectionBar count={selected.length} onWatch={watch} onRaise={raiseCase} onClear={clear} />
+                    <SelectionBar count={selected.length} onWatch={watch} onClear={clear} />
                   </div>
                 </div>
               </div>
@@ -288,17 +263,16 @@ function WeaponList({ map, states, persons, selectedIds, onToggle }: {
   );
 }
 
-/** What to do with the selected weapons: watch them on the cameras, or raise a case. */
-function SelectionBar({ count, onWatch, onRaise, onClear }: { count: number; onWatch: () => void; onRaise: () => void; onClear: () => void }) {
+/** What to do with the selected weapons: watch them on the cameras. */
+function SelectionBar({ count, onWatch, onClear }: { count: number; onWatch: () => void; onClear: () => void }) {
   if (count === 0) {
-    return <p className="border-t border-border px-3 py-2 text-2xs text-muted-foreground">Select weapons to set them apart on the map, then watch them live or raise a case.</p>;
+    return <p className="border-t border-border px-3 py-2 text-2xs text-muted-foreground">Select weapons to set them apart on the map, then watch them live.</p>;
   }
   return (
     <div data-slot="reid-selection-bar" className="flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-2">
       <span className="mr-auto text-xs font-semibold text-foreground">{count} selected</span>
       <Button variant="ghost" size="sm" onClick={onClear}>Clear</Button>
       <Button variant="outline" size="sm" className="gap-1.5" onClick={onWatch}><Video className="size-3.5" />Watch live</Button>
-      <Button size="sm" className="gap-1.5" onClick={onRaise}><Briefcase className="size-3.5" />Raise case</Button>
     </div>
   );
 }

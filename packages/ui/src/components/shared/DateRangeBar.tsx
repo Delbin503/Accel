@@ -34,7 +34,7 @@ export interface DateRangeBarProps {
   customLabel?: string;
   /** Controlled from-date for the custom popover (ISO `YYYY-MM-DD`). */
   customFrom?: string;
-  /** Controlled to-date for the custom popover. */
+  /** Controlled to-date for the custom popover. Empty shows the latest date (today by default). */
   customTo?: string;
   /** Fired whenever the user edits either custom input. */
   onCustomChange?: (from: string, to: string) => void;
@@ -92,7 +92,8 @@ export function DateRangeBar({
   const fieldId = React.useId();
   const [customOpen, setCustomOpen] = React.useState(false);
   const [localFrom, setLocalFrom] = React.useState(customFrom);
-  const [localTo, setLocalTo] = React.useState(customTo);
+  /* Accel: "To" always starts on today (or maxDate), so a range only needs its start picked. */
+  const [localTo, setLocalTo] = React.useState(customTo || latest);
 
   // Re-sync the local drafts when the controlled values change (adjusted
   // during render rather than in an effect).
@@ -104,7 +105,7 @@ export function DateRangeBar({
   const [prevCustomTo, setPrevCustomTo] = React.useState(customTo);
   if (customTo !== prevCustomTo) {
     setPrevCustomTo(customTo);
-    setLocalTo(customTo);
+    setLocalTo(customTo || latest);
   }
 
   const customActive = active === customKey;
@@ -189,7 +190,8 @@ export function DateRangeBar({
                   min={localFrom || undefined}
                   max={latest}
                   onChange={(e) => {
-                    const v = clamp(e.target.value);
+                    /* Clearing the field puts today back: To is never empty. */
+                    const v = clamp(e.target.value) || latest;
                     setLocalTo(v);
                     onCustomChange?.(localFrom, v);
                   }}
@@ -205,7 +207,7 @@ export function DateRangeBar({
                   size="sm"
                   onClick={() => {
                     setLocalFrom("");
-                    setLocalTo("");
+                    setLocalTo(latest);
                     onCustomReset?.();
                     setCustomOpen(false);
                   }}

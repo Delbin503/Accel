@@ -196,8 +196,9 @@ export function NotificationsDrawer({ open, onClose }: { open: boolean; onClose:
                 data-slot="notifications-drawer-custom-input"
                 type="date"
                 value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
+                onChange={(e) => setCustomTo(e.target.value || REFERENCE_TODAY)}
                 min={customFrom}
+                max={REFERENCE_TODAY}
                 className="h-7 flex-1 rounded border border-input bg-background px-2 text-xs text-foreground"
               />
             </label>
