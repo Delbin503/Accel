@@ -6,22 +6,24 @@ import {
   Check,
   ChevronLeft,
   Clock,
-  Ellipsis,
+  FolderPlus,
+  Link2,
   MapPin,
   Pause,
   Play,
-  Share2,
+  Search,
   ShieldCheck,
-  Siren,
   Sparkles,
   TrendingUp,
-  UserRoundPlus,
   Video,
   X,
 } from "lucide-react";
 import { cn } from "@accel/ui/lib/utils";
 import { Button } from "@accel/ui/components/ui/button";
+import { Input } from "@accel/ui/components/ui/input";
 import { ItemButton } from "@accel/ui/components/ui/item";
+import { Label } from "@accel/ui/components/ui/label";
+import { Textarea } from "@accel/ui/components/ui/textarea";
 import { Progress } from "@accel/ui/components/ui/progress";
 import { Skeleton } from "@accel/ui/components/ui/skeleton";
 import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
@@ -29,12 +31,16 @@ import { CorroborationBadge, CorroborationPanel } from "../PRD_Detection_Intelli
 import { PredictionCard } from "../PRD_Detection_Intelligence/Prediction";
 import { RecommendationPanel } from "../PRD_Detection_Intelligence/Recommendation";
 import { EntityGrid } from "../PRD_Detection_Intelligence/parts";
-import { ALERTS, ASSIGNEES, DISMISS_REASONS, ME } from "./data";
+import { signalEvents } from "../PRD_Detection_Intelligence/helpers";
+import type { DetectionEvent } from "@/types/detection";
+import { ALERTS, CASE_STATUS_LABEL, DISMISS_REASONS } from "./data";
 import { useMobileStore } from "./store";
-import { AppSheet, BIG, MediaThumb, ScreenHeader, SeverityBadge } from "./parts";
+import { AppSheet, BIG, DetectionRow, DetectionSheet, MediaThumb, PickDropdown, ScreenHeader, SeverityBadge, UpdateCaseMenu } from "./parts";
 import { useDevice } from "./DeviceFrame";
 
-type SheetKind = null | "more" | "assign" | "dismiss";
+/* "update" / "link" / "dismiss" follow the Detection Feed: Update Case → Escalate New Case or
+   Link Existing Case, and "Dismiss as False Positive" with the same reasons. */
+type SheetKind = null | "link" | "dismiss" | "event";
 
 export function AlertDetail({
   alertId,
@@ -49,11 +55,17 @@ export function AlertDetail({
 }) {
   const a = ALERTS.find((x) => x.id === alertId);
   const meta = useMobileStore((s) => s.alerts[alertId]);
-  const { acknowledge, dismiss, assignAlert, escalate } = useMobileStore.getState();
+  const { dismiss, linkCase } = useMobileStore.getState();
+  const cases = useMobileStore((s) => s.cases);
   const { layout } = useDevice();
   const compact = layout === "compact";
   const [sheet, setSheet] = React.useState<SheetKind>(null);
+  const [openEvent, setOpenEvent] = React.useState<DetectionEvent | null>(null);
   const [clip, setClip] = React.useState<number | null>(null);
+  const [linkQuery, setLinkQuery] = React.useState("");
+  const [linkPick, setLinkPick] = React.useState<string | null>(null);
+  const [reason, setReason] = React.useState(DISMISS_REASONS[0].id);
+  const [dismissNotes, setDismissNotes] = React.useState("");
 
   /* Mock 30 s clip from the NVR: advances while playing. */
   React.useEffect(() => {
@@ -64,7 +76,6 @@ export function AlertDetail({
 
   if (!a || !meta) return null;
   const sit = a.situation;
-  const handled = meta.state !== "new";
   const dismissed = meta.state === "dismissed";
 
   const hero = (
@@ -107,15 +118,15 @@ export function AlertDetail({
         {compact ? hero : <div data-slot="mobile-alert-detail-page-hero" className="px-5 pt-4">{hero}</div>}
 
         <div data-slot="mobile-alert-detail-page-body" className={cn("flex flex-col gap-5 py-4", compact ? "px-4" : "px-5")}>
-          <div data-slot="mobile-alert-detail-page-headline" className="flex flex-col gap-2">
+          <div data-slot="mobile-alert-detail-page-headline" className="flex flex-col gap-2 border-b border-border pb-4">
             {/* Same badges as the DIP drawer header: severity, use case, escalated. */}
             <div data-slot="mobile-alert-detail-page-badges" className="flex flex-wrap items-center gap-1.5">
               <SeverityBadge severity={a.severity} />
               <StatusBadge tone="neutral" dot={false}>{a.useCase}</StatusBadge>
               {sit.status === "escalated" && <StatusBadge tone="success">Escalated · {sit.caseId}</StatusBadge>}
             </div>
-            <h2 data-slot="mobile-alert-detail-page-title" className="text-2xl leading-tight font-bold text-foreground">{a.title}</h2>
-            <div data-slot="mobile-alert-detail-page-facts" className="flex flex-col gap-1 text-sm text-muted-foreground">
+            <h2 data-slot="mobile-alert-detail-page-title" className="text-xl leading-snug font-bold text-foreground">{a.title}</h2>
+            <div data-slot="mobile-alert-detail-page-facts" className="flex flex-col gap-1.5 text-sm text-muted-foreground">
               <span data-slot="mobile-alert-detail-page-fact" className="inline-flex items-center gap-1.5"><MapPin className="size-4" /> {a.siteDisplay} · {a.areaDisplay} · {a.id}</span>
               <span data-slot="mobile-alert-detail-page-fact" className="inline-flex items-center gap-1.5"><Clock className="size-4" /> {a.dateDisplay}, from {a.startedAt} · developing {a.duration}</span>
             </div>
@@ -143,7 +154,7 @@ export function AlertDetail({
           </DetailSection>
 
           <DetailSection slot="corroboration" icon={<ShieldCheck className="size-4 text-success" />} title="Corroboration" badge={<CorroborationBadge situation={sit} />}>
-            <CorroborationPanel situation={sit} />
+            <CorroborationPanel situation={sit} showNote={false} />
           </DetailSection>
 
           <DetailSection
@@ -155,125 +166,174 @@ export function AlertDetail({
             <div data-slot="mobile-alert-detail-page-prediction" className="flex flex-col gap-4">
               <PredictionCard situation={sit} />
               <div data-slot="mobile-alert-detail-page-steps" className="flex flex-col gap-2">
-                <p data-slot="mobile-alert-detail-page-steps-title" className="text-sm font-semibold text-foreground">Suggested next steps</p>
+                <p data-slot="mobile-alert-detail-page-steps-title" className="text-md font-semibold text-foreground">Suggested next steps</p>
                 {/* Ticks are shared with the DIP drawer on the desktop. */}
-                <RecommendationPanel situation={sit} />
+                <RecommendationPanel situation={sit} showNote={false} />
               </div>
             </div>
           </DetailSection>
 
           <DetailSection slot="entities" title="Entities involved">
-            <EntityGrid situation={sit} />
+            {/* One column on the phone: each entity reads top to bottom. */}
+            <EntityGrid situation={sit} className="sm:grid-cols-1" />
           </DetailSection>
 
-          <DetailSection slot="signals" title={`Detections combined (${sit.signals.length})`} badge={<span data-slot="mobile-alert-detail-page-signals-hint" className="text-xs text-muted-foreground">Oldest first</span>}>
-            <ol data-slot="mobile-alert-detail-page-timeline" className="relative flex flex-col gap-4 border-l-2 border-border pl-4">
-              {sit.signals.map((sig, i) => (
-                <li key={`${sig.time}-${i}`} data-slot="mobile-alert-detail-page-signal" className="relative flex flex-col">
-                  <span data-slot="mobile-alert-detail-page-signal-dot" className="absolute top-1.5 -left-[23px] size-3 rounded-full border-2 border-background bg-primary" />
-                  <span data-slot="mobile-alert-detail-page-signal-label" className="text-md text-foreground">{sig.label}</span>
-                  <span data-slot="mobile-alert-detail-page-signal-meta" className="text-sm text-muted-foreground tabular-nums">{sig.time} · {sig.camera} · {sig.model}</span>
-                </li>
+          {/* The DIP drawer's detections, as the Alerts list's cards (no thumbnail). */}
+          <DetailSection slot="signals" title={`Detections combined (${sit.signals.length})`} badge={<span data-slot="mobile-alert-detail-page-signals-hint" className="text-xs text-muted-foreground">Oldest first · tap to view</span>}>
+            <div data-slot="mobile-alert-detail-page-detections" className="flex flex-col gap-2">
+              {signalEvents(sit).map((ev) => (
+                <DetectionRow key={ev.id} event={ev} onOpen={() => { setOpenEvent(ev); setSheet("event"); }} />
               ))}
-            </ol>
+            </div>
           </DetailSection>
         </div>
       </div>
 
       {/* Thumb-zone action bar */}
       <div data-slot="mobile-alert-detail-page-actions" className="flex shrink-0 items-center gap-2 border-t border-border bg-background/90 px-4 pt-3 pb-[max(var(--safe-bottom),0.75rem)] backdrop-blur-xl">
+        {/* Two actions only: Update Case (escalate or link, the desktop menu) and Dismiss (false positive). */}
         {meta.caseId ? (
           <Button onClick={() => onOpenCase(meta.caseId!)} className={cn(BIG, "flex-1")}>
             <Briefcase className="size-5" /> View case
           </Button>
         ) : (
-          <>
-            <Button
-              variant="outline"
-              disabled={handled}
-              onClick={() => {
-                acknowledge(a.id);
-                toast.success("Acknowledged", { description: "Your team can see you're on it." });
-              }}
-              className={cn(BIG, "flex-1")}
-            >
-              <Check className="size-5" /> {handled ? (dismissed ? "Dismissed" : "Acknowledged") : "Acknowledge"}
-            </Button>
-            <Button disabled={dismissed} onClick={() => onRaise(a.id)} className={cn(BIG, "flex-1")}>
-              <Briefcase className="size-5" /> Raise case
-            </Button>
-          </>
+          <UpdateCaseMenu
+            disabled={dismissed}
+            className="flex-1"
+            groups={[{
+              items: [
+                { icon: FolderPlus, label: "Escalate New Case", onSelect: () => onRaise(a.id) },
+                { icon: Link2, label: "Link Existing Case", onSelect: () => { setLinkQuery(""); setLinkPick(null); setSheet("link"); } },
+              ],
+            }]}
+          />
         )}
-        <Button variant="outline" onClick={() => setSheet("more")} aria-label="More actions" className={cn(BIG, "w-12 shrink-0 px-0")}>
-          <Ellipsis className="size-5" />
+        <Button
+          variant="outline"
+          disabled={dismissed || !!meta.caseId}
+          onClick={() => { setReason(DISMISS_REASONS[0].id); setDismissNotes(""); setSheet("dismiss"); }}
+          className={cn(BIG, "flex-1 text-destructive hover:text-destructive")}
+        >
+          <X className="size-5" /> {dismissed ? "Dismissed" : "Dismiss"}
         </Button>
       </div>
 
-      <AppSheet open={sheet === "more"} onOpenChange={(o) => !o && setSheet(null)} title="Alert actions" description={a.title}>
-        <div data-slot="mobile-alert-detail-page-more" className="flex flex-col gap-1">
-          <ActionRow icon={UserRoundPlus} label="Assign to someone" detail={meta.assignee ? `Now: ${meta.assignee}` : "Hand this alert to a teammate"} onClick={() => setSheet("assign")} />
-          <ActionRow
-            icon={Siren}
-            label={meta.escalated ? "Escalated" : "Escalate to supervisor"}
-            detail="Pages the on-call supervisor for this site"
-            disabled={meta.escalated || dismissed}
+      <DetectionSheet event={sheet === "event" ? openEvent : null} onClose={() => setSheet(null)} />
+
+      <AppSheet
+        open={sheet === "link"}
+        onOpenChange={(o) => !o && setSheet(null)}
+        title="Link to Incident Case"
+        footer={
+          <Button
+            disabled={!linkPick}
             onClick={() => {
-              escalate(a.id);
+              if (!linkPick) return;
+              linkCase(a.id, linkPick);
               setSheet(null);
-              toast.success("Escalated", { description: `On-call supervisor for ${a.siteDisplay} paged.` });
+              toast.success(`Linked to ${linkPick}`, { description: `${a.id} is now part of the case.` });
             }}
-          />
-          <ActionRow
-            icon={Share2}
-            label="Share alert"
-            detail="Copy a secure link for your organisation"
-            onClick={() => {
-              setSheet(null);
-              toast.success("Link copied", { description: "Only people in your organisation can open it." });
-            }}
-          />
-          <ActionRow icon={ArrowUpRight} label="Open on desktop" detail="Continue in the Detection Feed" onClick={() => { setSheet(null); toast("Sent to your desktop session"); }} />
-          <ActionRow icon={X} label="Dismiss alert" detail="Tell DIP why — it learns from this" destructive disabled={dismissed || !!meta.caseId} onClick={() => setSheet("dismiss")} />
-        </div>
+            className={cn(BIG, "w-full")}
+          >
+            Link to Case
+          </Button>
+        }
+      >
+        {(() => {
+          const eligible = cases.filter((c) => c.site === a.site && c.status !== "closed");
+          const q = linkQuery.trim().toLowerCase();
+          const shown = q ? eligible.filter((c) => [c.id, c.title, c.assignedTo.name].some((t) => t.toLowerCase().includes(q))) : eligible;
+          return (
+            <div data-slot="mobile-alert-detail-page-link" className="flex flex-col gap-4">
+              <p data-slot="mobile-alert-detail-page-link-intro" className="text-sm leading-relaxed text-muted-foreground">
+                Link <strong className="text-foreground">{a.id}</strong> to an open case at <strong className="text-foreground">{a.siteDisplay}</strong>. Only cases from the same site are shown.
+              </p>
+              {eligible.length === 0 ? (
+                <p data-slot="mobile-alert-detail-page-link-empty" className="rounded-xl border border-dashed border-border py-8 text-center text-sm text-muted-foreground">
+                  No open cases at {a.siteDisplay}. Escalate to create one instead.
+                </p>
+              ) : (
+                <>
+                  <div data-slot="mobile-alert-detail-page-link-search" className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input value={linkQuery} onChange={(e) => setLinkQuery(e.target.value)} placeholder="Search by case ID, title, or owner…" aria-label="Search cases" className="h-12 rounded-xl pl-9 text-md" />
+                  </div>
+                  {shown.length === 0 ? (
+                    <p data-slot="mobile-alert-detail-page-link-none" className="py-6 text-center text-sm text-muted-foreground">No cases match “{linkQuery}”.</p>
+                  ) : (
+                    <div data-slot="mobile-alert-detail-page-link-list" role="listbox" aria-label="Open cases" className="flex flex-col gap-1">
+                      {shown.map((c) => {
+                        const on = linkPick === c.id;
+                        return (
+                          <ItemButton key={c.id} role="option" aria-selected={on} selected={on} onClick={() => setLinkPick(on ? null : c.id)} className="min-h-14 items-start gap-3 rounded-xl px-3 py-3">
+                            <span data-slot="mobile-alert-detail-page-link-body" className="min-w-0 flex-1">
+                              <span data-slot="mobile-alert-detail-page-link-head" className="flex items-center justify-between gap-2">
+                                <span data-slot="mobile-alert-detail-page-link-title" className={cn("truncate text-md font-medium", on ? "text-primary-ink" : "text-foreground")}>{c.title}</span>
+                                <SeverityBadge severity={c.severity} />
+                              </span>
+                              <span data-slot="mobile-alert-detail-page-link-meta" className="mt-1 block font-mono text-xs text-muted-foreground">
+                                {c.id} · {CASE_STATUS_LABEL[c.status]} · {c.assignedTo.name} · {c.incidentIds.length} incident{c.incidentIds.length === 1 ? "" : "s"}
+                              </span>
+                            </span>
+                            {on && <Check className="mt-0.5 size-5 shrink-0 text-primary-ink" />}
+                          </ItemButton>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        })()}
       </AppSheet>
 
-      <AppSheet open={sheet === "assign"} onOpenChange={(o) => !o && setSheet(null)} title="Assign to">
-        <div data-slot="mobile-alert-detail-page-assignees" className="flex flex-col gap-1">
-          {ASSIGNEES.map((p) => (
-            <ItemButton
-              key={p.id}
-              selected={meta.assignee === p.name}
-              onClick={() => {
-                assignAlert(a.id, p.name);
-                setSheet(null);
-                toast.success(`Assigned to ${p.name === ME.name ? "you" : p.name}`);
-              }}
-              className="min-h-12 rounded-xl text-md"
-            >
-              <span data-slot="mobile-alert-detail-page-avatar" className="flex size-8 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary-ink">{p.name[0]}</span>
-              <span data-slot="mobile-alert-detail-page-assignee" className="flex-1">{p.name === ME.name ? `${p.name} (you)` : p.name}</span>
-              {meta.assignee === p.name && <Check className="size-5 text-primary-ink" />}
-            </ItemButton>
-          ))}
-        </div>
-      </AppSheet>
-
-      <AppSheet open={sheet === "dismiss"} onOpenChange={(o) => !o && setSheet(null)} title="Why dismiss it?" description="Your answer tunes how DIP scores similar situations.">
-        <div data-slot="mobile-alert-detail-page-reasons" className="flex flex-col gap-1">
-          {DISMISS_REASONS.map((r) => (
-            <ItemButton
-              key={r}
-              onClick={() => {
-                dismiss(a.id, r);
-                setSheet(null);
-                toast("Alert dismissed", { description: r });
-                onBack?.();
-              }}
-              className="min-h-12 rounded-xl text-md"
-            >
-              {r}
-            </ItemButton>
-          ))}
+      <AppSheet
+        open={sheet === "dismiss"}
+        onOpenChange={(o) => !o && setSheet(null)}
+        title="Dismiss as False Positive"
+        footer={
+          <Button
+            variant="destructive"
+            onClick={() => {
+              const label = DISMISS_REASONS.find((r) => r.id === reason)?.label ?? reason;
+              dismiss(a.id, label);
+              setSheet(null);
+              toast("Alert dismissed", { description: label });
+              onBack?.();
+            }}
+            className={cn(BIG, "w-full")}
+          >
+            Dismiss Event
+          </Button>
+        }
+      >
+        <div data-slot="mobile-alert-detail-page-dismiss" className="flex flex-col gap-5">
+          <p data-slot="mobile-alert-detail-page-dismiss-intro" className="text-sm leading-relaxed text-muted-foreground">
+            Are you sure you want to dismiss <strong className="text-foreground">{a.id}</strong>? Your reason retrains{" "}
+            <strong className="text-foreground">{sit.signals[0]?.model ?? "the detection model"}</strong>.
+          </p>
+          <div data-slot="mobile-alert-detail-page-dismiss-reason" className="flex flex-col gap-1.5">
+            <Label htmlFor="dismiss-reason" className="text-md">Why is this a false positive?</Label>
+            <PickDropdown
+              id="dismiss-reason"
+              ariaLabel="Why is this a false positive?"
+              value={reason}
+              onChange={setReason}
+              options={DISMISS_REASONS.map((r) => ({ value: r.id, label: r.label, description: r.description }))}
+            />
+          </div>
+          <div data-slot="mobile-alert-detail-page-dismiss-notes" className="flex flex-col gap-1.5">
+            <Label htmlFor="dismiss-notes" className="text-md">Notes (Optional)</Label>
+            <Textarea
+              id="dismiss-notes"
+              value={dismissNotes}
+              onChange={(e) => setDismissNotes(e.target.value)}
+              placeholder="Add details — helps the model team understand the context..."
+              rows={3}
+              className="rounded-xl text-md"
+            />
+          </div>
         </div>
       </AppSheet>
     </div>
@@ -297,7 +357,7 @@ function DetailSection({
   return (
     <section data-slot={`mobile-alert-detail-page-${slot}-section`} className="flex flex-col gap-2.5">
       <div data-slot="mobile-alert-detail-page-section-head" className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <h3 data-slot="mobile-alert-detail-page-heading" className="flex flex-1 items-center gap-1.5 text-lg font-semibold text-foreground">
+        <h3 data-slot="mobile-alert-detail-page-heading" className="flex flex-1 items-center gap-1.5 text-md font-semibold text-foreground">
           {icon}
           {title}
         </h3>
@@ -333,30 +393,3 @@ function HandledBanner({ meta, onOpenCase }: { meta: ReturnType<typeof useMobile
   );
 }
 
-function ActionRow({
-  icon: Icon,
-  label,
-  detail,
-  onClick,
-  destructive,
-  disabled,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  detail: string;
-  onClick: () => void;
-  destructive?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <ItemButton onClick={onClick} disabled={disabled} className="min-h-14 gap-3 rounded-xl">
-      <span data-slot="mobile-action-row-icon" className={cn("flex size-9 shrink-0 items-center justify-center rounded-full", destructive ? "bg-destructive/10 text-destructive" : "bg-muted text-foreground")}>
-        <Icon className="size-4" />
-      </span>
-      <span data-slot="mobile-action-row-text" className="flex min-w-0 flex-col">
-        <span data-slot="mobile-action-row-label" className={cn("text-md font-medium", destructive ? "text-destructive" : "text-foreground")}>{label}</span>
-        <span data-slot="mobile-action-row-detail" className="text-sm text-muted-foreground">{detail}</span>
-      </span>
-    </ItemButton>
-  );
-}

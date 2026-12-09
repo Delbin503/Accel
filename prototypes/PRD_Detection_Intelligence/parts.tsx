@@ -132,9 +132,9 @@ const ENTITY_ICON: Record<EntityKind, LucideIcon> = {
   time: Clock,
 };
 
-export function EntityGrid({ situation }: { situation: Situation }) {
+export function EntityGrid({ situation, className }: { situation: Situation; className?: string }) {
   return (
-    <div data-slot="dip-entity-grid" className="grid gap-2 sm:grid-cols-2">
+    <div data-slot="dip-entity-grid" className={cn("grid gap-2 sm:grid-cols-2", className)}>
       {situation.entities.map((e) => {
         const Icon = ENTITY_ICON[e.kind];
         return (

@@ -15,6 +15,17 @@ import { SITUATIONS, USE_CASE_LABEL, formatMinutes, lifecycleOf, needsAction, sc
 import { keyFrame, severityOf } from "../PRD_Detection_Intelligence/helpers";
 
 export const ME = { name: "Sze Hui", id: "USR-001", role: "Owner", org: "Accel Security Ops" };
+/** The signed-in user's profile, as on the web Profile page (Personal Info, Role & Workspace, Authentication). */
+export const ME_PROFILE = {
+  firstName: "Sze",
+  lastName: "Hui",
+  email: "szehui@accel.ai",
+  phone: "+65 9123 4567",
+  department: "Security Operations",
+  joined: "Mar 25, 2026",
+  passwordChanged: "14 days ago",
+  twoFactor: true,
+};
 export { ASSIGNEES };
 
 export interface MobileAlert {
@@ -90,6 +101,11 @@ export const AREA_OPTIONS = Array.from(new Map(ALERTS.map((a) => [a.situation.ar
   .map(([value, label]) => ({ value, label }))
   .sort((a, b) => a.label.localeCompare(b.label));
 
+/** The web feed's Detection Model filter, from the models behind each alert's signals. */
+export const MODEL_OPTIONS = [...new Set(ALERTS.flatMap((a) => a.situation.signals.map((sig) => sig.model)))]
+  .sort((a, b) => a.localeCompare(b))
+  .map((m) => ({ value: m, label: m }));
+
 /** The web Detection Feed's date presets, against the prototype's "today" (19 May 2026). */
 export const DATE_PRESETS = [
   { key: "all", label: "All time", from: "", to: "" },
@@ -121,7 +137,29 @@ export const LIFECYCLE_LABEL: Record<Lifecycle, string> = {
   cleared: "Cleared",
 };
 
-export const DISMISS_REASONS = ["False alarm", "Authorised activity", "Already handled on site", "Duplicate of another alert"];
+/** Same reasons as the Detection Feed's "Dismiss as False Positive" dialog (src/pages/detection-feed/DismissModal.tsx). */
+export const DISMISS_REASONS = [
+  { id: "wrong-class", label: "Wrong object class", description: "Model misclassified what it saw" },
+  { id: "wrong-person", label: "Wrong person", description: "Re-ID matched incorrectly" },
+  { id: "known-exemption", label: "Known exemption", description: "Authorized activity not in rules yet" },
+  { id: "staged", label: "Staged event", description: "Drill, test, maintenance" },
+  { id: "threshold", label: "Threshold tuning needed", description: "Trigger should be less sensitive" },
+  { id: "other", label: "Other", description: "Specify in notes" },
+];
+
+/** Same response targets as the Detection Feed's "Escalate to Incident Case" dialog (src/pages/detection-feed/EscalateModal.tsx). */
+export const SLA_BY_SEVERITY: Record<Severity, { acknowledge: string; action: string; resolution: string }> = {
+  critical: { acknowledge: "15 min", action: "1 hour", resolution: "4 hours" },
+  medium: { acknowledge: "1 hour", action: "4 hours", resolution: "24 hours" },
+  low: { acknowledge: "4 hours", action: "12 hours", resolution: "72 hours" },
+};
 
 /** Mock "photos from the phone camera" — the frames we have on hand. */
 export const MOCK_PHOTOS: string[] = Object.values(EVENT_IMAGES);
+
+/** Severity chip colours for the Raise Case and Edit Case sheets (static so Tailwind generates them). */
+export const SEV_OPTION_STYLES: Record<Severity, string> = {
+  critical: "data-[state=on]:bg-severity-critical/15 data-[state=on]:text-severity-critical border-severity-critical",
+  medium: "data-[state=on]:bg-severity-medium/15 data-[state=on]:text-severity-medium border-severity-medium",
+  low: "data-[state=on]:bg-severity-low/15 data-[state=on]:text-severity-low border-severity-low",
+};

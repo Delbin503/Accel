@@ -20,6 +20,7 @@ import {
   ErrorPreview,
   DonePreview,
   NotInPrototype,
+  GoToOnPremise,
 } from "./shared";
 import "./proto.css";
 import { TesterShell } from "../_shared/TesterShell";
@@ -65,6 +66,8 @@ function Shell() {
           <Route element={<AppLayout />}>
             <Route path="/" element={<DashboardPage />} />
           </Route>
+          {/* Sign In's license-key setup continues in the On-Premise prototype. */}
+          <Route path="/on-premise/*" element={<GoToOnPremise />} />
           <Route path="*" element={<NotInPrototype />} />
         </Routes>
       )}

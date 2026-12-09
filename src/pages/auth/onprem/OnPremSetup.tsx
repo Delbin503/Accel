@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
   Lock,
@@ -246,6 +246,11 @@ export default function OnPremSetupPage({
   initialStep?: OnPremStepKey;
 } = {}) {
   const navigate = useNavigate();
+  const location = useLocation();
+  /* Save & exit / Back to sign in return to the sign-in the user came from:
+     the cloud Sign In's license-key entry passes { from: "cloud" }. */
+  const exitTo = (location.state as { from?: string } | null)?.from === "cloud" ? "/signin" : "/on-premise/signin";
+  const exit = () => navigate(exitTo);
   const signUp = useAuthStore((s) => s.signUp);
   const completeOnboarding = useAuthStore((s) => s.completeOnboarding);
   const setHasCreatedSite = useAuthStore((s) => s.setHasCreatedSite);
@@ -317,7 +322,7 @@ export default function OnPremSetupPage({
   function goBack() {
     setError(null);
     if (step === "license") {
-      navigate("/on-premise/signin");
+      exit();
       return;
     }
     if (step === "owner") setStep("license");
@@ -443,7 +448,7 @@ export default function OnPremSetupPage({
 
   if (step === "license") {
     return (
-      <WizardShell currentStep="license" onCancel={() => navigate("/on-premise/signin")}>
+      <WizardShell currentStep="license" onCancel={exit}>
         <BackLink onClick={goBack} label="Back to sign in" />
         <Heading
           title="Activate your license"
@@ -513,7 +518,7 @@ export default function OnPremSetupPage({
 
   if (step === "owner") {
     return (
-      <WizardShell currentStep="owner" onCancel={() => navigate("/on-premise/signin")}>
+      <WizardShell currentStep="owner" onCancel={exit}>
         <BackLink onClick={goBack} />
         <Heading
           title="Owner details"
@@ -606,7 +611,7 @@ export default function OnPremSetupPage({
       .slice(0, 12);
     const siteId = siteSlug ? `SITE-${siteSlug}` : "SITE-XXXX";
     return (
-      <WizardShell currentStep="site" onCancel={() => navigate("/on-premise/signin")}>
+      <WizardShell currentStep="site" onCancel={exit}>
         <BackLink onClick={goBack} />
         <Heading
           title="Configure this site"
@@ -821,7 +826,7 @@ export default function OnPremSetupPage({
   ];
 
   return (
-    <WizardShell wide currentStep="operators" onCancel={() => navigate("/on-premise/signin")}>
+    <WizardShell wide currentStep="operators" onCancel={exit}>
       <BackLink onClick={goBack} />
       <Heading
         title="Add Members"

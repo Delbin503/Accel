@@ -1,4 +1,5 @@
 import { LoaderCircle, AlertCircle, CheckCircle2, ArrowRight } from "lucide-react";
+import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@accel/ui/components/ui/button";
 import { AuthLayout } from "@/pages/auth/AuthLayout";
@@ -67,6 +68,23 @@ export function NotInPrototype() {
       <div data-slot="not-in-prototype" className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border px-6 py-12 text-center text-muted-foreground">
         <p className="text-base font-medium text-foreground">Not part of this prototype</p>
         <p className="text-sm">This prototype covers the <strong className="text-foreground">On-Premise</strong> account flow. See <strong className="text-foreground">PRD_Onboarding_Cloud</strong> for the cloud flow.</p>
+      </div>
+    </AuthLayout>
+  );
+}
+
+/**
+ * Save & exit on a setup that started from the cloud Sign In goes to /signin.
+ * That page is in the Cloud prototype, so hand over to PRD_Onboarding_Cloud (it opens on Sign In).
+ */
+export function GoToCloudSignIn() {
+  React.useEffect(() => {
+    window.location.assign("/PRD_Onboarding_Cloud/");
+  }, []);
+  return (
+    <AuthLayout>
+      <div data-slot="go-to-cloud-sign-in" className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
+        <LoaderCircle className="size-4 animate-spin" /> Returning to sign in…
       </div>
     </AuthLayout>
   );

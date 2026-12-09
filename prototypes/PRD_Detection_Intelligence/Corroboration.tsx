@@ -34,7 +34,8 @@ export function CorroborationBadge({ situation }: { situation: Situation }) {
  * How many independent cameras and models back the situation, and what the
  * corroboration agent found on the cameras next to it.
  */
-export function CorroborationPanel({ situation: s }: { situation: Situation }) {
+/* `showNote={false}` drops the footnote (the mobile alert screen has no room for it). */
+export function CorroborationPanel({ situation: s, showNote = true }: { situation: Situation; showNote?: boolean }) {
   const c = corroborationOf(s);
   const own = new Set(s.signals.map((x) => x.camera)).size;
   const [checking, setChecking] = React.useState(false);
@@ -67,23 +68,23 @@ export function CorroborationPanel({ situation: s }: { situation: Situation }) {
       </div>
 
       <div data-slot="dip-corroboration-agent" className="rounded-lg border border-border bg-card">
-        <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+        <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
           <Bot className="size-4 shrink-0 text-violet" aria-hidden />
-          <p className="min-w-0 flex-1 text-sm text-foreground" aria-live="polite">
+          <div className="min-w-0 flex-1" aria-live="polite">
             {checking ? (
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-1.5 text-sm text-foreground">
                 <LoaderCircle className="size-3.5 animate-spin text-muted-foreground" aria-hidden />
                 Checking {s.nearby.map((n) => n.camera).join(", ")}…
               </span>
             ) : s.nearby.length ? (
               <>
-                <span className="font-semibold">Nearby camera check</span>
-                <span className="text-muted-foreground"> · {plural(s.nearby.length, "camera")} · {checkedAt}</span>
+                <p className="text-md font-semibold text-foreground">Nearby camera check</p>
+                <p className="text-sm text-muted-foreground">{plural(s.nearby.length, "camera")} · {checkedAt}</p>
               </>
             ) : (
-              <span className="text-muted-foreground">No cameras are mapped next to {s.areaDisplay}.</span>
+              <span className="text-sm text-muted-foreground">No cameras are mapped next to {s.areaDisplay}.</span>
             )}
-          </p>
+          </div>
           {s.nearby.length > 0 && (
             <Button size="sm" variant="ghost" className="gap-1.5" disabled={checking} onClick={() => setChecking(true)}>
               <RefreshCw className="size-3.5" aria-hidden />
@@ -120,9 +121,9 @@ export function CorroborationPanel({ situation: s }: { situation: Situation }) {
         )}
       </div>
 
-      <p className="text-xs text-muted-foreground">
+      {showNote && <p className="text-xs text-muted-foreground">
         The agent looks for the same person or vehicle on the cameras next to {s.areaDisplay}. It only reads footage — you decide.
-      </p>
+      </p>}
     </div>
   );
 }

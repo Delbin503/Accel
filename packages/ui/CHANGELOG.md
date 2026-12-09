@@ -19,6 +19,7 @@ Every pull request that changes `packages/ui/` adds a line under **Unreleased** 
 - **Banner** (shared): inline page or form message — `tone` info · success · warning · critical, `size` default · sm, optional `title`, `action` and `onDismiss`. Critical banners use `role="alert"`, the rest `role="status"`. Use it instead of hand-built tinted alert strips.
 
 ### Fixed
+- MobileTabBar: the count badge text is 10px (`text-2xs`), up from 9px, so nothing in the mobile app is smaller than 10px.
 - DateRangeBar: the custom range's **To** date now starts on today (or `maxDate`) instead of empty, comes back to today on Reset or when cleared, and still can't go past today. Leave `customTo` empty to get this; nothing else to change.
 - DateRangeBar preset pills and FilterDropdown options expose their selected state to screen readers (`aria-pressed`).
 - Clickable KpiCards (filter toggles) announce their state with `aria-pressed`.

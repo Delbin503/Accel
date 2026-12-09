@@ -92,7 +92,7 @@ function MobileTabBarItem({ icon: Icon, label, active, badge, className, ...prop
         {count && (
           <span
             data-slot="mobile-tab-bar-item-badge"
-            className="absolute top-0 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-severity-critical px-1 text-3xs font-bold text-status-foreground ring-2 ring-background"
+            className="absolute top-0 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-severity-critical px-1 text-2xs font-bold text-status-foreground ring-2 ring-background"
           >
             {count}
           </span>

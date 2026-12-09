@@ -21,8 +21,10 @@ const ALL_DONE = { box: "border-l-success bg-success/10 hover:bg-success/15", ic
  * The next step on a situation card: the first one not yet ticked in the drawer,
  * with how many are done. When every step is ticked it says so. Clicking it opens
  * the drawer at the Recommendation section.
+ * Without `onOpen` it is a plain (non-clickable) strip that wraps to two lines —
+ * for cards that are themselves a button, like the mobile alert card.
  */
-export function RecommendationStrip({ situation: s, onOpen }: { situation: Situation; onOpen: () => void }) {
+export function RecommendationStrip({ situation: s, onOpen }: { situation: Situation; onOpen?: () => void }) {
   const done = useDoneSteps(s.id);
   const total = s.recommendation.length;
   const next = s.recommendation.findIndex((_, i) => !done.includes(i));
@@ -36,6 +38,20 @@ export function RecommendationStrip({ situation: s, onOpen }: { situation: Situa
       : s.recommendation[next].replace(/\.$/, "");
   const tone = allDone ? ALL_DONE : STRIP[severityOf(s)];
   const Icon = allDone ? CircleCheck : ArrowRight;
+  const progress = !allDone && total > 1 && (
+    <span className="shrink-0 text-xs text-muted-foreground">
+      {doneCount > 0 ? `${doneCount} of ${total} done` : `+${total - 1} more`}
+    </span>
+  );
+  if (!onOpen) {
+    return (
+      <span data-slot="dip-recommendation-strip" className={cn("flex w-full items-start gap-2 rounded-r-md border-l-2 px-3 py-2 text-left", tone.box)}>
+        <Icon className={cn("mt-0.5 size-3.5 shrink-0", tone.icon)} aria-hidden />
+        <span className="line-clamp-2 min-w-0 flex-1 text-sm font-semibold text-foreground">{text}</span>
+        {progress}
+      </span>
+    );
+  }
   return (
     <ItemButton
       variant="plain"
@@ -46,11 +62,7 @@ export function RecommendationStrip({ situation: s, onOpen }: { situation: Situa
     >
       <Icon className={cn("size-3.5 shrink-0", tone.icon)} aria-hidden />
       <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{text}</span>
-      {!allDone && total > 1 && (
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {doneCount > 0 ? `${doneCount} of ${total} done` : `+${total - 1} more`}
-        </span>
-      )}
+      {progress}
       <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
     </ItemButton>
   );
@@ -66,7 +78,8 @@ const PRIORITY: Record<Lifecycle, { tone: "critical" | "warning" | "info" | "suc
 
 /** Suggested next steps, numbered, most urgent first — a checklist the operator ticks off.
     Ticks live in the DIP store, so the card's next-step strip follows them. */
-export function RecommendationPanel({ situation: s }: { situation: Situation }) {
+/* `showNote={false}` drops the footnote (the mobile alert screen has no room for it). */
+export function RecommendationPanel({ situation: s, showNote = true }: { situation: Situation; showNote?: boolean }) {
   const p = PRIORITY[lifecycleOf(s)];
   const done = useDoneSteps(s.id);
   const toggleStep = useDipStore((st) => st.toggleStep);
@@ -108,9 +121,9 @@ export function RecommendationPanel({ situation: s }: { situation: Situation }) 
           );
         })}
       </ol>
-      <p className="text-xs text-muted-foreground">
+      {showNote && <p className="text-xs text-muted-foreground">
         Suggested from the {USE_CASE_LABEL[s.useCase].toLowerCase()} SOP{s.prediction ? ", what DIP saw and where it expects them next" : " and what DIP saw"}. Tick steps as you go — you decide.
-      </p>
+      </p>}
     </div>
   );
 }

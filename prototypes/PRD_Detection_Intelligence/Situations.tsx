@@ -9,6 +9,7 @@ import { Banner } from "@accel/ui/components/shared/Banner";
 import { EmptyState } from "@accel/ui/components/shared/EmptyState";
 import { FilterDropdown } from "@accel/ui/components/shared/FilterDropdown";
 import { Toolbar, ToolbarSearch } from "@accel/ui/components/shared/Toolbar";
+import { DateRangeBar } from "@accel/ui/components/shared/DateRangeBar";
 import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { cn } from "@accel/ui/lib/utils";
 import type { DetectionEvent, Severity } from "@/types/detection";
@@ -34,6 +35,29 @@ import { useDipStore } from "./store";
 import { SituationDrawer } from "./SituationDrawer";
 import { DismissSituationModal } from "./DismissSituationModal";
 import type { DipForcedState } from "./StateTester";
+
+/* ── Dismissed date filter ───────────────────────────────────────────── */
+
+/* DIP's "today": the newest situations are from 19 May 2026, so the presets count back from here. */
+const DIP_TODAY = "2026-05-19";
+type DatePreset = "all" | "today" | "week" | "month" | "custom";
+const DATE_PRESETS: { key: DatePreset; label: string }[] = [
+  { key: "all", label: "All time" },
+  { key: "today", label: "Today" },
+  { key: "week", label: "This Week" },
+  { key: "month", label: "This Month" },
+];
+function daysBefore(iso: string, days: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d - days)).toISOString().slice(0, 10);
+}
+function inDateRange(iso: string, preset: DatePreset, from: string, to: string): boolean {
+  if (preset === "all") return true;
+  if (preset === "today") return iso === DIP_TODAY;
+  if (preset === "week") return iso >= daysBefore(DIP_TODAY, 6) && iso <= DIP_TODAY;
+  if (preset === "month") return iso >= daysBefore(DIP_TODAY, 29) && iso <= DIP_TODAY;
+  return (!from || iso >= from) && (!to || iso <= to);
+}
 
 /* ─── KPI cards + filter — the Detection Feed's own scale ───────────────── */
 
@@ -161,6 +185,10 @@ export default function SituationsPage({
   const [useCases, setUseCases] = React.useState<string[]>([]);
   const [search, setSearch] = React.useState("");
   const [showPilot, setShowPilot] = React.useState(true);
+  /* Dismissed situations only: when the situation happened. */
+  const [datePreset, setDatePreset] = React.useState<DatePreset>("all");
+  const [dateFrom, setDateFrom] = React.useState("");
+  const [dateTo, setDateTo] = React.useState("");
 
   const [drawerId, setDrawerId] = React.useState<string | null>(null);
   /** Set when the card's recommendation strip opened the drawer — scrolls to that section. */
@@ -198,16 +226,19 @@ export default function SituationsPage({
       .filter((s) => showDismissed || matches(s, filter))
       .filter((s) => sites.length === 0 || sites.includes(s.site))
       .filter((s) => useCases.length === 0 || useCases.includes(s.useCase))
+      .filter((s) => !showDismissed || inDateRange(s.date, datePreset, dateFrom, dateTo))
       .filter(
         (s) =>
           !q ||
           [s.id, s.title, s.areaDisplay, s.siteDisplay, s.summary ?? s.ruleSummary].some((v) => v.toLowerCase().includes(q))
       )
       .sort((a, b) => scoreOf(b) - scoreOf(a));
-  }, [open, dismissed, showDismissed, filter, sites, useCases, search]);
+  }, [open, dismissed, showDismissed, filter, sites, useCases, search, datePreset, dateFrom, dateTo]);
 
-  const filtered = sites.length > 0 || useCases.length > 0 || search.trim().length > 0;
-  const clearFilters = () => { setSites([]); setUseCases([]); setSearch(""); };
+  const dated = showDismissed && datePreset !== "all";
+  const filtered = sites.length > 0 || useCases.length > 0 || search.trim().length > 0 || dated;
+  const clearDate = () => { setDatePreset("all"); setDateFrom(""); setDateTo(""); };
+  const clearFilters = () => { setSites([]); setUseCases([]); setSearch(""); clearDate(); };
   const viewCase = (s: Situation) => navigate(s.caseId ? `/incidents/${s.caseId}` : "/incidents");
   const restore = (s: Situation) => {
     patch(s.id, { status: "open", caseId: undefined, dismissal: undefined });
@@ -293,11 +324,25 @@ export default function SituationsPage({
         </KpiGrid>
       )}
 
+      {showDismissed && (
+        <DateRangeBar
+          presets={DATE_PRESETS}
+          active={datePreset}
+          onSelect={(k) => { setDatePreset(k as DatePreset); if (k !== "custom") { setDateFrom(""); setDateTo(""); } }}
+          customFrom={dateFrom}
+          customTo={dateTo}
+          onCustomApply={(f, t) => { setDateFrom(f); setDateTo(t || DIP_TODAY); }}
+          onCustomReset={clearDate}
+          maxDate={DIP_TODAY}
+          showingLabel={<>Showing <strong className="text-foreground">{datePreset === "custom" ? "Custom range" : DATE_PRESETS.find((p) => p.key === datePreset)?.label}</strong></>}
+        />
+      )}
+
       <Toolbar data-slot="dip-page-toolbar">
         <ToolbarSearch value={search} onChange={setSearch} placeholder="Search situations…" />
         <FilterDropdown label="All sites" options={SITE_OPTIONS} selected={sites} onChange={setSites} className="w-full sm:w-44" />
         <FilterDropdown label="All use cases" options={USE_CASE_OPTIONS} selected={useCases} onChange={setUseCases} className="w-full sm:w-52" />
-        {(filtered || filter !== "all") && !showDismissed && (
+        {(filtered || filter !== "all") && (
           <Button variant="link" className="h-auto p-0 text-sm text-muted-foreground" onClick={() => { clearFilters(); setFilter("all"); }}>
             Clear all
           </Button>

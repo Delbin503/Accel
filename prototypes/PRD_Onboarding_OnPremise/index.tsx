@@ -17,6 +17,7 @@ import {
   ErrorPreview,
   DonePreview,
   NotInPrototype,
+  GoToCloudSignIn,
 } from "./shared";
 import "./proto.css";
 import { TesterShell } from "../_shared/TesterShell";
@@ -54,6 +55,8 @@ function Shell() {
           <Route path="/on-premise/setup/site" element={<OnPremSetupPage key="op-site" initialStep="site" />} />
           <Route path="/on-premise/setup/operators" element={<OnPremSetupPage key="op-operators" initialStep="operators" />} />
           <Route path="/done" element={<DonePreview />} />
+          {/* Save & exit on a setup started from the cloud Sign In returns to the Cloud prototype. */}
+          <Route path="/signin" element={<GoToCloudSignIn />} />
           {/* Real pages navigate("/") on completion. */}
           <Route path="/" element={<DonePreview />} />
           <Route path="*" element={<NotInPrototype />} />
@@ -68,10 +71,21 @@ function Shell() {
   );
 }
 
+/**
+ * Opens at the route in the URL hash, else Sign In. The cloud Sign In's license-key
+ * entry links to #/on-premise/setup?from=cloud, so Save & exit can return there.
+ */
+function startEntry(): { pathname: string; state?: { from: string } } {
+  const [path, query = ""] = window.location.hash.slice(1).split("?");
+  if (!ONPREM_SCREENS.some((s) => s.path === path)) return { pathname: "/on-premise/signin" };
+  const from = new URLSearchParams(query).get("from");
+  return from ? { pathname: path, state: { from } } : { pathname: path };
+}
+
 function App() {
   return (
     <ThemeProvider defaultTheme="dark">
-      <MemoryRouter initialEntries={["/on-premise/signin"]}>
+      <MemoryRouter initialEntries={[startEntry()]}>
         <QueryClientProvider client={queryClient}>
           <TooltipProvider delayDuration={200}>
             <Shell />

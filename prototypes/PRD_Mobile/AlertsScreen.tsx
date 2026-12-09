@@ -1,5 +1,5 @@
 import * as React from "react";
-import { BellOff, Calendar, Check, ChevronDown, ChevronRight, CircleAlert, Clock, MapPin, RotateCw, Search, SearchX, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
+import { BellOff, Calendar, Check, ChevronRight, CircleAlert, Clock, MapPin, RotateCw, SearchX, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { cn } from "@accel/ui/lib/utils";
 import { Button } from "@accel/ui/components/ui/button";
 import { Input } from "@accel/ui/components/ui/input";
@@ -10,15 +10,36 @@ import { Skeleton } from "@accel/ui/components/ui/skeleton";
 import { EmptyState } from "@accel/ui/components/shared/EmptyState";
 import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
 import type { Severity } from "@/types/detection";
-import { ALERTS, AREA_OPTIONS, DATE_PRESETS, SEVERITY_OPTIONS, SITES, TODAY, TODAY_ISO, USE_CASE_OPTIONS, type MobileAlert } from "./data";
-import { needsMe, useMobileStore, type AlertMeta } from "./store";
-import { AppSheet, BIG, ScreenHeader, SeverityBadge } from "./parts";
+import { ALERTS, AREA_OPTIONS, DATE_PRESETS, MODEL_OPTIONS, SEVERITY_OPTIONS, SITES, TODAY, TODAY_ISO, USE_CASE_OPTIONS, type MobileAlert } from "./data";
+import { useMobileStore, type AlertMeta } from "./store";
+import { RecommendationStrip } from "../PRD_Detection_Intelligence/Recommendation";
+import { AppSheet, BIG, HeaderSearchButton, MultiPickDropdown, PickDropdown, ScreenHeader, SearchRow, SeverityBadge } from "./parts";
 import type { ForcedState } from "./StateTester";
 
-type Filter = "action" | "all" | "handled";
 type DatePreset = (typeof DATE_PRESETS)[number]["key"] | "custom";
 type Kpi = "all" | Severity | "pending" | "escalated";
 type Status = "pending" | "escalated" | "acknowledged" | "dismissed";
+type Sort = "newest" | "severity" | "confidence" | "site";
+
+/* The web Detection Feed's sort menu. Alerts stay grouped by day; the sort orders each day. */
+const SORTS: { value: Sort; label: string }[] = [
+  { value: "newest", label: "Newest first" },
+  { value: "severity", label: "Severity (high → low)" },
+  { value: "confidence", label: "Confidence (high → low)" },
+  { value: "site", label: "By site" },
+];
+const SEVERITY_RANK: Record<Severity, number> = { critical: 0, medium: 1, low: 2 };
+function sortAlerts(list: MobileAlert[], sort: Sort): MobileAlert[] {
+  const newest = (a: MobileAlert, b: MobileAlert) => `${b.date} ${b.startedAt}`.localeCompare(`${a.date} ${a.startedAt}`);
+  return [...list].sort((a, b) => {
+    const day = b.date.localeCompare(a.date);
+    if (day !== 0) return day;
+    if (sort === "severity") return SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || newest(a, b);
+    if (sort === "confidence") return b.score - a.score || newest(a, b);
+    if (sort === "site") return a.siteDisplay.localeCompare(b.siteDisplay) || newest(a, b);
+    return newest(a, b);
+  });
+}
 
 /* The web Detection Feed's six KPIs, on the alerts the phone can see. The dot carries the colour, as on the web cards. */
 const KPIS: { key: Kpi; label: string; dot: string }[] = [
@@ -58,9 +79,7 @@ export function AlertsScreen({
 }) {
   const metas = useMobileStore((s) => s.alerts);
   const enabledSites = useMobileStore((s) => s.prefs.sites);
-  const [filter, setFilter] = React.useState<Filter>("action");
-  const [site, setSite] = React.useState<string | null>(null);
-  const [sitePicker, setSitePicker] = React.useState(false);
+  const [sites, setSites] = React.useState<string[]>([]);
   /* Date range, KPI, search and filters — the same controls as the web Detection Feed (site is the header switcher). */
   const [datePreset, setDatePreset] = React.useState<DatePreset>("all");
   const [custom, setCustom] = React.useState({ from: "", to: "" });
@@ -71,12 +90,16 @@ export function AlertsScreen({
   const [severities, setSeverities] = React.useState<Severity[]>([]);
   const [useCases, setUseCases] = React.useState<string[]>([]);
   const [areas, setAreas] = React.useState<string[]>([]);
-  const sheetCount = severities.length + useCases.length + areas.length + (datePreset !== "all" ? 1 : 0);
+  const [models, setModels] = React.useState<string[]>([]);
+  const [sort, setSort] = React.useState<Sort>("newest");
+  const sheetCount = sites.length + severities.length + useCases.length + areas.length + models.length + (datePreset !== "all" ? 1 : 0);
   const activeCount = sheetCount + (kpi !== "all" ? 1 : 0) + (query.trim() ? 1 : 0);
   const clearSheet = () => {
+    setSites([]);
     setSeverities([]);
     setUseCases([]);
     setAreas([]);
+    setModels([]);
     setDatePreset("all");
     setCustom({ from: "", to: "" });
   };
@@ -99,7 +122,7 @@ export function AlertsScreen({
         : "Custom date"
       : (DATE_PRESETS.find((p) => p.key === datePreset)?.label ?? "All time");
 
-  const onSites = forced === "empty" ? [] : ALERTS.filter((a) => (site ? a.site === site : enabledSites[a.site] !== false));
+  const onSites = forced === "empty" ? [] : ALERTS.filter((a) => (sites.length ? sites.includes(a.site) : enabledSites[a.site] !== false));
   const scoped = onSites.filter((a) => !range.from || (a.date >= range.from && a.date <= range.to));
   const live = scoped.filter((a) => metas[a.id]?.state !== "dismissed");
   const kpiValue = (k: Kpi) => {
@@ -107,82 +130,30 @@ export function AlertsScreen({
     if (k === "pending" || k === "escalated") return live.filter((a) => statusOf(metas[a.id]) === k).length;
     return live.filter((a) => a.severity === k).length;
   };
-  /* The header's "need you" counts every date — a narrow range must not hide an alert that needs someone. */
-  const actionCount = onSites.filter((a) => needsMe(a.id, a.urgent, metas)).length;
-  const matched = scoped.filter((a) => matchesFilters(a, statusOf(metas[a.id]), query, severities, useCases, areas, kpi));
-  const matchedActionCount = matched.filter((a) => needsMe(a.id, a.urgent, metas)).length;
-  const matchedPending = matched.filter((a) => statusOf(metas[a.id]) === "pending").length;
-  const shown = matched.filter((a) => {
-    const m = metas[a.id];
-    if (m?.state === "dismissed") return filter === "handled";
-    if (filter === "action") return needsMe(a.id, a.urgent, metas);
-    if (filter === "handled") return m?.state === "acknowledged";
-    return true;
-  });
-  const groups = groupByDay(shown);
-  const siteLabel = site ? SITES.find((s) => s.value === site)?.label : "All sites";
+  const matched = scoped.filter((a) => matchesFilters(a, statusOf(metas[a.id]), query, severities, useCases, areas, models, kpi));
+  /* Like the Incident Cases list: every alert that matches, dismissed ones left out. */
+  const shown = matched.filter((a) => metas[a.id]?.state !== "dismissed");
+  const groups = groupByDay(sortAlerts(shown, sort));
 
-  /* A KPI is a filter toggle, as on the web. It widens the tab to "All" so the list shows what the card counted. */
-  const pickKpi = (k: Kpi) => {
-    const next = k === "all" || k === kpi ? "all" : k;
-    setKpi(next);
-    if (next !== "all") setFilter("all");
-  };
+  /* A KPI is a filter toggle, as on the web. */
+  const pickKpi = (k: Kpi) => setKpi(k === "all" || k === kpi ? "all" : k);
 
   return (
     <div data-slot="mobile-alerts-page" className="flex h-full flex-col">
       <ScreenHeader
-        title="Alerts"
-        subtitle={
-          <span data-slot="mobile-alerts-page-live" className="inline-flex items-center gap-1.5">
-            <span data-slot="mobile-alerts-page-live-dot" className="size-2 animate-pulse rounded-full bg-success" />
-            Live · {actionCount} need{actionCount === 1 ? "s" : ""} you
-          </span>
-        }
-        actions={
-          <>
-            <Button variant="outline" onClick={() => setSitePicker(true)} className="h-9 rounded-full px-3 text-sm" aria-label={`Site: ${siteLabel}. Change site`}>
-              <MapPin className="size-4" />
-              <span data-slot="mobile-alerts-page-site" className="max-w-24 truncate">{siteLabel}</span>
-              <ChevronDown className="size-4 text-muted-foreground" />
-            </Button>
-            <Button
-              variant={searchOpen || query ? "secondary" : "outline"}
-              size="icon-lg"
-              onClick={() => setSearchOpen((o) => !o)}
-              aria-label="Search alerts"
-              aria-expanded={searchOpen}
-              className="size-9 rounded-full"
-            >
-              <Search className="size-4" />
-            </Button>
-          </>
-        }
+        title="Detection Feeds"
+        actions={<HeaderSearchButton open={searchOpen} active={!!query} label="Search alerts" onToggle={() => setSearchOpen((o) => !o)} />}
       />
 
       {searchOpen && (
-        <div data-slot="mobile-alerts-page-search" className="flex shrink-0 items-center gap-2 px-4 pt-3">
-          <div data-slot="mobile-alerts-page-search-field" className="relative flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <Input
-              autoFocus
-              enterKeyHint="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search alerts, areas, IDs…"
-              aria-label="Search alerts"
-              className="h-10 rounded-full pr-9 pl-10 text-md"
-            />
-            {query && (
-              <Button variant="ghost" size="icon-sm" onClick={() => setQuery("")} aria-label="Clear search" className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full">
-                <X className="size-4" />
-              </Button>
-            )}
-          </div>
-          <Button variant="ghost" onClick={() => { setQuery(""); setSearchOpen(false); }} className="h-10 px-2 text-md text-primary-ink">
-            Cancel
-          </Button>
-        </div>
+        <SearchRow
+          slot="mobile-alerts-page-search"
+          value={query}
+          onChange={setQuery}
+          placeholder="Search alerts, areas, IDs…"
+          label="Search alerts"
+          onCancel={() => { setQuery(""); setSearchOpen(false); }}
+        />
       )}
 
       <div data-slot="mobile-alerts-page-list" className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
@@ -225,41 +196,24 @@ export function AlertsScreen({
               {activeCount} active
             </span>
           )}
-          <span data-slot="mobile-alerts-page-filters-showing" className="ml-auto truncate text-xs text-muted-foreground">
-            Showing <strong data-slot="mobile-alerts-page-filters-range" className="font-semibold text-foreground">{dateLabel}</strong>
+          <span data-slot="mobile-alerts-page-filters-showing" className="ml-auto truncate text-sm text-muted-foreground">
+            Showing: <strong data-slot="mobile-alerts-page-filters-range" className="font-semibold text-foreground">{dateLabel}</strong>
           </span>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
         </ItemButton>
 
-        <div data-slot="mobile-alerts-page-tabs" className="pt-3">
-          <SegmentedControl
-            type="single"
-            variant="outline"
-            size="lg"
-            value={filter}
-            onValueChange={(v) => v && setFilter(v as Filter)}
-            aria-label="Show"
-            className="flex gap-2"
-          >
-            <SegmentedControlItem value="action" className="h-9 px-3.5">
-              Needs action
-              {matchedActionCount > 0 && <span data-slot="mobile-alerts-page-count" className="rounded-full bg-severity-critical px-1.5 text-2xs font-bold text-status-foreground">{matchedActionCount}</span>}
-            </SegmentedControlItem>
-            <SegmentedControlItem value="all" className="h-9 px-3.5">All</SegmentedControlItem>
-            <SegmentedControlItem value="handled" className="h-9 px-3.5">Handled</SegmentedControlItem>
-          </SegmentedControl>
-        </div>
-
+        {/* Same toolbar as the Incident Cases list: count, Clear all, sort. */}
         {forced !== "loading" && forced !== "error" && (
-          <div data-slot="mobile-alerts-page-results" className="flex min-h-8 items-center gap-2 pt-2 text-sm text-muted-foreground">
+          <div data-slot="mobile-alerts-page-results" className="flex min-h-8 items-center gap-2 pt-3 pb-1 text-sm text-muted-foreground">
             <span data-slot="mobile-alerts-page-results-text">
-              <strong data-slot="mobile-alerts-page-results-count" className="font-semibold text-foreground">{matched.length}</strong> alert{matched.length === 1 ? "" : "s"} match · {matchedPending} pending
+              <strong data-slot="mobile-alerts-page-results-count" className="text-foreground">{shown.length}</strong> alert{shown.length === 1 ? "" : "s"} match current filters
             </span>
             {narrowed && (
-              <Button variant="link" onClick={clearAll} className="ml-auto h-auto p-0 text-sm text-primary-ink">
+              <Button variant="link" onClick={clearAll} className="h-auto p-0 text-sm text-muted-foreground underline hover:text-primary-ink">
                 Clear all
               </Button>
             )}
+            <span data-slot="mobile-alerts-page-sort" className="ml-auto shrink-0 text-xs">{SORTS.find((o) => o.value === sort)?.label}</span>
           </div>
         )}
 
@@ -283,10 +237,9 @@ export function AlertsScreen({
           />
         ) : shown.length === 0 ? (
           <EmptyState
-            icon={filter === "action" ? ShieldCheck : BellOff}
-            title={forced === "empty" ? "No alerts yet" : filter === "action" ? "You're all caught up" : "Nothing here"}
-            description={forced === "empty" ? "When DIP raises a situation at your sites, it shows up here and on your lock screen." : filter === "action" ? "Nothing needs you right now. We'll notify you the moment something does." : "No alerts match this filter."}
-            action={filter !== "all" && forced !== "empty" ? <Button variant="outline" onClick={() => setFilter("all")} className="h-10 rounded-xl px-4">See all alerts</Button> : undefined}
+            icon={forced === "empty" ? BellOff : ShieldCheck}
+            title={forced === "empty" ? "No alerts yet" : "You're all caught up"}
+            description={forced === "empty" ? "When DIP raises a situation at your sites, it shows up here and on your lock screen." : "No open alerts at your sites. We'll notify you the moment something comes in."}
             className="py-16"
           />
         ) : (
@@ -310,6 +263,7 @@ export function AlertsScreen({
       <AppSheet
         open={filterSheet}
         onOpenChange={setFilterSheet}
+        animated={false}
         title="Filter alerts"
         footer={
           <div data-slot="mobile-alerts-page-filter-actions" className="flex w-full gap-2">
@@ -323,40 +277,30 @@ export function AlertsScreen({
         }
       >
         <div data-slot="mobile-alerts-page-filter-groups" className="flex flex-col gap-5">
+          {/* Site (was the header "All sites" switcher). */}
+          <MultiPickDropdown id="mobile-filter-site" label="Site" placeholder="All sites" options={SITES} value={sites} onChange={setSites} />
           <DateGroup preset={datePreset} onPreset={setDatePreset} custom={custom} onCustom={setCustom} />
           <FilterGroup label="Severity" options={SEVERITY_OPTIONS} value={severities} onChange={(v) => setSeverities(v as Severity[])} />
-          <FilterGroup label="Use case" options={USE_CASE_OPTIONS} value={useCases} onChange={setUseCases} />
-          <FilterGroup label="Area" options={AREA_OPTIONS} value={areas} onChange={setAreas} />
+          <MultiPickDropdown id="mobile-filter-use-case" label="Use case" placeholder="All use cases" options={USE_CASE_OPTIONS} value={useCases} onChange={setUseCases} />
+          <MultiPickDropdown id="mobile-filter-area" label="Area" placeholder="All areas" options={AREA_OPTIONS} value={areas} onChange={setAreas} />
+          <MultiPickDropdown id="mobile-filter-model" label="Detection Model" placeholder="All detection models" options={MODEL_OPTIONS} value={models} onChange={setModels} />
+          <div data-slot="mobile-alerts-page-sort-group" className="flex flex-col gap-2">
+            <p data-slot="mobile-alerts-page-filter-label" className="text-2xs font-bold tracking-wider text-muted-foreground uppercase">Sort by</p>
+            <PickDropdown ariaLabel="Sort alerts" value={sort} onChange={(v) => setSort(v as Sort)} options={SORTS} />
+          </div>
         </div>
       </AppSheet>
 
-      <AppSheet open={sitePicker} onOpenChange={setSitePicker} title="Show alerts from">
-        <div data-slot="mobile-alerts-page-site-options" className="flex flex-col gap-1">
-          {[{ value: null as string | null, label: "All my sites" }, ...SITES].map((s) => (
-            <ItemButton
-              key={s.label}
-              selected={site === s.value}
-              onClick={() => {
-                setSite(s.value);
-                setSitePicker(false);
-              }}
-              className="min-h-12 justify-between rounded-xl text-md"
-            >
-              {s.label}
-              {site === s.value && <Check className="size-5 text-primary-ink" />}
-            </ItemButton>
-          ))}
-        </div>
-      </AppSheet>
     </div>
   );
 }
 
-/** Text search over the same fields as the web feed's search, plus severity, use case, area and the KPI filter. */
-function matchesFilters(a: MobileAlert, status: Status, query: string, severities: Severity[], useCases: string[], areas: string[], kpi: Kpi): boolean {
+/** Text search over the same fields as the web feed's search, plus severity, use case, area, detection model and the KPI filter. */
+function matchesFilters(a: MobileAlert, status: Status, query: string, severities: Severity[], useCases: string[], areas: string[], models: string[], kpi: Kpi): boolean {
   if (severities.length && !severities.includes(a.severity)) return false;
   if (useCases.length && !useCases.includes(a.situation.useCase)) return false;
   if (areas.length && !areas.includes(a.situation.area)) return false;
+  if (models.length && !a.situation.signals.some((sig) => models.includes(sig.model))) return false;
   if (kpi === "pending" || kpi === "escalated") {
     if (status !== kpi) return false;
   } else if (kpi !== "all" && a.severity !== kpi) return false;
@@ -371,7 +315,7 @@ function shortDate(iso: string): string {
 }
 
 /** The web feed's date range bar, as the first group in the filter sheet. Custom shows From / To inline — never past today. */
-function DateGroup({
+export function DateGroup({
   preset,
   onPreset,
   custom,
@@ -425,7 +369,7 @@ function DateGroup({
 }
 
 /** A labelled group of multi-select chips in the filter sheet. */
-function FilterGroup({
+export function FilterGroup({
   label,
   options,
   value,
@@ -464,7 +408,7 @@ function subjectOf(a: MobileAlert): string | undefined {
 
 /**
  * One row of the web Detection Feed as a card, without a thumbnail: event ID and
- * severity, the detection and its subject, the location, then date, time and status.
+ * severity and status, the detection and its subject, the location, then date and time.
  */
 function AlertCard({ alert: a, meta, selected, onOpen }: { alert: MobileAlert; meta?: AlertMeta; selected: boolean; onOpen: () => void }) {
   const unread = a.urgent && meta?.state === "new";
@@ -479,7 +423,10 @@ function AlertCard({ alert: a, meta, selected, onOpen }: { alert: MobileAlert; m
     >
       <span data-slot="mobile-alert-card-top" className="flex items-center justify-between gap-2">
         <span data-slot="mobile-alert-card-id" className="truncate font-mono text-xs font-semibold text-muted-foreground">{a.id}</span>
-        <SeverityBadge severity={a.severity} />
+        <span data-slot="mobile-alert-card-badges" className="flex shrink-0 items-center gap-1.5">
+          <SeverityBadge severity={a.severity} />
+          <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+        </span>
       </span>
       <span data-slot="mobile-alert-card-detection" className="flex min-w-0 flex-col gap-0.5">
         <span data-slot="mobile-alert-card-title" className="line-clamp-2 block text-md leading-snug font-semibold text-foreground">
@@ -497,6 +444,8 @@ function AlertCard({ alert: a, meta, selected, onOpen }: { alert: MobileAlert; m
           <span data-slot="mobile-alert-card-place" className="text-muted-foreground"> · {a.areaDisplay} · {a.siteDisplay}</span>
         </span>
       </span>
+      {/* The desktop card's next-step strip (first unticked suggested step). The card opens the alert. */}
+      {meta?.state !== "dismissed" && a.situation.recommendation.length > 0 && <RecommendationStrip situation={a.situation} />}
       <span data-slot="mobile-alert-card-footer" className="flex items-center gap-3 border-t border-border pt-2.5 text-xs text-muted-foreground tabular-nums">
         <span data-slot="mobile-alert-card-date" className="inline-flex items-center gap-1.5">
           <Calendar className="size-3 shrink-0" aria-hidden /> {a.dateDisplay}
@@ -504,7 +453,6 @@ function AlertCard({ alert: a, meta, selected, onOpen }: { alert: MobileAlert; m
         <span data-slot="mobile-alert-card-time" className="inline-flex items-center gap-1.5">
           <Clock className="size-3 shrink-0" aria-hidden /> {a.startedAt}
         </span>
-        <StatusBadge tone={status.tone} className="ml-auto">{status.label}</StatusBadge>
       </span>
     </ItemButton>
   );

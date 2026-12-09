@@ -12,6 +12,7 @@ import { AlertsScreen } from "./AlertsScreen";
 import { AlertDetail } from "./AlertDetail";
 import { CaseDetail, CasesScreen } from "./CasesScreen";
 import { SettingsScreen } from "./SettingsScreen";
+import { SignInScreen } from "./SignInScreen";
 import { RaiseCaseSheet } from "./RaiseCaseSheet";
 import { AppIcon, PushBanner } from "./PushBanner";
 import type { ForcedState } from "./StateTester";
@@ -23,7 +24,23 @@ type Tab = "alerts" | "cases" | "settings";
  * screens push in from the right. Tablet (regular): a navigation rail and a
  * list + detail split view, so the list never disappears.
  */
-export function MobileApp({ forced, onRetry, pushSignal }: { forced: ForcedState; onRetry: () => void; pushSignal: number }) {
+export function MobileApp(props: { forced: ForcedState; onRetry: () => void; pushSignal: number }) {
+  const signedIn = useMobileStore((s) => s.signedIn);
+  const { layout } = useDevice();
+  const { theme } = useTheme();
+  /* Signed out: only the Sign In screen. Signing in mounts a fresh app on Alerts. */
+  if (!signedIn) {
+    return (
+      <div data-slot="mobile-app" data-layout={layout} className="h-full">
+        <SignInScreen />
+        <Toaster position="top-center" theme={theme} offset="calc(var(--safe-top) + 8px)" mobileOffset="calc(var(--safe-top) + 8px)" />
+      </div>
+    );
+  }
+  return <SignedInApp {...props} />;
+}
+
+function SignedInApp({ forced, onRetry, pushSignal }: { forced: ForcedState; onRetry: () => void; pushSignal: number }) {
   const { layout } = useDevice();
   const { theme } = useTheme();
   const compact = layout === "compact";
