@@ -245,7 +245,7 @@ export function NotificationsDrawer({ open, onClose }: { open: boolean; onClose:
                         data-slot="notifications-drawer-item-button"
                         onClick={() => handleClick(n)}
                         className={cn(
-                          "group flex w-full items-start gap-3 px-5 py-3 text-left transition-colors hover:bg-muted/40",
+                          "group flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-muted/40",
                           !n.read && "bg-primary/[0.03]"
                         )}
                       >

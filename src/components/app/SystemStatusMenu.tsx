@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ArrowRight, ChevronDown, Cctv, HardDrive, Server } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import { cn } from "@accel/ui/lib/utils";
+import { useModelStatusStore } from "@/stores/useModelStatusStore";
 import {
   useSystemStatus,
   SYSTEM_HEALTH_PRESENTATION,
@@ -100,6 +101,8 @@ export function SystemStatusMenu({ className, forcedHealth }: SystemStatusMenuPr
   }
 
   return (
+    <>
+    <ModelStatusCounts />
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
@@ -151,5 +154,33 @@ export function SystemStatusMenu({ className, forcedHealth }: SystemStatusMenuPr
         </div>
       </PopoverContent>
     </Popover>
+    </>
+  );
+}
+
+/** Active / Offline model counts, shown before the status pill while Model Deployment is open. */
+function ModelStatusCounts() {
+  const counts = useModelStatusStore((s) => s.counts);
+  if (!counts) return null;
+  return (
+    <div
+      data-slot="model-status-counts"
+      role="status"
+      aria-label={`Models: ${counts.active} active, ${counts.offline} offline`}
+      className="hidden h-8 items-center gap-2.5 rounded-full border border-border bg-card/60 px-3 text-sm sm:flex"
+    >
+      <span data-slot="model-status-counts-label" className="text-muted-foreground">Models</span>
+      <span data-slot="model-status-counts-active" className="flex items-center gap-1.5">
+        <span data-slot="model-status-counts-active-dot" className="size-2 rounded-full bg-success" />
+        <span data-slot="model-status-counts-active-value" className="font-semibold tabular-nums text-foreground">{counts.active}</span>
+        <span data-slot="model-status-counts-active-label" className="text-muted-foreground">Active</span>
+      </span>
+      <span data-slot="model-status-counts-divider" className="h-4 w-px bg-border" />
+      <span data-slot="model-status-counts-offline" className="flex items-center gap-1.5">
+        <span data-slot="model-status-counts-offline-dot" className="size-2 rounded-full bg-muted-foreground" />
+        <span data-slot="model-status-counts-offline-value" className="font-semibold tabular-nums text-foreground">{counts.offline}</span>
+        <span data-slot="model-status-counts-offline-label" className="text-muted-foreground">Offline</span>
+      </span>
+    </div>
   );
 }

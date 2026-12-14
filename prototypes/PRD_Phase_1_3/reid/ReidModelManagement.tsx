@@ -19,7 +19,10 @@ import {
   Edit2,
   Pencil,
   GripVertical,
-  UploadCloud,
+  Upload,
+  FileBox,
+  FileJson,
+  ScanSearch,
   BookOpen,
   Calendar,
   Layers,
@@ -61,6 +64,7 @@ import {
   ModalBody,
   ModalFooter,
 } from "@accel/ui/components/shared/Modal";
+import { formatBytes } from "@accel/ui/lib/formatters";
 import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
@@ -505,110 +509,140 @@ function CategoryChip({ category }: { category: ModelCategory }) {
 
 /* ── Create model modal ──────────────────────────────────────────────────── */
 
-/* Reusable upload dropzone — filename entry stands in for a real file picker.
-   `multiple` takes any number of files (e.g. Re-ID perception models). */
-type UploadDropzoneProps = {
-  primary: React.ReactNode;
+/* One row of the Add Step file checklist: what the file is, its limit, and an
+   Upload button — or, once added, the file name and size with a remove control.
+   Files can also be dropped on the row. `multiple` takes any number of files
+   (e.g. Re-ID perception models) and lists them under the row. */
+type UploadFileRowProps = {
+  label: string;
   hint: string;
+  icon: React.ComponentType<{ className?: string }>;
+  /** Example file name — its extension sets what the picker accepts. */
   placeholder: string;
-  invalid?: boolean;
-  /** Tile — icon on top, centred text, fixed height — for laying uploads side by side. */
-  square?: boolean;
+  /** Small tag after the label, e.g. "RE-ID". */
+  tag?: string;
+  error?: string;
 } & (
   | { multiple?: false; value: string; onChange: (v: string) => void }
   | { multiple: true; value: string[]; onChange: (v: string[]) => void }
 );
 
-function UploadDropzone(props: UploadDropzoneProps) {
-  const { primary, hint, placeholder, invalid, square = false } = props;
+function UploadFileRow(props: UploadFileRowProps) {
+  const { label, hint, icon: Icon, placeholder, tag, error } = props;
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = React.useState(false);
+  // Sizes of files picked in this session (names alone come back when editing).
+  const [sizes, setSizes] = React.useState<Record<string, number>>({});
   const accept = `.${placeholder.split(".").pop()}`;
   const files = props.multiple ? props.value : props.value ? [props.value] : [];
   const setFiles = (next: string[]) => (props.multiple ? props.onChange(next) : props.onChange(next[0] ?? ""));
   const filled = files.length > 0;
+  const single = !props.multiple && filled ? files[0] : null;
+  const rowId = React.useId();
 
-  function pick() {
-    inputRef.current?.click();
-  }
   function handleFiles(list: FileList | null) {
-    const names = Array.from(list ?? []).map((f) => f.name);
-    if (names.length === 0) return;
+    const picked = Array.from(list ?? []);
+    if (picked.length === 0) return;
+    setSizes((prev) => ({ ...prev, ...Object.fromEntries(picked.map((f) => [f.name, f.size])) }));
+    const names = picked.map((f) => f.name);
     // Multiple: add new names, skipping ones already listed. Single: replace.
     setFiles(props.multiple ? [...files, ...names.filter((n) => !files.includes(n))] : [names[0]]);
   }
+  const sizeOf = (name: string) => (sizes[name] ? ` · ${formatBytes(sizes[name])}` : "");
 
   return (
-    <div data-slot="upload-dropzone"
-      role="button"
-      tabIndex={0}
-      onClick={pick}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
+    <div data-slot="upload-file-row">
+      <div
+        data-slot="upload-file-row-box"
+        onDragOver={(e) => {
           e.preventDefault();
-          pick();
-        }
-      }}
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => {
-        e.preventDefault();
-        handleFiles(e.dataTransfer.files);
-      }}
-      className={cn(
-        "flex cursor-pointer rounded-xl bg-background transition-colors hover:border-primary/40",
-        filled
-          ? // Uploaded: just the file(s), in a compact solid box — no icon, no hints.
-            "flex-wrap items-center gap-1.5 border border-solid p-1.5"
-          : cn(
-              "border-2 border-dashed",
-              square
-                ? "h-24 min-w-0 flex-col items-center justify-center gap-1.5 p-2 text-center"
-                : "items-center gap-3 px-3.5 py-3 text-left"
-            ),
-        invalid ? "border-severity-critical" : "border-border"
-      )}
-    >
-      {filled ? (
-        <>
-          {files.map((f) => (
-            <div key={f} className="flex w-full min-w-0 items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1.5">
-              <span className="min-w-0 flex-1 break-all font-mono text-sm text-foreground">{f}</span>
-              <Button variant="ghost" size="icon-xs"
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setFiles(files.filter((x) => x !== f));
-                }}
-                aria-label={`Remove ${f}`}
-                className="border-0 flex size-4 flex-shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-severity-critical"
-              >
-                <X className="size-3.5" />
-              </Button>
-            </div>
-          ))}
-          {props.multiple && (
-            <span className="inline-flex items-center gap-1 px-1.5 text-sm font-medium text-muted-foreground">
-              <Plus className="size-3.5" /> Add more
-            </span>
-          )}
-        </>
-      ) : (
-        <>
-          <UploadCloud className="size-5 shrink-0 text-muted-foreground" />
-          <div className={cn("flex min-w-0 flex-col gap-1.5", square ? "w-full items-center" : "flex-1")}>
-            <p className="text-sm text-muted-foreground">{primary}</p>
-            <p className="text-xs text-muted-foreground">{hint}</p>
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          handleFiles(e.dataTransfer.files);
+        }}
+        className={cn(
+          "rounded-lg border bg-background px-3 py-2.5 transition-colors duration-[var(--duration-fast)]",
+          dragging ? "border-primary/50 bg-primary/5" : error ? "border-severity-critical" : "border-border"
+        )}
+      >
+        <div data-slot="upload-file-row-main" className="flex items-center gap-3">
+          <span
+            data-slot="upload-file-row-icon"
+            className={cn(
+              "flex size-8 flex-shrink-0 items-center justify-center rounded-md",
+              filled ? "bg-success/15 text-success" : "bg-muted text-muted-foreground"
+            )}
+          >
+            {filled ? <Check className="size-4" /> : <Icon className="size-4" />}
+          </span>
+          <div data-slot="upload-file-row-text" className="min-w-0 flex-1">
+            <p id={rowId} className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+              {label}
+              {tag && (
+                <span className="rounded-full border border-violet/40 bg-violet/10 px-1.5 text-3xs font-bold uppercase tracking-wider text-violet">
+                  {tag}
+                </span>
+              )}
+              {props.multiple && filled && (
+                <span className="rounded-full bg-muted px-1.5 text-2xs font-medium tabular-nums text-muted-foreground">
+                  {files.length} file{files.length === 1 ? "" : "s"}
+                </span>
+              )}
+            </p>
+            {single ? (
+              <p className="truncate text-xs text-muted-foreground">
+                <span className="font-mono text-foreground">{single}</span>
+                {sizeOf(single)}
+              </p>
+            ) : filled ? null : (
+              <p className="text-xs text-muted-foreground">{hint}</p>
+            )}
           </div>
-        </>
-      )}
-      {/* eslint-disable-next-line no-restricted-syntax -- hidden file input, no visible UI */}
-      <input
-        ref={inputRef}
-        type="file"
-        accept={accept}
-        multiple={props.multiple}
-        className="hidden"
-        onChange={(e) => handleFiles(e.target.files)}
-      />
+          {single ? (
+            <Button variant="ghost" size="icon-xs" type="button" onClick={() => setFiles([])}
+              aria-label={`Remove ${single}`} className="text-muted-foreground hover:text-severity-critical">
+              <X className="size-3.5" />
+            </Button>
+          ) : (
+            <Button variant="outline" size="xs" type="button" onClick={() => inputRef.current?.click()}
+              aria-describedby={rowId} className="gap-1">
+              {props.multiple && filled ? <Plus className="size-3" /> : <Upload className="size-3" />}
+              {props.multiple && filled ? "Add more" : "Upload"}
+            </Button>
+          )}
+        </div>
+        {props.multiple && filled && (
+          <ul data-slot="upload-file-row-files" className="mt-2 space-y-1 pl-11">
+            {files.map((f) => (
+              <li key={f} className="flex items-center gap-2 rounded-md bg-muted/40 py-1 pl-2.5 pr-1 text-xs">
+                <span className="min-w-0 flex-1 truncate font-mono text-foreground">{f}</span>
+                <span className="flex-shrink-0 text-muted-foreground">{sizeOf(f).replace(" · ", "")}</span>
+                <Button variant="ghost" size="icon-xs" type="button" onClick={() => setFiles(files.filter((x) => x !== f))}
+                  aria-label={`Remove ${f}`} className="size-5 text-muted-foreground hover:text-severity-critical">
+                  <X className="size-3" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {/* eslint-disable-next-line no-restricted-syntax -- hidden file input, no visible UI */}
+        <input
+          ref={inputRef}
+          type="file"
+          accept={accept}
+          multiple={props.multiple}
+          className="hidden"
+          onChange={(e) => {
+            handleFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+      </div>
+      {error && <p className="mt-1 text-xs text-severity-critical">{error}</p>}
     </div>
   );
 }
@@ -942,100 +976,77 @@ export function AddStepModal({
           </div>
           </div>
 
-          {/* Uploads, two to a row: model + manifest, then (RE-ID) detector + perception. */}
-          <div className="grid grid-cols-2 items-start gap-3">
-          <div>
-            <label className="mb-1.5 block text-base font-semibold text-foreground">
-              Model File
-            </label>
-            <UploadDropzone
-              square
-              value={modelFile}
-              onChange={(v) => {
-                setModelFile(v);
-                if (errors.modelFile) setErrors((p) => ({ ...p, modelFile: undefined }));
-              }}
-              primary={<><span className="font-semibold text-foreground">Click</span> or drop</>}
-              placeholder="model.onnx"
-              hint={`${MODEL_FILE_EXTS} · max 1 GB`}
-              invalid={!!errors.modelFile}
-            />
-            {errors.modelFile && (
-              <p className="mt-1 text-xs text-severity-critical">{errors.modelFile}</p>
-            )}
-          </div>
-          <div>
-            <label className="mb-1.5 block text-base font-semibold text-foreground">
-              Manifest File
-            </label>
-            <UploadDropzone
-              square
-              value={manifestFile}
-              onChange={(v) => {
-                setManifestFile(v);
-                if (errors.manifestFile) setErrors((p) => ({ ...p, manifestFile: undefined }));
-              }}
-              primary={<><span className="font-semibold text-foreground">Click</span> or drop</>}
-              placeholder="model.manifest.json"
-              hint=".json · max 10 MB"
-              invalid={!!errors.manifestFile}
-            />
-            {errors.manifestFile && (
-              <p className="mt-1 text-xs text-severity-critical">{errors.manifestFile}</p>
-            )}
-          </div>
-          </div>
-
-          {reid && (
-          <div className="grid grid-cols-2 items-start gap-3">
-          <div>
-            <label className="mb-1.5 block text-base font-semibold text-foreground">
-              Detector File
-            </label>
-            <UploadDropzone
-              square
-              value={detectorFile}
-              onChange={(v) => {
-                setDetectorFile(v);
-                if (errors.detectorFile) setErrors((p) => ({ ...p, detectorFile: undefined }));
-              }}
-              primary={<><span className="font-semibold text-foreground">Click</span> or drop</>}
-              placeholder="detector.onnx"
-              hint={`One file · ${MODEL_FILE_EXTS} · 1 GB`}
-              invalid={!!errors.detectorFile}
-            />
-            {errors.detectorFile && (
-              <p className="mt-1 text-xs text-severity-critical">{errors.detectorFile}</p>
-            )}
-          </div>
-          <div>
-            <label className="mb-1.5 flex items-center gap-1.5 text-base font-semibold text-foreground">
-              Perception Files
-              {perceptionFiles.length > 0 && (
-                <span className="rounded-full bg-muted px-1.5 py-px text-xs font-medium tabular-nums text-muted-foreground">
-                  {perceptionFiles.length} file{perceptionFiles.length === 1 ? "" : "s"}
-                </span>
-              )}
-            </label>
-            <UploadDropzone
-              square
-              multiple
-              value={perceptionFiles}
-              onChange={(v) => {
-                setPerceptionFiles(v);
-                if (errors.perceptionFiles) setErrors((p) => ({ ...p, perceptionFiles: undefined }));
-              }}
-              primary={<><span className="font-semibold text-foreground">Click</span> or drop</>}
-              placeholder="perception.onnx"
-              hint={`One or more · ${MODEL_FILE_EXTS} · max 1 GB each`}
-              invalid={!!errors.perceptionFiles}
-            />
-            {errors.perceptionFiles && (
-              <p className="mt-1 text-xs text-severity-critical">{errors.perceptionFiles}</p>
-            )}
-          </div>
-          </div>
-          )}
+          {/* Files — one row each; RE-ID models add a detector and perception files. */}
+          {(() => {
+            const needed = reid ? 4 : 2;
+            const added = [modelFile, manifestFile, ...(reid ? [detectorFile, perceptionFiles.length ? "y" : ""] : [])].filter(Boolean).length;
+            return (
+              <div data-slot="add-step-files" className="space-y-2 pt-1">
+                <div className="flex items-baseline justify-between">
+                  <p className="text-base font-semibold text-foreground">Files</p>
+                  <p className={cn("text-xs tabular-nums", added === needed ? "text-success" : "text-muted-foreground")}>
+                    {added} of {needed} added
+                  </p>
+                </div>
+                <UploadFileRow
+                  label="Model File"
+                  icon={FileBox}
+                  value={modelFile}
+                  onChange={(v) => {
+                    setModelFile(v);
+                    if (errors.modelFile) setErrors((p) => ({ ...p, modelFile: undefined }));
+                  }}
+                  placeholder="model.onnx"
+                  hint={`${MODEL_FILE_EXTS} · max 1 GB`}
+                  error={errors.modelFile}
+                />
+                <UploadFileRow
+                  label="Manifest File"
+                  icon={FileJson}
+                  value={manifestFile}
+                  onChange={(v) => {
+                    setManifestFile(v);
+                    if (errors.manifestFile) setErrors((p) => ({ ...p, manifestFile: undefined }));
+                  }}
+                  placeholder="model.manifest.json"
+                  hint=".json · max 10 MB"
+                  error={errors.manifestFile}
+                />
+                {reid && (
+                  <>
+                    <UploadFileRow
+                      label="Detector File"
+                      tag="RE-ID"
+                      icon={ScanSearch}
+                      value={detectorFile}
+                      onChange={(v) => {
+                        setDetectorFile(v);
+                        if (errors.detectorFile) setErrors((p) => ({ ...p, detectorFile: undefined }));
+                      }}
+                      placeholder="detector.onnx"
+                      hint={`One ${MODEL_FILE_EXTS} file · max 1 GB`}
+                      error={errors.detectorFile}
+                    />
+                    <UploadFileRow
+                      label="Perception Files"
+                      tag="RE-ID"
+                      icon={Layers}
+                      multiple
+                      value={perceptionFiles}
+                      onChange={(v) => {
+                        setPerceptionFiles(v);
+                        if (errors.perceptionFiles) setErrors((p) => ({ ...p, perceptionFiles: undefined }));
+                      }}
+                      placeholder="perception.onnx"
+                      hint={`One or more ${MODEL_FILE_EXTS} · max 1 GB each`}
+                      error={errors.perceptionFiles}
+                    />
+                  </>
+                )}
+                <p className="text-xs text-muted-foreground">You can also drop files onto a row.</p>
+              </div>
+            );
+          })()}
         </ModalBody>
         )}
 
