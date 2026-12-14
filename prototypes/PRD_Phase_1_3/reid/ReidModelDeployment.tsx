@@ -1434,7 +1434,7 @@ export function ModelDeploymentsDrawer({
         <div className="flex flex-col gap-0.5">
           <Button variant="link"
             onClick={(e) => { e.stopPropagation(); onOpenCamera(d.cameraId); }}
-            className="h-auto p-0 border-0 text-left font-semibold text-foreground hover:text-primary-ink"
+            className="h-auto justify-start whitespace-normal rounded-none border-0 p-0 text-left font-semibold text-foreground hover:text-primary-ink hover:no-underline"
           >
             {d.cameraName}
           </Button>
