@@ -1,4 +1,5 @@
 import { ArrowUpRight, LocateFixed, Radar, X } from "lucide-react";
+import { useAnalysisStatusShown } from "@/stores/useAnalysisRunStore";
 import { createPortal } from "react-dom";
 import { DETECTION_CARDS_ATTR } from "../cameraPlayer";
 import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
@@ -127,6 +128,8 @@ export function DetectionCardStack({ cards, now, lift, onOpen, onDismiss, onClea
   /** Opens the Detections tab, for the cards that don't fit in the stack. */
   onShowAll: () => void;
 }) {
+  // The Run Analysis card shares the corner; stack above it while it shows.
+  const analysisShown = useAnalysisStatusShown();
   if (cards.length === 0) return null;
   const visible = cards.slice(0, VISIBLE_CARDS);
   const hidden = cards.length - visible.length;
@@ -143,7 +146,9 @@ export function DetectionCardStack({ cards, now, lift, onOpen, onDismiss, onClea
       style={{ pointerEvents: "auto" }}
       className={cn(
         "fixed right-6 z-[var(--z-toast)] flex w-[340px] max-w-[calc(100vw-3rem)] flex-col-reverse gap-2 transition-[bottom] duration-[var(--duration-normal)] ease-standard",
-        lift === "playback" ? "bottom-48" : lift === "selection" ? "bottom-28" : "bottom-6"
+        analysisShown
+          ? lift === "playback" ? "bottom-80" : lift === "selection" ? "bottom-60" : "bottom-32"
+          : lift === "playback" ? "bottom-48" : lift === "selection" ? "bottom-28" : "bottom-6"
       )}
     >
       {visible.map((d) => (

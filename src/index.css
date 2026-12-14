@@ -173,3 +173,81 @@
   align-self: flex-start;
   margin-top: 2px;
 }
+
+/* Sonner toasts, in Accel's card style on every page (the prototypes each mount
+   their own <Toaster>, so it's styled here once): a frosted popover surface,
+   a coloured edge by type like the detection pop-ups, Accel type, and placed
+   just below the 48px top bar instead of over it. */
+[data-sonner-toaster][data-y-position="top"][data-x-position="right"] {
+  top: calc(var(--offset-top) + 36px) !important;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  --toast-accent: var(--primary);
+  background: color-mix(in oklab, var(--popover) 86%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  border: 1px solid var(--border);
+  color: var(--popover-foreground);
+  border-radius: var(--radius-xl);
+  /* inset shadow draws the edge — sonner already uses ::before/::after */
+  box-shadow: inset 4px 0 0 var(--toast-accent), var(--shadow-floating);
+  padding: 12px 40px 12px 18px; /* right: room for the ✕ */
+  gap: 10px;
+}
+[data-sonner-toaster] [data-sonner-toast][data-type="success"] { --toast-accent: var(--success); }
+[data-sonner-toaster] [data-sonner-toast][data-type="error"] { --toast-accent: var(--severity-critical); }
+[data-sonner-toaster] [data-sonner-toast][data-type="warning"] { --toast-accent: var(--warning); }
+[data-sonner-toaster] [data-sonner-toast][data-type="info"] { --toast-accent: var(--info); }
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-icon] {
+  color: var(--toast-accent);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-title] {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--foreground);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-description] {
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+}
+/* ✕ — a quiet icon button in the top-right corner, like the detection pop-ups. */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button] {
+  left: auto;
+  right: 8px;
+  top: 8px;
+  width: 24px;
+  height: 24px;
+  transform: none;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button]:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button] svg {
+  width: 14px;
+  height: 14px;
+}
+/* Action / cancel buttons follow the Button "secondary" variant at size sm. */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button] {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button]:hover {
+  background: color-mix(in oklab, var(--secondary) 80%, transparent);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button]:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+}

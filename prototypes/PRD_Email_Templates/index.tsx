@@ -585,7 +585,7 @@ function App() {
     <ThemeProvider defaultTheme="dark">
       <div className="min-h-screen w-full bg-background text-foreground">
         {/* Confirms an answer given on the Accept ownership landing. */}
-        <Toaster position="top-right" theme="dark" />
+        <Toaster position="top-right" theme="dark" closeButton />
         {/* Header */}
         <header className="sticky top-0 z-10 border-b border-border bg-background/85 backdrop-blur-sm">
           <div className="mx-auto flex max-w-6xl flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">

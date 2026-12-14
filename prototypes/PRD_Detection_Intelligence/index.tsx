@@ -77,7 +77,7 @@ function App() {
               <TesterShell>
                 <StateTester value={forced} onChange={setForced} />
               </TesterShell>
-              <Toaster position="top-right" theme="dark" />
+              <Toaster position="top-right" theme="dark" closeButton />
             </SidebarProvider>
           </TooltipProvider>
           </LinkedRecordSourcesContext.Provider>

@@ -87,7 +87,7 @@ function App() {
         <QueryClientProvider client={queryClient}>
           <TooltipProvider delayDuration={200}>
             <Shell />
-            <Toaster position="top-right" theme="dark" />
+            <Toaster position="top-right" theme="dark" closeButton />
           </TooltipProvider>
         </QueryClientProvider>
       </MemoryRouter>

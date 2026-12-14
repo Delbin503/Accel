@@ -90,8 +90,8 @@ const MODEL_HEALTH_STYLES: Record<ModelHealth, { bg: string; text: string; dot: 
 
 function ModelHealthPill({ health, deploying = false }: { health: ModelHealth; deploying?: boolean }) {
   const s = MODEL_HEALTH_STYLES[health];
-  // A model with nothing running yet but a deploy in flight isn't "Offline".
-  if (deploying && health === "offline") {
+  // While a deploy is in flight the model reads "Deploying", not Online/Offline.
+  if (deploying) {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-2xs font-bold uppercase tracking-wider text-primary-ink">
         <LoaderCircle className="size-3 animate-spin" />
@@ -1175,14 +1175,13 @@ function HistoryView({
       ) : (
         <div data-slot="history-view-grid" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filteredModels.map((m) => {
-            const s = MODEL_HEALTH_STYLES[m.health];
             return (
               <ItemButton variant="plain" data-slot="history-view-model-card"
                 key={m.modelId}
                 onClick={() => setDrawerModelId(m.modelId)}
                 className={cn("items-stretch w-auto text-[length:inherit] text-inherit", 
                   "group flex flex-col gap-3 rounded-xl border bg-card px-4 py-3.5 text-left transition-colors hover:border-primary/40",
-                  m.health === "online" ? "border-success/30" : "border-border"
+                  m.deploying ? "border-primary/30" : m.health === "online" ? "border-success/30" : "border-border"
                 )}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -1193,14 +1192,26 @@ function HistoryView({
                   <ModelHealthPill health={m.health} deploying={!!m.deploying} />
                 </div>
 
-                <div className="flex items-baseline gap-1.5">
-                  <span className={cn("font-mono text-3xl font-bold leading-none", s.text)}>
-                    {m.totalCameras}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    camera{m.totalCameras === 1 ? "" : "s"} deployed
-                  </span>
-                </div>
+                {(() => {
+                  // Cameras the model is already on; ones still deploying show in the bar below.
+                  const done = m.totalCameras - (m.deploying ?? 0);
+                  return (
+                    <p className="text-sm text-muted-foreground">
+                      {done > 0 ? (
+                        <>
+                          Deployed on{" "}
+                          <span className="font-semibold text-foreground">
+                            {done} camera{done === 1 ? "" : "s"}
+                          </span>
+                        </>
+                      ) : m.deploying ? (
+                        "First deploy in progress"
+                      ) : (
+                        "Not deployed on any camera"
+                      )}
+                    </p>
+                  );
+                })()}
 
                 {(() => {
                   // Deploys in flight on this model: one bar for all of them.

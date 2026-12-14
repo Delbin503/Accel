@@ -169,7 +169,7 @@ function App() {
                 setRunId((n) => n + 1);
               }}
             />
-            <Toaster position="top-right" theme="dark" />
+            <Toaster position="top-right" theme="dark" closeButton />
           </TooltipProvider>
         </QueryClientProvider>
       </MemoryRouter>

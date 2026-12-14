@@ -114,7 +114,7 @@ function App() {
           </div>
           <BackToTop scrollRef={mainRef} />
           <FloatingTester value={forced} onChange={setForced} drawer={drawerAsync} onDrawer={setDrawerAsync} />
-          <Toaster position="top-right" theme="dark" />
+          <Toaster position="top-right" theme="dark" closeButton />
         </SidebarProvider>
       </TooltipProvider>
       </QueryClientProvider>

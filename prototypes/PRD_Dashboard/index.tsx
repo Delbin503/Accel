@@ -69,7 +69,7 @@ function App() {
             </div>
           </div>
           <FloatingTester value={forced} onChange={setForced} health={health} onHealthChange={setHealth} scale={scale} onScaleChange={setScale} />
-          <Toaster position="top-right" theme="dark" />
+          <Toaster position="top-right" theme="dark" closeButton />
         </SidebarProvider>
       </TooltipProvider>
       </QueryClientProvider>

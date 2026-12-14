@@ -512,17 +512,20 @@ type UploadDropzoneProps = {
   hint: string;
   placeholder: string;
   invalid?: boolean;
+  /** Tile — icon on top, centred text, fixed height — for laying uploads side by side. */
+  square?: boolean;
 } & (
   | { multiple?: false; value: string; onChange: (v: string) => void }
   | { multiple: true; value: string[]; onChange: (v: string[]) => void }
 );
 
 function UploadDropzone(props: UploadDropzoneProps) {
-  const { primary, hint, placeholder, invalid } = props;
+  const { primary, hint, placeholder, invalid, square = false } = props;
   const inputRef = React.useRef<HTMLInputElement>(null);
   const accept = `.${placeholder.split(".").pop()}`;
   const files = props.multiple ? props.value : props.value ? [props.value] : [];
   const setFiles = (next: string[]) => (props.multiple ? props.onChange(next) : props.onChange(next[0] ?? ""));
+  const filled = files.length > 0;
 
   function pick() {
     inputRef.current?.click();
@@ -551,16 +554,24 @@ function UploadDropzone(props: UploadDropzoneProps) {
         handleFiles(e.dataTransfer.files);
       }}
       className={cn(
-        "flex cursor-pointer flex-col items-center gap-2.5 rounded-xl border-2 border-dashed bg-background px-4 py-5 text-center transition-colors hover:border-primary/40",
+        "flex cursor-pointer rounded-xl bg-background transition-colors hover:border-primary/40",
+        filled
+          ? // Uploaded: just the file(s), in a compact solid box — no icon, no hints.
+            "flex-wrap items-center gap-1.5 border border-solid p-1.5"
+          : cn(
+              "border-2 border-dashed",
+              square
+                ? "h-24 min-w-0 flex-col items-center justify-center gap-1.5 p-2 text-center"
+                : "items-center gap-3 px-3.5 py-3 text-left"
+            ),
         invalid ? "border-severity-critical" : "border-border"
       )}
     >
-      <UploadCloud className="size-7 text-muted-foreground" />
-      {files.length > 0 && (
-        <div className="flex max-w-full flex-wrap justify-center gap-1.5">
+      {filled ? (
+        <>
           {files.map((f) => (
-            <div key={f} className="flex max-w-full items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1">
-              <span className="truncate font-mono text-sm text-foreground">{f}</span>
+            <div key={f} className="flex w-full min-w-0 items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1.5">
+              <span className="min-w-0 flex-1 break-all font-mono text-sm text-foreground">{f}</span>
               <Button variant="ghost" size="icon-xs"
                 type="button"
                 onClick={(e) => {
@@ -574,14 +585,21 @@ function UploadDropzone(props: UploadDropzoneProps) {
               </Button>
             </div>
           ))}
-        </div>
+          {props.multiple && (
+            <span className="inline-flex items-center gap-1 px-1.5 text-sm font-medium text-muted-foreground">
+              <Plus className="size-3.5" /> Add more
+            </span>
+          )}
+        </>
+      ) : (
+        <>
+          <UploadCloud className="size-5 shrink-0 text-muted-foreground" />
+          <div className={cn("flex min-w-0 flex-col gap-1.5", square ? "w-full items-center" : "flex-1")}>
+            <p className="text-sm text-muted-foreground">{primary}</p>
+            <p className="text-xs text-muted-foreground">{hint}</p>
+          </div>
+        </>
       )}
-      {files.length === 0 ? (
-        <p className="text-center text-sm text-muted-foreground">{primary}</p>
-      ) : props.multiple ? (
-        <p className="text-center text-sm text-muted-foreground">Click or drop to add more</p>
-      ) : null}
-      <p className="text-center text-xs text-muted-foreground">{hint}</p>
       {/* eslint-disable-next-line no-restricted-syntax -- hidden file input, no visible UI */}
       <input
         ref={inputRef}
@@ -718,10 +736,13 @@ const BATCH_SIZE_MAX = 64;
 
 export function AddStepModal({
   initial,
+  reid = false,
   onConfirm,
   onCancel,
 }: {
   initial?: Omit<ModelStep, "id" | "order">;
+  /** RE-ID models also take a detector file and one or more perception files. */
+  reid?: boolean;
   onConfirm: (step: Omit<ModelStep, "id" | "order">) => void;
   onCancel: () => void;
 }) {
@@ -759,8 +780,8 @@ export function AddStepModal({
         actionLabel,
         modelFile: modelFile.trim(),
         manifestFile: manifestFile.trim(),
-        detectorFile: detectorFile.trim(),
-        perceptionFiles,
+        detectorFile: reid ? detectorFile.trim() : undefined,
+        perceptionFiles: reid ? perceptionFiles : undefined,
         batchSize: Number(batchSize),
       });
   });
@@ -792,8 +813,8 @@ export function AddStepModal({
     if (!label.trim()) next.label = "Model title is required.";
     if (!modelFile.trim()) next.modelFile = "Upload a model file.";
     if (!manifestFile.trim()) next.manifestFile = "Upload a manifest file.";
-    if (!detectorFile.trim()) next.detectorFile = "Upload the detector file.";
-    if (perceptionFiles.length === 0) next.perceptionFiles = "Upload at least one perception file.";
+    if (reid && !detectorFile.trim()) next.detectorFile = "Upload the detector file.";
+    if (reid && perceptionFiles.length === 0) next.perceptionFiles = "Upload at least one perception file.";
     const batch = Number(batchSize);
     if (!batchSize.trim() || !Number.isInteger(batch) || batch < BATCH_SIZE_MIN || batch > BATCH_SIZE_MAX) {
       next.batchSize = `Enter a whole number between ${BATCH_SIZE_MIN} and ${BATCH_SIZE_MAX}.`;
@@ -816,8 +837,12 @@ export function AddStepModal({
           title={uploading ? "Uploading model" : isEdit ? "Edit Step" : "Add New Step"}
           description={
             uploading
-              ? "Validating the model bundle, manifest, detector and perception files. This can take a moment."
-              : "Define what the AI should verify at this step, then upload its model, manifest, detector and perception files."
+              ? reid
+                ? "Validating the model bundle, manifest, detector and perception files. This can take a moment."
+                : "Validating the model bundle and manifest. This can take a moment."
+              : reid
+                ? "Define what the AI should verify at this step, then upload its model, manifest, detector and perception files."
+                : "Define what the AI should verify at this step, then upload its model and manifest."
           }
         />
 
@@ -834,7 +859,7 @@ export function AddStepModal({
             <Progress value={progress} />
 
             <ul className="space-y-1.5">
-              {[modelFile.trim(), manifestFile.trim(), detectorFile.trim(), ...perceptionFiles].map((f, i) => {
+              {[modelFile.trim(), manifestFile.trim(), ...(reid ? [detectorFile.trim(), ...perceptionFiles] : [])].map((f, i) => {
                 // Manifest is small, so mark it done first; the model bundle trails.
                 // Compared against the *displayed* percent so a row never reads
                 // "Uploading…" while the header already shows 100%.
@@ -857,7 +882,7 @@ export function AddStepModal({
             </ul>
           </ModalBody>
         ) : (
-        <ModalBody className="space-y-4">
+        <ModalBody className="space-y-3">
           <div>
             <label className="mb-1.5 block text-base font-semibold text-foreground">
               Action Label
@@ -876,7 +901,7 @@ export function AddStepModal({
               <p className="mt-1 text-xs text-severity-critical">{errors.actionLabel}</p>
             )}
           </div>
-
+          <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="mb-1.5 block text-base font-semibold text-foreground">
               Model Title
@@ -893,88 +918,6 @@ export function AddStepModal({
             />
             {errors.label && <p className="mt-1 text-xs text-severity-critical">{errors.label}</p>}
           </div>
-
-          <div>
-            <label className="mb-1.5 block text-base font-semibold text-foreground">
-              Model File
-            </label>
-            <UploadDropzone
-              value={modelFile}
-              onChange={(v) => {
-                setModelFile(v);
-                if (errors.modelFile) setErrors((p) => ({ ...p, modelFile: undefined }));
-              }}
-              primary={<>Upload your <span className="font-semibold text-foreground">CV model file</span> or drag and drop</>}
-              placeholder="model.onnx"
-              hint={`Accepted: ${MODEL_FILE_EXTS}. Max file size 1 GB.`}
-              invalid={!!errors.modelFile}
-            />
-            {errors.modelFile && (
-              <p className="mt-1 text-xs text-severity-critical">{errors.modelFile}</p>
-            )}
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-base font-semibold text-foreground">
-              Manifest File
-            </label>
-            <UploadDropzone
-              value={manifestFile}
-              onChange={(v) => {
-                setManifestFile(v);
-                if (errors.manifestFile) setErrors((p) => ({ ...p, manifestFile: undefined }));
-              }}
-              primary={<>Upload the <span className="font-semibold text-foreground">.json</span> manifest or drag and drop</>}
-              placeholder="model.manifest.json"
-              hint="Accepted: .json. Max file size 10 MB."
-              invalid={!!errors.manifestFile}
-            />
-            {errors.manifestFile && (
-              <p className="mt-1 text-xs text-severity-critical">{errors.manifestFile}</p>
-            )}
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-base font-semibold text-foreground">
-              Detector File
-            </label>
-            <UploadDropzone
-              value={detectorFile}
-              onChange={(v) => {
-                setDetectorFile(v);
-                if (errors.detectorFile) setErrors((p) => ({ ...p, detectorFile: undefined }));
-              }}
-              primary={<>Upload the <span className="font-semibold text-foreground">detector file</span> or drag and drop</>}
-              placeholder="detector.onnx"
-              hint={`One file only. Accepted: ${MODEL_FILE_EXTS}. Max file size 1 GB.`}
-              invalid={!!errors.detectorFile}
-            />
-            {errors.detectorFile && (
-              <p className="mt-1 text-xs text-severity-critical">{errors.detectorFile}</p>
-            )}
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-base font-semibold text-foreground">
-              Perception Files
-            </label>
-            <UploadDropzone
-              multiple
-              value={perceptionFiles}
-              onChange={(v) => {
-                setPerceptionFiles(v);
-                if (errors.perceptionFiles) setErrors((p) => ({ ...p, perceptionFiles: undefined }));
-              }}
-              primary={<>Upload one or more <span className="font-semibold text-foreground">perception files</span> or drag and drop</>}
-              placeholder="perception.onnx"
-              hint={`One or more files. Accepted: ${MODEL_FILE_EXTS}. Max file size 1 GB each.`}
-              invalid={!!errors.perceptionFiles}
-            />
-            {errors.perceptionFiles && (
-              <p className="mt-1 text-xs text-severity-critical">{errors.perceptionFiles}</p>
-            )}
-          </div>
-
           <div>
             <label className="mb-1.5 block text-base font-semibold text-foreground">
               Batch Size
@@ -993,15 +936,106 @@ export function AddStepModal({
               className="h-10 text-base"
               aria-invalid={!!errors.batchSize}
             />
-            {errors.batchSize ? (
+            {errors.batchSize && (
               <p className="mt-1 text-xs text-severity-critical">{errors.batchSize}</p>
-            ) : (
-              <p className="mt-1 text-2xs text-muted-foreground">
-                Frames processed per inference pass ({BATCH_SIZE_MIN}–{BATCH_SIZE_MAX}). Higher uses
-                more GPU memory.
-              </p>
             )}
           </div>
+          </div>
+
+          {/* Uploads, two to a row: model + manifest, then (RE-ID) detector + perception. */}
+          <div className="grid grid-cols-2 items-start gap-3">
+          <div>
+            <label className="mb-1.5 block text-base font-semibold text-foreground">
+              Model File
+            </label>
+            <UploadDropzone
+              square
+              value={modelFile}
+              onChange={(v) => {
+                setModelFile(v);
+                if (errors.modelFile) setErrors((p) => ({ ...p, modelFile: undefined }));
+              }}
+              primary={<><span className="font-semibold text-foreground">Click</span> or drop</>}
+              placeholder="model.onnx"
+              hint={`${MODEL_FILE_EXTS} · max 1 GB`}
+              invalid={!!errors.modelFile}
+            />
+            {errors.modelFile && (
+              <p className="mt-1 text-xs text-severity-critical">{errors.modelFile}</p>
+            )}
+          </div>
+          <div>
+            <label className="mb-1.5 block text-base font-semibold text-foreground">
+              Manifest File
+            </label>
+            <UploadDropzone
+              square
+              value={manifestFile}
+              onChange={(v) => {
+                setManifestFile(v);
+                if (errors.manifestFile) setErrors((p) => ({ ...p, manifestFile: undefined }));
+              }}
+              primary={<><span className="font-semibold text-foreground">Click</span> or drop</>}
+              placeholder="model.manifest.json"
+              hint=".json · max 10 MB"
+              invalid={!!errors.manifestFile}
+            />
+            {errors.manifestFile && (
+              <p className="mt-1 text-xs text-severity-critical">{errors.manifestFile}</p>
+            )}
+          </div>
+          </div>
+
+          {reid && (
+          <div className="grid grid-cols-2 items-start gap-3">
+          <div>
+            <label className="mb-1.5 block text-base font-semibold text-foreground">
+              Detector File
+            </label>
+            <UploadDropzone
+              square
+              value={detectorFile}
+              onChange={(v) => {
+                setDetectorFile(v);
+                if (errors.detectorFile) setErrors((p) => ({ ...p, detectorFile: undefined }));
+              }}
+              primary={<><span className="font-semibold text-foreground">Click</span> or drop</>}
+              placeholder="detector.onnx"
+              hint={`One file · ${MODEL_FILE_EXTS} · 1 GB`}
+              invalid={!!errors.detectorFile}
+            />
+            {errors.detectorFile && (
+              <p className="mt-1 text-xs text-severity-critical">{errors.detectorFile}</p>
+            )}
+          </div>
+          <div>
+            <label className="mb-1.5 flex items-center gap-1.5 text-base font-semibold text-foreground">
+              Perception Files
+              {perceptionFiles.length > 0 && (
+                <span className="rounded-full bg-muted px-1.5 py-px text-xs font-medium tabular-nums text-muted-foreground">
+                  {perceptionFiles.length} file{perceptionFiles.length === 1 ? "" : "s"}
+                </span>
+              )}
+            </label>
+            <UploadDropzone
+              square
+              multiple
+              value={perceptionFiles}
+              onChange={(v) => {
+                setPerceptionFiles(v);
+                if (errors.perceptionFiles) setErrors((p) => ({ ...p, perceptionFiles: undefined }));
+              }}
+              primary={<><span className="font-semibold text-foreground">Click</span> or drop</>}
+              placeholder="perception.onnx"
+              hint={`One or more · ${MODEL_FILE_EXTS} · max 1 GB each`}
+              invalid={!!errors.perceptionFiles}
+            />
+            {errors.perceptionFiles && (
+              <p className="mt-1 text-xs text-severity-critical">{errors.perceptionFiles}</p>
+            )}
+          </div>
+          </div>
+          )}
         </ModalBody>
         )}
 
@@ -2360,6 +2394,7 @@ function ModelDetailPanel({
       {(showAddStep || editStepId) && (
         <AddStepModal
           initial={editStepId ? draft.steps.find((s) => s.id === editStepId) : undefined}
+          reid={model.category === REID_CATEGORY}
           onCancel={() => { setShowAddStep(false); setEditStepId(null); }}
           onConfirm={(s) => {
             if (editStepId) {
@@ -2418,9 +2453,18 @@ function ModelDetailPanel({
 
 /* ── Main page ───────────────────────────────────────────────────────────── */
 
-export function ReidModelManagement() {
-  const models = useReidModelsStore((s) => s.models);
-  const setModels = useReidModelsStore((s) => s.setModels);
+export function ReidModelManagement({
+  forcedState = "normal",
+}: {
+  /** Prototype hook — "empty" starts from no models, without touching the shared store. */
+  forcedState?: "normal" | "empty";
+} = {}) {
+  const storedModels = useReidModelsStore((s) => s.models);
+  const setStoredModels = useReidModelsStore((s) => s.setModels);
+  const [emptyModels, setEmptyModels] = React.useState<ModelData[]>([]);
+  const isEmptyState = forcedState === "empty";
+  const models = isEmptyState ? emptyModels : storedModels;
+  const setModels: (next: React.SetStateAction<ModelData[]>) => void = isEmptyState ? setEmptyModels : setStoredModels;
   const [categoryFilter, setCategoryFilter] = React.useState<ModelCategory | "all">("all");
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();

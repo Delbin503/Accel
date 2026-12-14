@@ -80,13 +80,15 @@ function App() {
                       <Route path={TA_PHYSIO_ANALYSIS_PATH} element={<PhysioDashboard />} />
                       <Route path={`${TA_OTHER_PATH}/*`} element={<TaNotInModule />} />
                       <Route path="/deployment" element={<Navigate to="/reid/deployment" replace />} />
+                      {/* The notification's "View results" opens the app's /analysis. */}
+                      <Route path="/analysis" element={<Navigate to="/reid/analysis" replace />} />
                       <Route path="*" element={<Navigate to="/" replace />} />
                     </Routes>
                     </div>
                   </main>
                 </div>
               </div>
-              <Toaster position="top-right" theme="dark" />
+              <Toaster position="top-right" theme="dark" closeButton />
             </SidebarProvider>
           </TooltipProvider>
         </QueryClientProvider>

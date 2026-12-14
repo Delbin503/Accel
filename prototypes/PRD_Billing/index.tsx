@@ -41,7 +41,7 @@ function App() {
                   </main>
                 </div>
               </div>
-              <Toaster position="top-right" theme="dark" />
+              <Toaster position="top-right" theme="dark" closeButton />
             </SidebarProvider>
           </TooltipProvider>
         </QueryClientProvider>

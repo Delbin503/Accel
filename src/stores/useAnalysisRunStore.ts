@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { useLocation } from "react-router-dom";
 
 /* A Run Analysis job that keeps going while the user works elsewhere.
  *
@@ -26,6 +27,9 @@ export const ANALYSIS_DURATION_MS = ANALYSIS_STAGES[0].etaSec * 1000;
 
 /** Where the run analysis page lives. */
 export const ANALYSIS_PATH = "/analysis";
+/** Whether a route is the Run Analysis page — "/analysis", or a module's copy of it ("/reid/analysis"). */
+export const isAnalysisPath = (pathname: string) =>
+  pathname === ANALYSIS_PATH || pathname.startsWith(`${ANALYSIS_PATH}/`) || pathname.endsWith(ANALYSIS_PATH);
 
 export interface AnalysisOutcome {
   tone: "success" | "warning" | "error";
@@ -58,6 +62,9 @@ interface AnalysisRunState {
   /** The page took the result; keep its history entry. */
   collect: (historyEntry: unknown) => void;
   cancel: () => void;
+  /** Run whose bottom-right status card the user closed (the run keeps going). */
+  statusHiddenFor: string | null;
+  hideStatus: (runId: string) => void;
 }
 
 export const useAnalysisRunStore = create<AnalysisRunState>()(
@@ -65,7 +72,9 @@ export const useAnalysisRunStore = create<AnalysisRunState>()(
     (set, get) => ({
       run: null,
       history: [],
-      start: (r) => set({ run: { ...r, startedAt: Date.now(), status: "running", collected: false } }),
+      // A new run always shows its card — run ids can repeat, so a "Hide" on an
+      // earlier run must not carry over.
+      start: (r) => set({ run: { ...r, startedAt: Date.now(), status: "running", collected: false }, statusHiddenFor: null }),
       finish: () => {
         const run = get().run;
         if (!run || run.status !== "running") return null;
@@ -77,6 +86,8 @@ export const useAnalysisRunStore = create<AnalysisRunState>()(
           s.run && !s.run.collected ? { run: { ...s.run, collected: true }, history: [entry, ...s.history] } : s
         ),
       cancel: () => set({ run: null }),
+      statusHiddenFor: null,
+      hideStatus: (runId) => set({ statusHiddenFor: runId }),
     }),
     { name: "accel-analysis-run", storage: createJSONStorage(() => sessionStorage) }
   )
@@ -100,4 +111,14 @@ export function analysisProgress(run: Pick<BackgroundAnalysis, "startedAt" | "du
     remainingSec: Math.ceil(leftSec),
     done: frac >= 1,
   };
+}
+
+/** Whether the bottom-right analysis card is on screen: a run is going, the
+ *  user hasn't closed its card, and this isn't the Run Analysis page. Other
+ *  bottom-right pop-ups (live detections) move up while it shows. */
+export function useAnalysisStatusShown() {
+  const { pathname } = useLocation();
+  return useAnalysisRunStore(
+    (s) => s.run?.status === "running" && s.statusHiddenFor !== s.run.id && !isAnalysisPath(pathname)
+  );
 }

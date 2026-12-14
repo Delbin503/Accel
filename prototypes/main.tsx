@@ -12,7 +12,7 @@ const discovered = new Set(
 type Variant = { label: string; slug: string };
 type ModuleDef = { name: string; slug?: string; variants?: Variant[] };
 /* All delivered platform modules, reviewed together as one app: the index shows a
-   single "Phase 1 dashboard" card, and each module links on to the others through
+   single "Phase 1.3 dashboard" card (Phase 1 and Phase 1.3 were merged), and each module links on to the others through
    the sidebar and in-page links (see _shared/protoRoutes.ts). Listed here so their
    folders are not reported as unmapped. */
 const PHASE_ONE_MODULES: ModuleDef[] = [
@@ -75,11 +75,13 @@ const mapped = new Set<string>();
     if (m.slug) mapped.add(m.slug);
     m.variants?.forEach((v) => mapped.add(v.slug));
   });
-/* Phase 1.3 has a tab of its own, so it's not "unmapped". */
+/* The Phase 1.3 prototype is linked from its module cards, so it's not "unmapped". */
 const OWN_TAB = new Set(["PRD_Phase_1_3"]);
 const unmapped = [...discovered].filter((s) => !mapped.has(s) && !OWN_TAB.has(s)).sort();
 
-/* Phase 1.3 pages — each card opens the prototype straight on its page (?p=).
+/* Phase 1.3 module cards — each opens the PRD_Phase_1_3 prototype straight on its page (?p=).
+   Phase 1 and Phase 1.3 are one phase now: the index lists the Phase 1 dashboard
+   and these modules together under Phase 1.3.
    Customizable Dashboard, System Configuration (Recording Schedule),
    Synchronised Playback, Recordings and Video Enhancement were merged into
    Phase 1 — they open from the Phase 1 dashboard's sidebar now. Recordings
@@ -93,7 +95,7 @@ const RECORDINGS_MODULE = {
 const AAR_PAGE = { name: "AAR", desc: "After Action Review · indoor range", path: "/aar" };
 const REID_MODULE = {
   name: "Model (Re-ID) Module",
-  desc: "Live Monitoring · Detection Feed · Model Management · Model Deployment",
+  desc: "Live Monitoring · Detection Feed · Model Management · Model Deployment · Run Analysis",
   path: "/reid/live",
 };
 const TA_MODULE = {
@@ -102,15 +104,15 @@ const TA_MODULE = {
   path: "/assessment/dashboard",
 };
 
-type TabKey = "phase-1" | "phase-1-3" | "phase-2";
+type TabKey = "phase-1-3" | "phase-2";
 const TABS: { key: TabKey; label: string }[] = [
-  { key: "phase-1", label: "Phase 1" },
   { key: "phase-1-3", label: "Phase 1.3" },
   { key: "phase-2", label: "Phase 2" },
 ];
+/* Old "#phase-1" links land on Phase 1.3, which now holds everything Phase 1 had. */
 const tabFromHash = (): TabKey => {
   const h = window.location.hash.slice(1);
-  return TABS.some((t) => t.key === h) ? (h as TabKey) : "phase-1";
+  return TABS.some((t) => t.key === h) ? (h as TabKey) : "phase-1-3";
 };
 
 function ModuleCard({ mod }: { mod: ModuleDef }) {
@@ -205,8 +207,7 @@ function PrototypeIndex() {
   }, []);
   const phase13Ready = has(PHASE_13);
   const counts: Record<TabKey, number> = {
-    "phase-1": 1 + STANDALONE_PROTOTYPES.length + unmapped.length,
-    "phase-1-3": 2,
+    "phase-1-3": 3 + STANDALONE_PROTOTYPES.length + unmapped.length,
     "phase-2": 5,
   };
 
@@ -227,14 +228,16 @@ function PrototypeIndex() {
         ))}
       </nav>
 
-      {tab === "phase-1" && (
+      {tab === "phase-1-3" && (
         <>
-          <Section title="Phase 1" badge="P0" count={`${PHASE_ONE_MODULES.length} modules, linked`}>
+          <Section title="Phase 1.3" badge="P0" count={`${PHASE_ONE_MODULES.length} modules, linked · 2 separate modules`}>
             <LinkCard
-              name="Phase 1 dashboard"
+              name="Phase 1.3 dashboard"
               desc={`All ${PHASE_ONE_MODULES.length} modules in one app — move between them from the sidebar`}
               href={has("PRD_Dashboard") ? "/PRD_Dashboard/" : null}
             />
+            <LinkCard name={REID_MODULE.name} desc={REID_MODULE.desc} href={phase13Ready ? `/${PHASE_13}/?p=${REID_MODULE.path}` : null} />
+            <LinkCard name={RECORDINGS_MODULE.name} desc={RECORDINGS_MODULE.desc} href={phase13Ready ? `/${PHASE_13}/?p=${RECORDINGS_MODULE.path}` : null} />
           </Section>
           <Section title="Standalone prototypes" count={`${STANDALONE_PROTOTYPES.length} separate reviews`}>
             {STANDALONE_PROTOTYPES.map((mod) => (
@@ -249,16 +252,9 @@ function PrototypeIndex() {
             </Section>
           )}
           <footer data-slot="prototype-index-footer" className="note">
-            Phase 1 opens on the dashboard; every delivered module is reachable from there. Grey modules are not yet prototyped.
+            The dashboard opens with every delivered module in its sidebar; the Re-ID and Recordings modules open with their own navigation. Grey modules are not yet prototyped.
           </footer>
         </>
-      )}
-
-      {tab === "phase-1-3" && (
-        <Section title="Phase 1.3" badge="P1" count="Opens with its own navigation">
-          <LinkCard name={REID_MODULE.name} desc={REID_MODULE.desc} href={phase13Ready ? `/${PHASE_13}/?p=${REID_MODULE.path}` : null} />
-          <LinkCard name={RECORDINGS_MODULE.name} desc={RECORDINGS_MODULE.desc} href={phase13Ready ? `/${PHASE_13}/?p=${RECORDINGS_MODULE.path}` : null} />
-        </Section>
       )}
 
       {tab === "phase-2" && (

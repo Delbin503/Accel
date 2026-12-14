@@ -118,7 +118,7 @@ function App() {
               <TesterShell position="bottom-14 right-3">
                 <QuickActionsTips />
               </TesterShell>
-              <Toaster position="top-right" theme="dark" />
+              <Toaster position="top-right" theme="dark" closeButton />
             </SidebarProvider>
           </TooltipProvider>
         </QueryClientProvider>

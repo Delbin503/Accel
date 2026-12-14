@@ -1,12 +1,14 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Bell, LoaderCircle, X } from "lucide-react";
+import { Bell, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@accel/ui/components/ui/button";
 import { Progress } from "@accel/ui/components/ui/progress";
+import { ItemButton } from "@accel/ui/components/ui/item";
+import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
 import { useNotificationsStore } from "@/stores/useNotificationsStore";
-import { ANALYSIS_PATH, ANALYSIS_STAGES, analysisProgress, useAnalysisRunStore } from "@/stores/useAnalysisRunStore";
+import { ANALYSIS_PATH, ANALYSIS_STAGES, analysisProgress, isAnalysisPath, useAnalysisRunStore, useAnalysisStatusShown } from "@/stores/useAnalysisRunStore";
 import { NotificationsDrawer } from "@/components/app/NotificationsDrawer";
 import { cn } from "@accel/ui/lib/utils";
 
@@ -40,7 +42,7 @@ function useBackgroundAnalysis() {
     const r = finish();
     if (!r) return;
     const { tone, title, description } = r.outcome;
-    const onPage = pathname.startsWith(ANALYSIS_PATH);
+    const onPage = isAnalysisPath(pathname);
     const opts = {
       description,
       duration: 8000,
@@ -52,50 +54,61 @@ function useBackgroundAnalysis() {
     addNotification({ kind: "system", title, description, href: ANALYSIS_PATH });
   }, [progress?.done, finish, addNotification, navigate, pathname]);
 
-  return { progress, run, onAnalysisPage: pathname.startsWith(ANALYSIS_PATH) };
+  return { progress, run, onAnalysisPage: isAnalysisPath(pathname) };
 }
 
-/** Bottom-right card for a Run Analysis job running in the background. Hidden
- *  on the Run Analysis page itself, which shows the full progress screen. */
+/** Bottom-right card for a Run Analysis job running in the background, styled
+ *  like the live detection pop-ups (coloured edge, status pill, title, mono
+ *  footer, Hide). Clicking it opens the run. Hidden on the Run Analysis page
+ *  itself, which shows the full progress screen. */
 function AnalysisRunStatus({ name, progress, runId }: { name: string; progress: ReturnType<typeof analysisProgress>; runId: string }) {
   const navigate = useNavigate();
-  const [hiddenFor, setHiddenFor] = React.useState<string | null>(null);
-  if (hiddenFor === runId) return null;
+  const hideStatus = useAnalysisRunStore((s) => s.hideStatus);
   // Portalled: the top bar's backdrop blur would otherwise pin "fixed" to the bar.
   return createPortal(
     <div
       data-slot="analysis-run-status"
       role="status"
       aria-label={`Analysing ${name}, ${progress.pct}%`}
-      className="fixed bottom-4 right-4 z-[var(--z-toast)] w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-card p-3 shadow-floating"
+      className={cn(
+        "fixed bottom-6 right-6 z-[var(--z-toast)] w-[340px] max-w-[calc(100vw-3rem)] overflow-hidden rounded-xl border border-border bg-card shadow-floating transition-colors hover:border-primary/40",
+        "before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary",
+        "animate-in fade-in-0 slide-in-from-bottom-2 duration-[var(--duration-normal)]"
+      )}
     >
-      <div data-slot="analysis-run-status-head" className="flex items-start gap-3">
-        <div data-slot="analysis-run-status-icon" className="flex size-8 flex-shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary-ink">
-          <LoaderCircle className="size-4 animate-spin" />
-        </div>
-        <div data-slot="analysis-run-status-body" className="min-w-0 flex-1">
-          <p data-slot="analysis-run-status-title" className="truncate text-sm font-semibold text-foreground">Analysing “{name}”</p>
-          <p data-slot="analysis-run-status-stage" className="truncate text-xs text-muted-foreground">{progress.label}</p>
-        </div>
-        <Button data-slot="analysis-run-status-view" variant="link" size="sm" className="h-auto flex-shrink-0 p-0 text-xs font-semibold" onClick={() => navigate(ANALYSIS_PATH)}>
-          View
-        </Button>
-        <Button
-          data-slot="analysis-run-status-hide"
-          variant="ghost"
-          size="icon-xs"
-          className="-mr-1 -mt-0.5 flex-shrink-0 text-muted-foreground"
-          aria-label="Hide (the analysis keeps running)"
-          onClick={() => setHiddenFor(runId)}
-        >
-          <X className="size-3.5" />
-        </Button>
-      </div>
-      <Progress data-slot="analysis-run-status-bar" value={progress.pct} className="mt-2.5 h-1.5" aria-label="Analysis progress" />
-      <div data-slot="analysis-run-status-meta" className="mt-1.5 flex justify-between font-mono text-2xs text-muted-foreground tabular-nums">
-        <span data-slot="analysis-run-status-pct">{progress.pct}% · stage {progress.stage + 1} of {ANALYSIS_STAGES.length}</span>
-        <span data-slot="analysis-run-status-left">~{progress.remainingSec}s left</span>
-      </div>
+      <ItemButton
+        data-slot="analysis-run-status-open"
+        variant="plain"
+        type="button"
+        onClick={() => navigate(ANALYSIS_PATH)}
+        aria-label={`Open the analysis of ${name}`}
+        className="block w-full items-stretch gap-0 py-3 pl-4 pr-16 text-left text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span data-slot="analysis-run-status-head" className="flex items-center gap-2">
+          <StatusBadge tone="primary" dot={false} className="gap-1">
+            <LoaderCircle className="size-3 animate-spin" />
+            Analysing
+          </StatusBadge>
+          <span data-slot="analysis-run-status-title" className="min-w-0 truncate text-sm font-semibold text-foreground">{name}</span>
+        </span>
+        <span data-slot="analysis-run-status-stage" className="mt-1.5 block truncate text-xs text-muted-foreground">{progress.label}</span>
+        <Progress data-slot="analysis-run-status-bar" value={progress.pct} className="mt-2 h-1" aria-label="Analysis progress" />
+        <span data-slot="analysis-run-status-meta" className="mt-1.5 flex items-center justify-between gap-2 font-mono text-2xs text-muted-foreground tabular-nums">
+          <span data-slot="analysis-run-status-pct">{progress.pct}% · stage {progress.stage + 1} of {ANALYSIS_STAGES.length}</span>
+          <span data-slot="analysis-run-status-left" className="shrink-0">~{progress.remainingSec}s left</span>
+        </span>
+      </ItemButton>
+      <Button
+        data-slot="analysis-run-status-hide"
+        variant="ghost"
+        size="xs"
+        type="button"
+        aria-label="Hide (the analysis keeps running)"
+        onClick={() => hideStatus(runId)}
+        className="absolute right-2 top-2 h-6 px-2 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
+      >
+        Hide
+      </Button>
     </div>,
     document.body
   );
@@ -104,7 +117,8 @@ function AnalysisRunStatus({ name, progress, runId }: { name: string; progress: 
 export function NotificationsBell({ className }: NotificationsBellProps) {
   const [open, setOpen] = React.useState(false);
   const unreadCount = useNotificationsStore((s) => s.items.filter((n) => !n.read).length);
-  const { progress, run, onAnalysisPage } = useBackgroundAnalysis();
+  const { progress, run } = useBackgroundAnalysis();
+  const statusShown = useAnalysisStatusShown();
 
   return (
     <>
@@ -126,7 +140,7 @@ export function NotificationsBell({ className }: NotificationsBellProps) {
 
       <NotificationsDrawer open={open} onClose={() => setOpen(false)} />
 
-      {progress && run && !onAnalysisPage && <AnalysisRunStatus name={run.name} progress={progress} runId={run.id} />}
+      {progress && run && statusShown && <AnalysisRunStatus name={run.name} progress={progress} runId={run.id} />}
     </>
   );
 }

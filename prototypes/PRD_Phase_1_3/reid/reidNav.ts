@@ -1,6 +1,7 @@
-import { Brain, Cpu, TriangleAlert, Video } from "lucide-react";
+import { Brain, Cpu, PlayCircle, TriangleAlert, Video } from "lucide-react";
 import { NAV_GROUPS, type NavGroup, type NavItem } from "@/components/app/nav-groups";
 import DetectionFeedPage from "@/pages/detection-feed";
+import RunAnalysisPage from "@/pages/run-analysis";
 import { ReidLiveMonitoring } from "./ReidLiveMonitoring";
 import { ReidModelManagement } from "./ReidModelManagement";
 import { ReidModelDeployment } from "./ReidModelDeployment";
@@ -22,6 +23,9 @@ export const REID_PAGES = [
   { path: "/reid/detections", title: "Detection Feed", icon: TriangleAlert, Component: DetectionFeedPage },
   { path: "/reid/models", title: "Model Management", icon: Brain, Component: ReidModelManagement },
   { path: "/reid/deployment", title: "Model Deployment", icon: Cpu, Component: ReidModelDeployment },
+  /* The app's own Run Analysis — a run keeps going in the background while you
+     move around the module, with progress in the corner and a toast when done. */
+  { path: "/reid/analysis", title: "Run Analysis", icon: PlayCircle, Component: RunAnalysisPage },
 ] as const;
 
 /** Where sidebar entries the module does not cover land. */
@@ -33,6 +37,7 @@ const MODULE_HREFS: Record<string, string> = {
   "/detection-feed": "/reid/detections",
   "/models": "/reid/models",
   "/deployment": "/reid/deployment",
+  "/analysis": "/reid/analysis",
 };
 
 function intoModule(item: NavItem): NavItem {

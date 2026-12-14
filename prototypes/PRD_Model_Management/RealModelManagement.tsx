@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { Button } from "@accel/ui/components/ui/button";
-import ModelManagementPage from "@/pages/model-management";
+import { ReidModelManagement } from "../PRD_Phase_1_3/reid/ReidModelManagement";
 import { ModelSkeleton, ErrorState, NoResultsState, type ForcedState } from "./shared";
 
 function StateHeader({ loading = false }: { loading?: boolean }) {
@@ -31,11 +31,12 @@ export default function RealModelManagement({
   forced: ForcedState;
   onResolveForced: () => void;
 }) {
-  // Populated state is the real, fully-working page (models, sequence builder,
-  // detection rules, extract-from-model, create/edit flows). Empty routes through
-  // the same page with an emptied dataset so the full scaffold stays visible.
+  // Phase 1 and Phase 1.3 are merged: this is the Phase 1.3 page (model
+  // categories incl. RE-ID, detector/perception files on RE-ID steps), shared
+  // with the Re-ID module. Empty routes through the same page with no models so
+  // the full scaffold stays visible.
   if (forced === "normal" || forced === "empty")
-    return <ModelManagementPage key={forced} forcedState={forced === "empty" ? "empty" : "normal"} />;
+    return <ReidModelManagement key={forced} forcedState={forced === "empty" ? "empty" : "normal"} />;
 
   return (
     <div data-slot="model-management-page" className="flex flex-col gap-4">

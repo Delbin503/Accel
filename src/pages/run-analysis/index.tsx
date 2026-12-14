@@ -1794,6 +1794,13 @@ export default function RunAnalysisPage({
     const target = currentRunIdRef.current;
     if (!target) return;
     const now = new Date();
+    const name = pastAnalyses.find((a) => a.id === target)?.name;
+    const when = fmtDisplay(now);
+    if (verdict === "approved") {
+      toast.success("Approved for deployment", { description: name ? `${name} · ${when}` : when });
+    } else if (verdict === "rejected") {
+      toast.error("Rejected — needs improvement", { description: name ? `${name} · ${when}` : when });
+    }
     setPastAnalyses((prev) =>
       prev.map((a) =>
         a.id === target
@@ -3343,9 +3350,8 @@ function ResultStep({
             <Download className="size-3.5" />
             Export PDF
           </Button>
-          {verdictDecided ? (
-            <VerdictBadge verdict={verdict} verdictAtDisplay={currentRun?.verdictAtDisplay} />
-          ) : (
+          {/* Once decided, the buttons go; a toast at the top confirms the verdict. */}
+          {verdictDecided ? null : (
             <>
               <Button
                 variant="outline"

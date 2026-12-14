@@ -145,7 +145,7 @@ function App() {
                 </div>
               </div>
               <BackToTop scrollRef={mainRef} />
-              <Toaster position="top-right" theme="dark" />
+              <Toaster position="top-right" theme="dark" closeButton />
             </SidebarProvider>
           </TooltipProvider>
         </QueryClientProvider>

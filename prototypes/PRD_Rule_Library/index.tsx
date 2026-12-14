@@ -103,7 +103,7 @@ function App() {
           </div>
           <BackToTop scrollRef={mainRef} />
           <FloatingTester value={forced} onChange={setForced} />
-          <Toaster position="top-right" theme="dark" />
+          <Toaster position="top-right" theme="dark" closeButton />
         </SidebarProvider>
       </TooltipProvider>
       </QueryClientProvider>

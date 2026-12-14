@@ -3,6 +3,10 @@
 Throwaway prototype for the **Model Deployment** module. Served at its own URL by
 the prototype Vite config; does not touch the app baseline.
 
+**Phase 1 and Phase 1.3 are merged.** This prototype renders the Phase 1.3 page
+(`PRD_Phase_1_3/reid/ReidModelDeployment.tsx`), the same one the Re-ID module uses — RE-ID zone calibration and deploy progress on the model card and each camera row.
+The older `src/pages/` version is no longer shown here.
+
 ## Run
 
 ```bash
