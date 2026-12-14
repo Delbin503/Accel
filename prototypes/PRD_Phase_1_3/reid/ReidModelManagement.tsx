@@ -935,7 +935,8 @@ export function AddStepModal({
               <p className="mt-1 text-xs text-severity-critical">{errors.actionLabel}</p>
             )}
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          {/* Batch size only ever holds two digits, so it gets a narrow column. */}
+          <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
           <div>
             <label className="mb-1.5 block text-base font-semibold text-foreground">
               Model Title
@@ -970,11 +971,11 @@ export function AddStepModal({
               className="h-10 text-base"
               aria-invalid={!!errors.batchSize}
             />
-            {errors.batchSize && (
-              <p className="mt-1 text-xs text-severity-critical">{errors.batchSize}</p>
-            )}
           </div>
           </div>
+          {errors.batchSize && (
+            <p className="-mt-2 text-right text-xs text-severity-critical">{errors.batchSize}</p>
+          )}
 
           {/* Files — one row each; RE-ID models add a detector and perception files. */}
           {(() => {
@@ -1024,7 +1025,7 @@ export function AddStepModal({
                         if (errors.detectorFile) setErrors((p) => ({ ...p, detectorFile: undefined }));
                       }}
                       placeholder="detector.onnx"
-                      hint={`One ${MODEL_FILE_EXTS} file · max 1 GB`}
+                      hint={`${MODEL_FILE_EXTS} · max 1 GB`}
                       error={errors.detectorFile}
                     />
                     <UploadFileRow
@@ -1038,7 +1039,7 @@ export function AddStepModal({
                         if (errors.perceptionFiles) setErrors((p) => ({ ...p, perceptionFiles: undefined }));
                       }}
                       placeholder="perception.onnx"
-                      hint={`One or more ${MODEL_FILE_EXTS} · max 1 GB each`}
+                      hint={`${MODEL_FILE_EXTS} · max 1 GB each`}
                       error={errors.perceptionFiles}
                     />
                   </>

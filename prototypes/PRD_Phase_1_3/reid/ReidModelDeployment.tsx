@@ -69,7 +69,7 @@ import type { ModelData } from "./reidModels";
 import type { CameraData, BoundaryZone } from "@/types/cameras";
 import { DrawZoneModal } from "@/components/app/DrawZoneModal";
 import { KpiCard, KpiGrid } from "@accel/ui/components/shared/KpiCard";
-import { usePublishModelStatus } from "@/stores/useModelStatusStore";
+import { countModelStatus, usePublishModelStatus } from "@/stores/useModelStatusStore";
 import type {
   DeploymentData,
   DeploymentStatus,
@@ -1669,14 +1669,8 @@ export function ReidModelDeployment({
     });
   }
 
-  // Model status for the top bar: a model is Active while any of its cameras runs it.
-  const modelCounts = React.useMemo(() => {
-    const byModel = new Map<string, DeploymentData[]>();
-    for (const d of deployments) byModel.set(d.modelId, [...(byModel.get(d.modelId) ?? []), d]);
-    let active = 0;
-    for (const deps of byModel.values()) if (computeModelHealth(deps) === "online") active++;
-    return { active, offline: byModel.size - active };
-  }, [deployments]);
+  // Model status for the System Status menu: a model is Active while any of its cameras runs it.
+  const modelCounts = React.useMemo(() => countModelStatus(deployments), [deployments]);
   usePublishModelStatus(forcedState === "normal" ? modelCounts : null);
 
   return (

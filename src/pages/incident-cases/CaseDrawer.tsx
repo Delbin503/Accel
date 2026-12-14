@@ -1341,9 +1341,14 @@ function UpdateCaseMenu({
 
 /* ── Case Drawer ─────────────────────────────────────────────────────────── */
 
+/** A drawer dialog to open along with the case (from the table row's ⋯ menu). */
+export type CaseAction = "status" | "reassign" | "link" | "edit" | "delete";
+
 interface CaseDrawerProps {
   caseId: string | null;
   onClose: () => void;
+  /** Open this dialog as soon as the case is shown. */
+  initialAction?: CaseAction | null;
   /** Prototype hook — forces the drawer's data-state (loading / error). */
   forcedState?: "normal" | "loading" | "empty" | "error";
   onRetry?: () => void;
@@ -1371,7 +1376,7 @@ function CaseDrawerSkeleton() {
   );
 }
 
-export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }: CaseDrawerProps) {
+export function CaseDrawer({ caseId, onClose, initialAction = null, forcedState = "normal", onRetry }: CaseDrawerProps) {
   const { cases, updateStatus, reassign, linkEvents, editCase, deleteCase } =
     useIncidentCasesStore();
   const caseData = caseId ? (cases.find((c) => c.id === caseId) ?? null) : null;
@@ -1395,11 +1400,11 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
     setPrevCaseId(caseId);
     setAreaFilter("all");
     setCameraFilter("all");
-    setStatusModal(false);
-    setReassignModal(false);
-    setLinkModal(false);
-    setEditModal(false);
-    setDeleteModal(false);
+    setStatusModal(initialAction === "status");
+    setReassignModal(initialAction === "reassign");
+    setLinkModal(initialAction === "link");
+    setEditModal(initialAction === "edit");
+    setDeleteModal(initialAction === "delete");
     setViewEvent(null);
     setViewEntity(null);
   }

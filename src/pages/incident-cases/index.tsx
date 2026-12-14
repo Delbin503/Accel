@@ -6,7 +6,13 @@ import {
   SlidersHorizontal,
   FolderOpen,
   Check,
-  ArrowUpRight,
+  MoreHorizontal,
+  Eye,
+  RefreshCw,
+  UserCog,
+  Link2,
+  Pencil,
+  Trash2,
   MapPin,
   Calendar,
 } from "lucide-react";
@@ -25,7 +31,7 @@ import { SeverityBadge } from "@/pages/detection-feed/shared";
 import { CaseStatusBadge } from "@/pages/incident-cases/shared";
 import { STATUS_CONFIG } from "@/pages/incident-cases/shared-data";
 import { useIncidentCasesStore } from "@/stores/useIncidentCasesStore";
-import { CaseDrawer } from "@/pages/incident-cases/CaseDrawer";
+import { CaseDrawer, type CaseAction } from "@/pages/incident-cases/CaseDrawer";
 import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
 import { ToolbarSearch } from "@accel/ui/components/shared/Toolbar";
 import { EmptyState } from "@accel/ui/components/shared/EmptyState";
@@ -264,7 +270,54 @@ const SEVERITY_STRIPE: Record<IncidentCase["severity"], string> = {
   low: "shadow-[inset_3px_0_0_var(--severity-low)]",
 };
 
-const CASE_COLUMNS: DataTableColumn<IncidentCase>[] = [
+const MENU_ITEM = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm";
+
+/* Row ⋯ menu — the same actions as the case drawer's "Update Case" menu.
+   Each opens the case with that dialog on top; View case just opens it. */
+function CaseRowMenu({ c, onOpen }: { c: IncidentCase; onOpen: (id: string, action: CaseAction | null) => void }) {
+  const [open, setOpen] = React.useState(false);
+  // Reassign / link only make sense while the case is still being worked.
+  const isActive = c.status === "open" || c.status === "in-review";
+  const item = (icon: React.ReactNode, label: string, action: CaseAction | null, opts: { danger?: boolean; disabled?: boolean } = {}) => (
+    <ItemButton
+      variant="plain"
+      disabled={opts.disabled}
+      onClick={() => {
+        setOpen(false);
+        onOpen(c.id, action);
+      }}
+      className={cn(
+        MENU_ITEM,
+        opts.danger ? "text-severity-critical hover:bg-severity-critical/10" : "text-foreground hover:bg-muted",
+        opts.disabled && "pointer-events-none opacity-40"
+      )}
+    >
+      {icon}
+      {label}
+    </ItemButton>
+  );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${c.id}`}
+          className="size-7 rounded border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground dark:hover:bg-muted">
+          <MoreHorizontal className="size-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-44 p-1" align="end">
+        {item(<Eye className="size-3.5 text-muted-foreground" />, "View case", null)}
+        {item(<RefreshCw className="size-3.5 text-muted-foreground" />, "Change status", "status")}
+        {item(<UserCog className="size-3.5 text-muted-foreground" />, "Reassign", "reassign", { disabled: !isActive })}
+        {item(<Link2 className="size-3.5 text-muted-foreground" />, "Link incidents", "link", { disabled: !isActive })}
+        <div className="my-1 border-t border-border" />
+        {item(<Pencil className="size-3.5 text-muted-foreground" />, "Edit case", "edit")}
+        {item(<Trash2 className="size-3.5" />, "Delete case", "delete", { danger: true })}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+const buildCaseColumns = (onOpen: (id: string, action: CaseAction | null) => void): DataTableColumn<IncidentCase>[] => [
   {
     key: "id",
     header: "CASE ID",
@@ -332,11 +385,10 @@ const CASE_COLUMNS: DataTableColumn<IncidentCase>[] = [
     ),
   },
   {
-    key: "open",
-    header: <span className="sr-only">Open case</span>,
-    cell: () => (
-      <ArrowUpRight className="size-4 text-muted-foreground/40 transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary-ink" />
-    ),
+    key: "actions",
+    header: <span className="sr-only">Actions</span>,
+    stopRowClick: true,
+    cell: (c) => <CaseRowMenu c={c} onOpen={onOpen} />,
   },
 ];
 
@@ -385,6 +437,13 @@ export default function IncidentCasesPage({
   const [drawerCaseId, setDrawerCaseId] = React.useState<string | null>(
     (location.state as { openCaseId?: string } | null)?.openCaseId ?? null
   );
+  // Dialog to open with the case when it comes from a row's ⋯ menu.
+  const [drawerAction, setDrawerAction] = React.useState<CaseAction | null>(null);
+  const openCase = React.useCallback((id: string, action: CaseAction | null) => {
+    setDrawerAction(action);
+    setDrawerCaseId(id);
+  }, []);
+  const caseColumns = React.useMemo(() => buildCaseColumns(openCase), [openCase]);
 
   const filtered = React.useMemo(() => {
     let list = [...cases];
@@ -563,10 +622,10 @@ export default function IncidentCasesPage({
           <DataTable
             variant="list"
             className="min-w-[860px] border-collapse"
-            columns={CASE_COLUMNS}
+            columns={caseColumns}
             data={filtered}
             getRowId={(c) => c.id}
-            onRowClick={(c) => setDrawerCaseId(c.id)}
+            onRowClick={(c) => openCase(c.id, null)}
             getRowClassName={(c) => cn("transition-colors", SEVERITY_STRIPE[c.severity])}
           />
         </div>
@@ -576,7 +635,11 @@ export default function IncidentCasesPage({
 
       <CaseDrawer
         caseId={drawerCaseId}
-        onClose={() => setDrawerCaseId(null)}
+        initialAction={drawerAction}
+        onClose={() => {
+          setDrawerCaseId(null);
+          setDrawerAction(null);
+        }}
         forcedState={forcedState}
         onRetry={onRetry}
       />

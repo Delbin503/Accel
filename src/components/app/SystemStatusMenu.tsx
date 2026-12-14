@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, ChevronDown, Cctv, HardDrive, Server } from "lucide-react";
+import { ArrowRight, ChevronDown, Cctv, Cpu, HardDrive, Server } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import { cn } from "@accel/ui/lib/utils";
 import { useModelStatusStore } from "@/stores/useModelStatusStore";
@@ -94,6 +94,16 @@ export function SystemStatusMenu({ className, forcedHealth }: SystemStatusMenuPr
   const derived = useSystemStatus();
   const status = forcedHealth ? { ...derived, overall: forcedHealth } : derived;
   const overall = SYSTEM_HEALTH_PRESENTATION[status.overall];
+  // Deployed models, as a row like the device classes: Active of all, with the
+  // offline ones (running on no camera) in the detail line. Not part of the
+  // overall health roll-up — an undeployed model isn't a fault.
+  const modelCounts = useModelStatusStore((s) => s.counts);
+  const models: SystemStatusGroup = {
+    online: modelCounts.active,
+    total: modelCounts.active + modelCounts.offline,
+    degraded: 0,
+    health: modelCounts.offline > 0 ? "degraded" : "healthy",
+  };
 
   function go(path: string) {
     setOpen(false);
@@ -101,8 +111,6 @@ export function SystemStatusMenu({ className, forcedHealth }: SystemStatusMenuPr
   }
 
   return (
-    <>
-    <ModelStatusCounts />
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
@@ -139,6 +147,7 @@ export function SystemStatusMenu({ className, forcedHealth }: SystemStatusMenuPr
           <StatusRow icon={Cctv} label="Cameras" group={status.cameras} onSelect={() => go("/device-health")} />
           <StatusRow icon={HardDrive} label="NVRs" group={status.nvrs} onSelect={() => go("/device-health")} />
           <StatusRow icon={Server} label="Servers" group={status.servers} onSelect={() => go("/system-info")} />
+          <StatusRow icon={Cpu} label="Models" group={models} onSelect={() => go("/deployment")} />
         </div>
 
         <div data-slot="system-status-menu-footer" className="border-t border-border p-1">
@@ -154,33 +163,5 @@ export function SystemStatusMenu({ className, forcedHealth }: SystemStatusMenuPr
         </div>
       </PopoverContent>
     </Popover>
-    </>
-  );
-}
-
-/** Active / Offline model counts, shown before the status pill while Model Deployment is open. */
-function ModelStatusCounts() {
-  const counts = useModelStatusStore((s) => s.counts);
-  if (!counts) return null;
-  return (
-    <div
-      data-slot="model-status-counts"
-      role="status"
-      aria-label={`Models: ${counts.active} active, ${counts.offline} offline`}
-      className="hidden h-8 items-center gap-2.5 rounded-full border border-border bg-card/60 px-3 text-sm sm:flex"
-    >
-      <span data-slot="model-status-counts-label" className="text-muted-foreground">Models</span>
-      <span data-slot="model-status-counts-active" className="flex items-center gap-1.5">
-        <span data-slot="model-status-counts-active-dot" className="size-2 rounded-full bg-success" />
-        <span data-slot="model-status-counts-active-value" className="font-semibold tabular-nums text-foreground">{counts.active}</span>
-        <span data-slot="model-status-counts-active-label" className="text-muted-foreground">Active</span>
-      </span>
-      <span data-slot="model-status-counts-divider" className="h-4 w-px bg-border" />
-      <span data-slot="model-status-counts-offline" className="flex items-center gap-1.5">
-        <span data-slot="model-status-counts-offline-dot" className="size-2 rounded-full bg-muted-foreground" />
-        <span data-slot="model-status-counts-offline-value" className="font-semibold tabular-nums text-foreground">{counts.offline}</span>
-        <span data-slot="model-status-counts-offline-label" className="text-muted-foreground">Offline</span>
-      </span>
-    </div>
   );
 }

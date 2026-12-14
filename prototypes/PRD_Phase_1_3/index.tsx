@@ -6,6 +6,7 @@ import { SidebarProvider, SidebarTrigger } from "@/components/app/AppSidebar";
 import { NotificationsBell } from "@/components/app/NotificationsBell";
 import { DownloadsIndicator } from "@/components/app/DownloadsIndicator";
 import { SystemStatusMenu } from "@/components/app/SystemStatusMenu";
+import "../_shared/modelStatusSeed";
 import { UserMenu } from "@/components/app/UserMenu";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 import { queryClient } from "@/lib/queryClient";
