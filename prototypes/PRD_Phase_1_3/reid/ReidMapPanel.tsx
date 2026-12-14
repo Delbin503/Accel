@@ -1,31 +1,41 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { Maximize2, MapPinned, Users, Video } from "lucide-react";
+import { ArrowRight, Building2, FolderPlus, Maximize2, MapPinned, ShieldAlert, ShieldCheck, Users, Video } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
 import { Checkbox } from "@accel/ui/components/ui/checkbox";
+import { ItemButton } from "@accel/ui/components/ui/item";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@accel/ui/components/ui/tooltip";
 import { KpiCard } from "@accel/ui/components/shared/KpiCard";
 import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from "@accel/ui/components/shared/Modal";
 import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
 import { cn } from "@accel/ui/lib/utils";
-import { mapLabel, useReidMapsStore, type ReidMap } from "./reidMaps";
+import { useAuthStore } from "@/stores/useAuthStore";
+import { useIncidentCasesStore } from "@/stores/useIncidentCasesStore";
+import { carriedCaseId, carryCase } from "../../_shared/handoffCases";
+import { floorsOf, mapLabel, useReidMapsStore, type ReidMap } from "./reidMaps";
+import { BuildingView } from "./ReidBuildingView";
 import { TrackMap } from "./ReidTracking";
-import { TRAIL_SEC, allTrackStates, personCounts, trackWhere, type TrackState } from "./weaponTracks";
+import { TRAIL_SEC, allTrackStates, nextCamera, personCounts, trackWhere, type TrackState } from "./weaponTracks";
 
 /* Re-ID map for the customizable dashboard — the same map Live Monitoring's
    Tracking tab draws, with how many people and weapons are inside it now.
 
    What it is for: spotting a weapon that shouldn't be there and acting on it.
-   So unregistered weapons (no match on the weapon register) come first and are
-   called out; any number of weapons can be selected to set them apart on the
-   map; and the selection can be watched on the cameras or raised as a case.
+   So the enlarged map leads with what needs attention (unregistered weapons
+   and the people near them); unregistered weapons come first in the list,
+   each saying who carries it and where it is heading; and any number of
+   weapons can be selected to set them apart on the map, then watched or
+   raised as a case.
 
-   A map is one floor. The shaded shapes are what each camera sees of it —
-   where two cameras overlap, the shapes overlap; they are not floors. */
+   A map is one floor. The shaded area is what the cameras cover; each dashed
+   outline is one camera's view — where two cameras overlap, the outlines
+   overlap; they are not floors. */
 
 const byConcern = (a: TrackState, b: TrackState) =>
   Number(!!a.track.weapon) - Number(!!b.track.weapon) || a.track.id.localeCompare(b.track.id);
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function ReidMapPanel() {
   const navigate = useNavigate();
@@ -47,13 +57,72 @@ export function ReidMapPanel() {
 
   const onMap: TrackState[] = map ? states.filter((s) => s.mapId === map.id).sort(byConcern) : [];
   const selected = onMap.filter((s) => selectedIds.includes(s.track.id));
-  const unregistered = onMap.filter((s) => !s.track.weapon).length;
+  const unregisteredList = onMap.filter((s) => !s.track.weapon);
+  const unregistered = unregisteredList.length;
   const persons = map ? personCounts(map, states, now) : {};
   const personTotal = Object.values(persons).reduce((t, n) => t + n, 0);
 
+  /* A multi-floor building: the enlarged map has a tab per floor. */
+  const floors = map ? floorsOf(maps, map) : [];
+  const multi = floors.length > 1;
+  const [floorId, setFloorId] = React.useState<string | null>(null);
+  const activeFloorId = floors.some((f) => f.id === floorId) ? (floorId as string) : map?.id ?? "";
+  const inBuilding = states.filter((s) => floors.some((f) => f.id === s.mapId)).sort(byConcern);
+  const buildingPersons = Object.assign({}, ...floors.map((f) => personCounts(f, states, now))) as Record<string, number>;
+  const buildingThreats = inBuilding.filter((s) => !s.track.weapon);
+  /* What the enlarged view works on: the whole building, or the one floor. */
+  const scope = multi ? inBuilding : onMap;
+  const scopeThreats = multi ? buildingThreats : unregisteredList;
+  const scopeSelected = scope.filter((s) => selectedIds.includes(s.track.id));
+
   const toggle = (id: string) => setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
   const clear = () => setSelectedIds([]);
+  const selectUnregistered = () => setSelectedIds(unregisteredList.map((s) => s.track.id));
+  const selectScopeThreats = () => setSelectedIds(scopeThreats.map((s) => s.track.id));
+  const mapOf = (s: TrackState) => maps.find((m) => m.id === s.mapId);
+  const placeName = (m: ReidMap) => `${m.siteName} ${m.floor ? `${m.floor} ` : ""}${m.name.replace(/ map$/i, "")}`;
   const watch = () => navigate("/reid/live");
+  const user = useAuthStore((s) => s.user);
+  /* Raise case: creates an Open incident case for the selected weapons and
+     opens it in Incident Cases (a separate prototype — the case is carried over). */
+  const raiseCase = (list: TrackState[]) => {
+    if (!map || list.length === 0) return;
+    const ids = list.map((s) => s.track.id).join(", ");
+    const threats = list.filter((s) => !s.track.weapon);
+    const listMaps = [...new Set(list.map((s) => s.mapId))].map((id) => maps.find((m) => m.id === id)).filter((m): m is ReidMap => !!m);
+    const place = listMaps.length === 1 ? placeName(listMaps[0]) : `${map.siteName} ${map.building ?? ""}`.trim();
+    const { createCase, deleteCase } = useIncidentCasesStore.getState();
+    const draftId = createCase({
+      title: threats.length
+        ? `Unregistered weapon${threats.length === 1 ? "" : "s"} — ${place} (${ids})`
+        : `Weapon tracks — ${place} (${ids})`,
+      severity: threats.length ? "critical" : "medium",
+      site: map.siteName.split(" ")[0].toLowerCase(),
+      siteDisplay: map.siteName,
+      assignedTo: { name: user?.name ?? "Delbin Arkar", id: (user?.id ?? "usr-001").toUpperCase(), role: user?.role === "owner" ? "owner" : undefined },
+      incidentIds: [],
+      notes: [
+        `Raised from the Re-ID map (${listMaps.length === 1 ? mapLabel(listMaps[0]) : `${map.siteName} · ${map.building ?? ""}`}).`,
+        ...list.map((s) => {
+          const floor = mapOf(s)?.floor;
+          const where = s.cameraId ? `in ${s.cameraId}` : `last seen ${s.lastCameraId ?? "—"}`;
+          const next = nextCamera(s);
+          const who = s.track.weapon ? `${s.track.weapon}${s.track.holder ? `, issued to ${s.track.holder}` : ""}` : "unregistered, carried by an unidentified person";
+          return `${s.track.id}${floor ? ` (${floor})` : ""}: ${who}; ${where}${next ? `, heading to ${next}` : ""}${s.track.fromFloor ? `; came from ${s.track.fromFloor}` : ""}.`;
+        }),
+      ].join("\n"),
+    });
+    const draft = useIncidentCasesStore.getState().cases.find((c) => c.id === draftId);
+    deleteCase(draftId);
+    if (!draft) return;
+    const id = carriedCaseId();
+    carryCase({
+      ...draft,
+      id,
+      activity: draft.activity.map((a) => ({ ...a, description: `Raised from the Re-ID map for ${ids}.` })),
+    });
+    window.location.assign(`/PRD_Incident_Cases/?p=${encodeURIComponent(`/incidents/${id}`)}`);
+  };
 
   return (
     <div data-slot="reid-map-panel" className="overflow-hidden rounded-xl border border-border bg-card">
@@ -96,26 +165,24 @@ export function ReidMapPanel() {
           </div>
 
           <div data-slot="reid-map-panel-map" className="flex min-w-0 flex-col gap-2">
-            <Button variant="ghost" size="icon-xs"
-              type="button"
+            {/* A plain item, not an icon Button — icon sizes shrink any svg inside to icon size. */}
+            <ItemButton variant="plain"
               onClick={() => setOpen(true)}
               aria-label="Enlarge map"
               // Capped in height when wide, so the panel stays compact; the map keeps its shape, centred.
-              className="block w-full overflow-hidden rounded-lg border border-border bg-media-raised transition-colors hover:border-primary/50 @3xl:h-72 @3xl:[&>svg]:h-full"
+              className="block w-full overflow-hidden rounded-lg border border-border bg-media-raised hover:border-primary/50 @3xl:h-72 @3xl:[&>svg]:h-full"
             >
               <TrackMap map={map} states={onMap} focusId={null} focusIds={selectedIds} size="mini" persons={persons} />
-            </Button>
+            </ItemButton>
             <MapLegend />
           </div>
 
           {/* Out of flow when wide, so a long list scrolls instead of stretching the row. */}
           <div data-slot="reid-map-panel-track-list" className="relative min-w-0">
             <div className="flex max-h-80 min-w-0 flex-col rounded-xl border border-border bg-background @3xl:absolute @3xl:inset-0 @3xl:max-h-none">
-              <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
-                <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Weapons on this map · {onMap.length}</p>
-              </div>
-              <WeaponList map={map} states={onMap} persons={persons} selectedIds={selectedIds} onToggle={toggle} />
-              <SelectionBar count={selected.length} onWatch={watch} onClear={clear} />
+              <ListHeader count={onMap.length} unregistered={unregistered} onSelectUnregistered={selectUnregistered} />
+              <WeaponList map={map} states={onMap} selectedIds={selectedIds} onToggle={toggle} onWatch={watch} />
+              <SelectionBar count={selected.length} onWatch={watch} onClear={clear} onRaise={() => raiseCase(selected)} />
             </div>
           </div>
         </div>
@@ -125,29 +192,65 @@ export function ReidMapPanel() {
         <Modal open={open} onOpenChange={setOpen}>
           <ModalContent size="full">
             <ModalHeader
-              icon={MapPinned}
-              title={mapLabel(map)}
-              description={`One floor · ${map.cameraIds.length} camera views · ${onMap.length} weapon${onMap.length === 1 ? "" : "s"}${unregistered ? ` (${unregistered} unregistered)` : ""} · ${personTotal} people`}
+              icon={multi ? Building2 : MapPinned}
+              title={multi ? map.building : mapLabel(map)}
+              description={multi
+                ? `${plural(floors.length, "floor")} · ${plural(inBuilding.length, "weapon")}${buildingThreats.length ? ` (${buildingThreats.length} unregistered)` : ""}`
+                : `One floor · ${plural(map.cameraIds.length, "camera view")} · ${plural(onMap.length, "weapon")}${unregistered ? ` (${unregistered} unregistered)` : ""} · ${plural(personTotal, "person").replace("persons", "people")}`}
             />
             <ModalBody>
-              <div data-slot="reid-map-modal-content" className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
+              <div data-slot="reid-map-modal-content" className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_340px]">
                 <div data-slot="reid-map-modal-map" className="flex min-w-0 flex-col gap-2">
-                  <div className="overflow-hidden rounded-lg border border-border">
-                    <TrackMap map={map} states={onMap} focusId={null} focusIds={selectedIds} size="full" persons={persons} onPick={toggle} />
-                  </div>
+                  {multi ? (
+                    <BuildingView
+                      floors={floors}
+                      states={inBuilding}
+                      persons={buildingPersons}
+                      selectedIds={selectedIds}
+                      onToggle={toggle}
+                      activeId={activeFloorId}
+                      onActive={setFloorId}
+                    />
+                  ) : (
+                    <div className="overflow-hidden rounded-lg border border-border">
+                      <TrackMap map={map} states={onMap} focusId={null} focusIds={selectedIds} size="full" persons={persons} onPick={toggle} />
+                    </div>
+                  )}
                   <MapLegend full />
                 </div>
-                <div data-slot="reid-map-modal-side" className="flex min-w-0 flex-col gap-3">
-                  <div className="grid grid-cols-2 gap-2">
-                    <KpiCard label="Unregistered" value={unregistered} sub="no register match" tone="severity-critical" className="bg-background" />
-                    <KpiCard label="Registered" value={onMap.length - unregistered} sub="on the register" tone="success" className="bg-background" />
+                {/* As tall as the map when side by side; the weapon list scrolls inside. */}
+                <div data-slot="reid-map-modal-side" className="relative min-w-0">
+                  <div className="flex min-h-0 flex-col gap-3 lg:absolute lg:inset-0">
+                  <AttentionCard
+                    unregistered={scopeThreats}
+                    total={scope.length}
+                    where={multi ? `in ${map.building}` : "on this floor"}
+                    floorOf={multi ? (s) => mapOf(s)?.floor : undefined}
+                    onSelect={selectScopeThreats}
+                  />
+                  <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-border bg-background">
+                    <ListHeader label={multi ? "Weapons in this building" : "Weapons on this floor"} count={scope.length} unregistered={scopeThreats.length} onSelectUnregistered={selectScopeThreats} />
+                    {multi ? (
+                      /* Grouped by floor, top floor first. */
+                      <div data-slot="reid-weapon-floors" className="min-h-0 flex-1 overflow-y-auto">
+                        {floors.map((f) => {
+                          const st = inBuilding.filter((s) => s.mapId === f.id);
+                          if (st.length === 0) return null;
+                          return (
+                            <div key={f.id} data-slot="reid-weapon-floor">
+                              <p className="px-3 pt-2 text-2xs font-semibold text-muted-foreground">
+                                <span className="font-mono text-foreground">{f.floor}</span> · {f.name.replace(/ map$/i, "")}
+                              </p>
+                              <WeaponList map={f} states={st} selectedIds={selectedIds} onToggle={toggle} onWatch={watch} />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <WeaponList map={map} states={onMap} selectedIds={selectedIds} onToggle={toggle} onWatch={watch} />
+                    )}
+                    <SelectionBar count={scopeSelected.length} onWatch={watch} onClear={clear} onRaise={() => raiseCase(scopeSelected)} />
                   </div>
-                  <div className="flex min-h-0 flex-col rounded-xl border border-border bg-background">
-                    <p className="border-b border-border px-3 py-2 text-2xs font-semibold uppercase tracking-widest text-muted-foreground">
-                      Weapons on this map · {onMap.length}
-                    </p>
-                    <WeaponList map={map} states={onMap} persons={persons} selectedIds={selectedIds} onToggle={toggle} />
-                    <SelectionBar count={selected.length} onWatch={watch} onClear={clear} />
                   </div>
                 </div>
               </div>
@@ -179,7 +282,7 @@ function MapPicker({ maps, map, countOn, onPick }: {
             <SelectValue placeholder="Pick a map">{map ? mapLabel(map) : undefined}</SelectValue>
           </SelectTrigger>
         </TooltipTrigger>
-        {map && <TooltipContent>{mapLabel(map)} · {countOn(map.id)} weapon{countOn(map.id) === 1 ? "" : "s"}</TooltipContent>}
+        {map && <TooltipContent>{mapLabel(map)} · {plural(countOn(map.id), "weapon")}</TooltipContent>}
       </Tooltip>
       <SelectContent className="max-w-[min(22rem,90vw)]">
         {maps.map((m) => {
@@ -189,7 +292,7 @@ function MapPicker({ maps, map, countOn, onPick }: {
               <span className="flex min-w-0 flex-col">
                 <span className="text-sm font-medium text-foreground">{m.name}</span>
                 <span className="text-2xs text-muted-foreground">
-                  {m.siteName} · <span className={n ? "text-warning" : undefined}>{n ? `${n} weapon${n === 1 ? "" : "s"}` : "idle"}</span>
+                  {m.siteName} · <span className={n ? "text-warning" : undefined}>{n ? plural(n, "weapon") : "idle"}</span>
                 </span>
               </span>
             </SelectItem>
@@ -200,62 +303,142 @@ function MapPicker({ maps, map, countOn, onPick }: {
   );
 }
 
-/** What the marks on the map mean — including that overlapping shapes are camera views, not floors. */
+/** What the marks on the map mean. The enlarged map says "One floor" on the map itself, so its key is shorter. */
 function MapLegend({ full }: { full?: boolean }) {
   return (
     <div data-slot="reid-map-legend" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted-foreground">
-      <span className="flex items-center gap-1">
-        <span className="size-2.5 rounded-sm border border-dashed border-muted-foreground bg-muted" />
-        {full ? "Camera view — what one camera sees of this floor (views can overlap)" : "camera view"}
-      </span>
+      {!full && (
+        <span className="flex items-center gap-1">
+          <span className="size-2.5 rounded-sm border border-dashed border-muted-foreground bg-muted" />
+          camera view
+        </span>
+      )}
       <span className="flex items-center gap-1"><Users className="size-3 text-info" />people in each view</span>
-      <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-severity-critical" />weapon, last {TRAIL_SEC} s</span>
-      {full && <span>Click weapons on the map or in the list to select several.</span>}
+      <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-severity-critical" />unregistered weapon</span>
+      <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-muted-foreground" />registered weapon</span>
+      {!full && <span>trails: last {TRAIL_SEC} s</span>}
     </div>
   );
 }
 
-/** Weapons on the map, unregistered first, each with where it is and how many people share its camera's view. */
-function WeaponList({ map, states, persons, selectedIds, onToggle }: {
+/**
+ * The first thing the enlarged map says: is there anything to act on?
+ * Unregistered weapons, with a link that selects them on the map.
+ */
+function AttentionCard({ unregistered, total, where, floorOf, onSelect }: {
+  unregistered: TrackState[];
+  total: number;
+  /** "on this floor" / "in Astra HQ Tower". */
+  where: string;
+  /** Multi-floor: which floor each weapon is on. */
+  floorOf?: (s: TrackState) => string | undefined;
+  onSelect: () => void;
+}) {
+  if (unregistered.length === 0) {
+    return (
+      <div data-slot="reid-map-attention" className="flex items-start gap-2.5 rounded-xl border border-success/30 bg-success/10 p-3">
+        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
+        <div className="min-w-0">
+          <p className="text-md font-semibold text-foreground">{total ? `All ${plural(total, "weapon")} ${where} are registered` : `No weapons ${where}`}</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">No action needed. New tracks show up here as they appear.</p>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div data-slot="reid-map-attention" className="rounded-xl border border-severity-critical/30 bg-severity-critical/10 p-3">
+      <div className="flex items-start gap-2.5">
+        <ShieldAlert className="mt-0.5 size-4 shrink-0 text-severity-critical" />
+        <div className="min-w-0">
+          <p className="text-md font-semibold text-foreground">{plural(unregistered.length, "unregistered weapon")} {where}</p>
+          {floorOf && (
+            <p className="mt-0.5 text-sm text-foreground">
+              {[...new Set(unregistered.map((s) => floorOf(s) ?? ""))].map((f) => `${f}: ${unregistered.filter((s) => floorOf(s) === f).map((s) => s.track.id).join(", ")}`).join(" · ")}
+            </p>
+          )}
+          <p className="mt-0.5 text-sm">
+            <Button variant="link" type="button" onClick={onSelect} className="h-auto border-0 p-0 text-sm font-semibold">
+              Show them on the map
+            </Button>
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ListHeader({ label = "Weapons on this floor", count, unregistered, onSelectUnregistered }: { label?: string; count: number; unregistered: number; onSelectUnregistered: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
+      <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">{label} · {count}</p>
+      {unregistered > 0 && (
+        <Button variant="link" type="button" onClick={onSelectUnregistered} className="h-auto border-0 p-0 text-xs font-semibold">
+          Select unregistered
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Weapons on the map, unregistered first. Each says who carries it, where it
+ * is and where it is heading.
+ */
+function WeaponList({ map, states, selectedIds, onToggle, onWatch }: {
   map: ReidMap;
   states: TrackState[];
-  persons: Record<string, number>;
   selectedIds: string[];
   onToggle: (id: string) => void;
+  onWatch: () => void;
 }) {
   if (states.length === 0) {
-    return <p className="m-3 rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">No weapons on this map right now.</p>;
+    return <p className="m-3 rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">No weapons on this floor right now.</p>;
   }
   return (
     <ul data-slot="reid-weapon-list" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
       {states.map((st) => {
         const id = `${map.id}-${st.track.id}`;
         const on = selectedIds.includes(st.track.id);
-        const people = st.cameraId ? persons[st.cameraId] ?? 0 : 0;
+        const next = nextCamera(st);
+        const threat = !st.track.weapon;
         return (
           <li key={st.track.id}
             className={cn(
               "flex items-start gap-2.5 rounded-lg border px-2.5 py-2 transition-colors",
-              on ? "border-severity-critical/50 bg-severity-critical/10" : "border-border bg-card hover:border-primary/40"
+              on
+                ? threat ? "border-severity-critical/50 bg-severity-critical/10" : "border-foreground/30 bg-muted"
+                : "border-border bg-card hover:border-primary/40"
             )}
           >
             <Checkbox id={id} checked={on} onCheckedChange={() => onToggle(st.track.id)} className="mt-0.5" aria-label={`Select ${st.track.id}`} />
             <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
               <span className="flex flex-wrap items-center gap-1.5">
                 <span className="font-mono text-sm font-semibold text-foreground">{st.track.id}</span>
-                {st.track.weapon
-                  ? <StatusBadge tone="neutral" dot={false}>Registered</StatusBadge>
-                  : <StatusBadge tone="critical">Unregistered</StatusBadge>}
+                {threat
+                  ? <StatusBadge tone="critical">Unregistered</StatusBadge>
+                  : <StatusBadge tone="neutral" dot={false}>Registered</StatusBadge>}
               </span>
-              {st.track.weapon && <span className="block truncate text-xs text-foreground">{st.track.weapon}</span>}
-              <span className="block truncate text-2xs text-muted-foreground">{trackWhere(st)}</span>
-              {st.cameraId && (
-                <span className="mt-0.5 flex items-center gap-1 text-2xs text-muted-foreground">
-                  <Users className="size-3 text-info" />
-                  {people} {people === 1 ? "person" : "people"} in {st.cameraId}'s view
-                </span>
-              )}
+              <span className="mt-0.5 block truncate text-xs text-foreground">
+                {threat ? "Carried by an unidentified person" : `${st.track.weapon}${st.track.holder ? ` · ${st.track.holder}` : ""}`}
+              </span>
+              <span className="flex min-w-0 items-center gap-1 text-2xs text-muted-foreground">
+                <span className="truncate">{trackWhere(st)}</span>
+                {next && (
+                  <>
+                    <ArrowRight className="size-3 shrink-0" aria-label="heading to" />
+                    <span className="shrink-0">{next}</span>
+                  </>
+                )}
+              </span>
             </label>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon-sm" className="shrink-0" onClick={onWatch} aria-label={`Watch ${st.track.id} live`}>
+                  <Video className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Watch {st.track.id} live{st.cameraId ? ` on ${st.cameraId}` : ""}</TooltipContent>
+            </Tooltip>
           </li>
         );
       })}
@@ -263,16 +446,21 @@ function WeaponList({ map, states, persons, selectedIds, onToggle }: {
   );
 }
 
-/** What to do with the selected weapons: watch them on the cameras. */
-function SelectionBar({ count, onWatch, onClear }: { count: number; onWatch: () => void; onClear: () => void }) {
+/** What to do with the selected weapons: watch them on the cameras, or raise a case for them. */
+function SelectionBar({ count, onWatch, onClear, onRaise }: { count: number; onWatch: () => void; onClear: () => void; onRaise: () => void }) {
   if (count === 0) {
-    return <p className="border-t border-border px-3 py-2 text-2xs text-muted-foreground">Select weapons to set them apart on the map, then watch them live.</p>;
+    return <p className="border-t border-border px-3 py-2 text-2xs text-muted-foreground">Select any number of weapons to set them apart on the map, then watch them live or raise a case.</p>;
   }
   return (
-    <div data-slot="reid-selection-bar" className="flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-2">
-      <span className="mr-auto text-xs font-semibold text-foreground">{count} selected</span>
-      <Button variant="ghost" size="sm" onClick={onClear}>Clear</Button>
-      <Button variant="outline" size="sm" className="gap-1.5" onClick={onWatch}><Video className="size-3.5" />Watch live</Button>
+    <div data-slot="reid-selection-bar" className="flex flex-col gap-2 border-t border-border px-3 py-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-foreground">{count} selected</span>
+        <Button variant="ghost" size="xs" onClick={onClear}>Clear</Button>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="outline" size="sm" className="gap-1.5" onClick={onRaise}><FolderPlus className="size-3.5" />Raise case</Button>
+        <Button variant="outline" size="sm" className="gap-1.5" onClick={onWatch}><Video className="size-3.5" />Watch live</Button>
+      </div>
     </div>
   );
 }

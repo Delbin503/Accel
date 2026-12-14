@@ -21,8 +21,10 @@ import {
   Shield,
   Crosshair,
   Eye,
+  LoaderCircle,
 } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
+import { Progress } from "@accel/ui/components/ui/progress";
 import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
 import { ItemButton } from "@accel/ui/components/ui/item";
 import { Input } from "@accel/ui/components/ui/input";
@@ -86,8 +88,17 @@ const MODEL_HEALTH_STYLES: Record<ModelHealth, { bg: string; text: string; dot: 
   offline: { bg: "bg-muted",      text: "text-muted-foreground", dot: "bg-muted-foreground", border: "border-border",     label: "Offline" },
 };
 
-function ModelHealthPill({ health }: { health: ModelHealth }) {
+function ModelHealthPill({ health, deploying = false }: { health: ModelHealth; deploying?: boolean }) {
   const s = MODEL_HEALTH_STYLES[health];
+  // A model with nothing running yet but a deploy in flight isn't "Offline".
+  if (deploying && health === "offline") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-2xs font-bold uppercase tracking-wider text-primary-ink">
+        <LoaderCircle className="size-3 animate-spin" />
+        Deploying
+      </span>
+    );
+  }
   return (
     <span
       className={cn(
@@ -103,6 +114,50 @@ function ModelHealthPill({ health }: { health: ModelHealth }) {
 
 function computeModelHealth(deps: DeploymentData[]): ModelHealth {
   return deps.some((d) => d.status === "active") ? "online" : "offline";
+}
+
+/* ── Deploy progress ─────────────────────────────────────────────────────
+   A camera just given a model shows it being pushed, loaded and warmed up
+   before it counts as Active. Timed from when the deploy was committed. */
+
+/** One camera's deploy in flight. */
+export interface DeployJob {
+  startedAt: number;
+  durationMs: number;
+  /** How many cameras were deployed together with this one. */
+  batch: number;
+}
+
+export interface DeployProgress {
+  pct: number;
+  remainingSec: number;
+  label: string;
+}
+
+function deployProgress(job: DeployJob, now: number): DeployProgress {
+  const frac = Math.min(1, Math.max(0, (now - job.startedAt) / job.durationMs));
+  const pct = Math.round(frac * 100);
+  return {
+    pct,
+    remainingSec: Math.ceil(((1 - frac) * job.durationMs) / 1000),
+    label: pct < 35 ? "Pushing model bundle" : pct < 75 ? "Loading on edge device" : "Warming up",
+  };
+}
+
+/** Status cell while a camera's deploy is in flight. */
+function DeployingStatus({ progress }: { progress: DeployProgress }) {
+  return (
+    <div data-slot="deploying-status" className="flex w-36 flex-col gap-1">
+      <span className="inline-flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-primary-ink">
+        <LoaderCircle className="size-3 animate-spin" />
+        Deploying · {progress.pct}%
+      </span>
+      <Progress value={progress.pct} className="h-1" aria-label="Deploy progress" />
+      <span className="text-2xs text-muted-foreground">
+        {progress.label} · ~{progress.remainingSec}s
+      </span>
+    </div>
+  );
 }
 
 function StatusPill({ status }: { status: DeploymentStatus }) {
@@ -990,17 +1045,27 @@ export interface ModelAggregate {
   totalEvents: number;
   health: ModelHealth;
   deployments: DeploymentData[];
+  /** Cameras whose deploy is still in flight (not yet counted as Active). */
+  deploying?: number;
 }
 
 function HistoryView({
   deployments,
+  deploying = {},
+  now = 0,
   forcedState = "normal",
   onRetry,
 }: {
   deployments: DeploymentData[];
+  /** Deploys in flight, by deployment id. */
+  deploying?: Record<string, DeployJob>;
+  now?: number;
   forcedState?: DeployForcedState;
   onRetry?: () => void;
 }) {
+  const progressById: Record<string, DeployProgress> = Object.fromEntries(
+    Object.entries(deploying).map(([id, job]) => [id, deployProgress(job, now)])
+  );
   const navigate = useNavigate();
   const [search, setSearch] = React.useState("");
   const [healthFilter, setHealthFilter] = React.useState<ModelHealth | "all">("all");
@@ -1022,19 +1087,21 @@ function HistoryView({
           totalEvents: 0,
           health: "offline",
           deployments: [],
+          deploying: 0,
         };
         map.set(d.modelId, bucket);
       }
       bucket.totalCameras++;
       bucket.totalEvents += d.eventCount;
-      if (d.status === "active") bucket.active++;
+      if (deploying[d.id]) bucket.deploying = (bucket.deploying ?? 0) + 1;
+      else if (d.status === "active") bucket.active++;
       else if (d.status === "paused") bucket.paused++;
       else if (d.status === "failed") bucket.failed++;
       bucket.deployments.push(d);
     }
-    for (const b of map.values()) b.health = computeModelHealth(b.deployments);
+    for (const b of map.values()) b.health = computeModelHealth(b.deployments.filter((d) => !deploying[d.id]));
     return Array.from(map.values());
-  }, [deployments]);
+  }, [deployments, deploying]);
 
   const filteredModels = React.useMemo(() => {
     return models.filter((m) => {
@@ -1123,7 +1190,7 @@ function HistoryView({
                     <TruncatedText text={m.modelName} className="text-md font-bold text-foreground group-hover:text-primary-ink" />
                     <p className="font-mono text-2xs text-muted-foreground">{m.modelId}</p>
                   </div>
-                  <ModelHealthPill health={m.health} />
+                  <ModelHealthPill health={m.health} deploying={!!m.deploying} />
                 </div>
 
                 <div className="flex items-baseline gap-1.5">
@@ -1134,6 +1201,26 @@ function HistoryView({
                     camera{m.totalCameras === 1 ? "" : "s"} deployed
                   </span>
                 </div>
+
+                {(() => {
+                  // Deploys in flight on this model: one bar for all of them.
+                  const jobs = m.deployments.map((d) => progressById[d.id]).filter((p): p is DeployProgress => !!p);
+                  if (jobs.length === 0) return null;
+                  const pct = Math.round(jobs.reduce((t, p) => t + p.pct, 0) / jobs.length);
+                  const left = Math.max(...jobs.map((p) => p.remainingSec));
+                  return (
+                    <div data-slot="history-view-model-deploying" className="rounded-md border border-primary/30 bg-primary/5 px-2.5 py-2">
+                      <div className="flex items-center justify-between gap-2 text-2xs">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-primary-ink">
+                          <LoaderCircle className="size-3 animate-spin" />
+                          Deploying to {jobs.length} camera{jobs.length === 1 ? "" : "s"}
+                        </span>
+                        <span className="font-mono tabular-nums text-muted-foreground">{pct}% · ~{left}s</span>
+                      </div>
+                      <Progress value={pct} className="mt-1.5 h-1" aria-label={`${m.modelName} deploy progress`} />
+                    </div>
+                  );
+                })()}
 
                 <div className="grid grid-cols-3 gap-1.5 text-2xs">
                   <Stat label="Active"  value={m.active}  tone="success" />
@@ -1160,6 +1247,7 @@ function HistoryView({
       {drawerModel && (
         <ModelDeploymentsDrawer
           model={drawerModel}
+          deploying={progressById}
           onClose={() => setDrawerModelId(null)}
           onOpenCamera={(id) => navigate("/site/cameras", { state: { openCameraId: id } })}
         />
@@ -1185,10 +1273,13 @@ function Stat({ label, value, tone }: { label: string; value: number; tone: "suc
 
 export function ModelDeploymentsDrawer({
   model,
+  deploying = {},
   onClose,
   onOpenCamera,
 }: {
   model: ModelAggregate;
+  /** Progress of deploys still in flight, by deployment id. */
+  deploying?: Record<string, DeployProgress>;
   onClose: () => void;
   onOpenCamera: (cameraId: string) => void;
 }) {
@@ -1288,7 +1379,11 @@ export function ModelDeploymentsDrawer({
         </div>
       ),
     },
-    { key: "status", header: "STATUS", cell: (d) => <StatusPill status={d.status} /> },
+    {
+      key: "status",
+      header: "STATUS",
+      cell: (d) => (deploying[d.id] ? <DeployingStatus progress={deploying[d.id]} /> : <StatusPill status={d.status} />),
+    },
     {
       key: "events",
       header: "EVENTS",
@@ -1322,7 +1417,7 @@ export function ModelDeploymentsDrawer({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="mb-1.5">
-                <ModelHealthPill health={model.health} />
+                <ModelHealthPill health={model.health} deploying={!!model.deploying} />
               </div>
               <h2 className="text-lg font-bold leading-snug text-foreground">{model.modelName}</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">
@@ -1531,15 +1626,62 @@ export default function ModelDeploymentPage({
   const [tab, setTab] = React.useState<"deploy" | "history">("deploy");
   const [deployments, setDeployments] = React.useState<DeploymentData[]>(MOCK_DEPLOYMENTS);
 
+  /* Deploys in flight, by deployment id. Each camera takes its own time; when
+     the last one for a model lands, a toast says the model is live. */
+  const [deploying, setDeploying] = React.useState<Record<string, DeployJob>>({});
+  const [now, setNow] = React.useState(() => Date.now());
+  const deployingRef = React.useRef(deploying);
+  const deploymentsRef = React.useRef(deployments);
+  React.useEffect(() => {
+    deployingRef.current = deploying;
+    deploymentsRef.current = deployments;
+  });
+  const inFlight = Object.keys(deploying).length > 0;
+  React.useEffect(() => {
+    if (!inFlight) return;
+    const id = window.setInterval(() => {
+      const t = Date.now();
+      setNow(t);
+      const jobs = deployingRef.current;
+      const done = Object.keys(jobs).filter((k) => t >= jobs[k].startedAt + jobs[k].durationMs);
+      if (done.length === 0) return;
+      const left = Object.keys(jobs).filter((k) => !done.includes(k));
+      const byId = new Map(deploymentsRef.current.map((d) => [d.id, d]));
+      // Models with nothing left in flight are now live.
+      const finished = [...new Set(done.map((k) => byId.get(k)?.modelId))].filter(
+        (mid): mid is string => !!mid && !left.some((k) => byId.get(k)?.modelId === mid)
+      );
+      for (const mid of finished) {
+        const last = done.find((k) => byId.get(k)?.modelId === mid) as string;
+        const n = jobs[last].batch;
+        toast.success(`${byId.get(last)?.modelName ?? mid} deployed`, {
+          description: `Live on ${n} camera${n === 1 ? "" : "s"}.`,
+        });
+      }
+      setDeploying((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !done.includes(k))));
+    }, 400);
+    return () => window.clearInterval(id);
+  }, [inFlight]);
+
   function handleCommit(newRecords: DeploymentData[]) {
     setDeployments((prev) => [...newRecords, ...prev]);
     setTab("history");
-    toast.success(
-      newRecords.length === 1
-        ? `${newRecords[0].modelName} deployed`
-        : `${newRecords.length} models deployed`,
-      { description: "View status in the History tab." }
-    );
+    // Cameras that are online start deploying; offline ones wait (Pending).
+    const t = Date.now();
+    const live = newRecords.filter((r) => r.status === "active");
+    setDeploying((prev) => ({
+      ...prev,
+      ...Object.fromEntries(live.map((r, i) => [r.id, { startedAt: t, durationMs: 9000 + i * 2500, batch: live.length }])),
+    }));
+    setNow(t);
+    const name = newRecords[0]?.modelName ?? "Model";
+    if (live.length > 0) {
+      toast.message(`Deploying ${name}`, {
+        description: `To ${live.length} camera${live.length === 1 ? "" : "s"} — follow progress on its card in Models.`,
+      });
+    } else {
+      toast.message(`${name} queued`, { description: "It deploys when the cameras come back online." });
+    }
   }
 
   return (
@@ -1571,7 +1713,7 @@ export default function ModelDeploymentPage({
       {tab === "deploy" ? (
         <DeployWizard onCommit={handleCommit} forcedState={forcedState} onRetry={onRetry} />
       ) : (
-        <HistoryView deployments={deployments} forcedState={forcedState} onRetry={onRetry} />
+        <HistoryView deployments={deployments} deploying={deploying} now={now} forcedState={forcedState} onRetry={onRetry} />
       )}
     </div>
   );

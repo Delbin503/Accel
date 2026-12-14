@@ -505,31 +505,33 @@ function CategoryChip({ category }: { category: ModelCategory }) {
 
 /* ── Create model modal ──────────────────────────────────────────────────── */
 
-/* Reusable upload dropzone — filename entry stands in for a real file picker. */
-function UploadDropzone({
-  value,
-  onChange,
-  primary,
-  hint,
-  placeholder,
-  invalid,
-}: {
-  value: string;
-  onChange: (v: string) => void;
+/* Reusable upload dropzone — filename entry stands in for a real file picker.
+   `multiple` takes any number of files (e.g. Re-ID perception models). */
+type UploadDropzoneProps = {
   primary: React.ReactNode;
   hint: string;
   placeholder: string;
   invalid?: boolean;
-}) {
+} & (
+  | { multiple?: false; value: string; onChange: (v: string) => void }
+  | { multiple: true; value: string[]; onChange: (v: string[]) => void }
+);
+
+function UploadDropzone(props: UploadDropzoneProps) {
+  const { primary, hint, placeholder, invalid } = props;
   const inputRef = React.useRef<HTMLInputElement>(null);
   const accept = `.${placeholder.split(".").pop()}`;
+  const files = props.multiple ? props.value : props.value ? [props.value] : [];
+  const setFiles = (next: string[]) => (props.multiple ? props.onChange(next) : props.onChange(next[0] ?? ""));
 
   function pick() {
     inputRef.current?.click();
   }
-  function handleFiles(files: FileList | null) {
-    const f = files?.[0];
-    if (f) onChange(f.name);
+  function handleFiles(list: FileList | null) {
+    const names = Array.from(list ?? []).map((f) => f.name);
+    if (names.length === 0) return;
+    // Multiple: add new names, skipping ones already listed. Single: replace.
+    setFiles(props.multiple ? [...files, ...names.filter((n) => !files.includes(n))] : [names[0]]);
   }
 
   return (
@@ -554,30 +556,38 @@ function UploadDropzone({
       )}
     >
       <UploadCloud className="size-7 text-muted-foreground" />
-      {value ? (
-        <div className="flex max-w-full items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1">
-          <span className="truncate font-mono text-sm text-foreground">{value}</span>
-          <Button variant="ghost" size="icon-xs"
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onChange("");
-            }}
-            aria-label="Remove file"
-            className="border-0 flex size-4 flex-shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-severity-critical"
-          >
-            <X className="size-3.5" />
-          </Button>
+      {files.length > 0 && (
+        <div className="flex max-w-full flex-wrap justify-center gap-1.5">
+          {files.map((f) => (
+            <div key={f} className="flex max-w-full items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1">
+              <span className="truncate font-mono text-sm text-foreground">{f}</span>
+              <Button variant="ghost" size="icon-xs"
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setFiles(files.filter((x) => x !== f));
+                }}
+                aria-label={`Remove ${f}`}
+                className="border-0 flex size-4 flex-shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-severity-critical"
+              >
+                <X className="size-3.5" />
+              </Button>
+            </div>
+          ))}
         </div>
-      ) : (
-        <p className="text-center text-sm text-muted-foreground">{primary}</p>
       )}
+      {files.length === 0 ? (
+        <p className="text-center text-sm text-muted-foreground">{primary}</p>
+      ) : props.multiple ? (
+        <p className="text-center text-sm text-muted-foreground">Click or drop to add more</p>
+      ) : null}
       <p className="text-center text-xs text-muted-foreground">{hint}</p>
       {/* eslint-disable-next-line no-restricted-syntax -- hidden file input, no visible UI */}
       <input
         ref={inputRef}
         type="file"
         accept={accept}
+        multiple={props.multiple}
         className="hidden"
         onChange={(e) => handleFiles(e.target.files)}
       />
@@ -720,12 +730,16 @@ export function AddStepModal({
   const [label, setLabel] = React.useState(initial?.label ?? "Model_12");
   const [modelFile, setModelFile] = React.useState(initial?.modelFile ?? "");
   const [manifestFile, setManifestFile] = React.useState(initial?.manifestFile ?? "");
+  const [detectorFile, setDetectorFile] = React.useState(initial?.detectorFile ?? "");
+  const [perceptionFiles, setPerceptionFiles] = React.useState<string[]>(initial?.perceptionFiles ?? []);
   const [batchSize, setBatchSize] = React.useState(String(initial?.batchSize ?? DEFAULT_BATCH_SIZE));
   const [errors, setErrors] = React.useState<{
     actionLabel?: string;
     label?: string;
     modelFile?: string;
     manifestFile?: string;
+    detectorFile?: string;
+    perceptionFiles?: string;
     batchSize?: string;
   }>({});
 
@@ -745,6 +759,8 @@ export function AddStepModal({
         actionLabel,
         modelFile: modelFile.trim(),
         manifestFile: manifestFile.trim(),
+        detectorFile: detectorFile.trim(),
+        perceptionFiles,
         batchSize: Number(batchSize),
       });
   });
@@ -768,12 +784,16 @@ export function AddStepModal({
       label?: string;
       modelFile?: string;
       manifestFile?: string;
+      detectorFile?: string;
+      perceptionFiles?: string;
       batchSize?: string;
     } = {};
     if (!actionLabel.trim()) next.actionLabel = "Action label is required.";
     if (!label.trim()) next.label = "Model title is required.";
     if (!modelFile.trim()) next.modelFile = "Upload a model file.";
     if (!manifestFile.trim()) next.manifestFile = "Upload a manifest file.";
+    if (!detectorFile.trim()) next.detectorFile = "Upload the detector file.";
+    if (perceptionFiles.length === 0) next.perceptionFiles = "Upload at least one perception file.";
     const batch = Number(batchSize);
     if (!batchSize.trim() || !Number.isInteger(batch) || batch < BATCH_SIZE_MIN || batch > BATCH_SIZE_MAX) {
       next.batchSize = `Enter a whole number between ${BATCH_SIZE_MIN} and ${BATCH_SIZE_MAX}.`;
@@ -796,8 +816,8 @@ export function AddStepModal({
           title={uploading ? "Uploading model" : isEdit ? "Edit Step" : "Add New Step"}
           description={
             uploading
-              ? "Validating the model bundle and manifest. This can take a moment."
-              : "Define what the AI should verify at this step, then upload its model and manifest."
+              ? "Validating the model bundle, manifest, detector and perception files. This can take a moment."
+              : "Define what the AI should verify at this step, then upload its model, manifest, detector and perception files."
           }
         />
 
@@ -814,11 +834,11 @@ export function AddStepModal({
             <Progress value={progress} />
 
             <ul className="space-y-1.5">
-              {[modelFile.trim(), manifestFile.trim()].map((f, i) => {
+              {[modelFile.trim(), manifestFile.trim(), detectorFile.trim(), ...perceptionFiles].map((f, i) => {
                 // Manifest is small, so mark it done first; the model bundle trails.
                 // Compared against the *displayed* percent so a row never reads
                 // "Uploading…" while the header already shows 100%.
-                const doneAt = i === 0 ? 100 : i === 1 ? 55 : 35;
+                const doneAt = i === 0 ? 100 : i === 1 ? 35 : Math.min(95, 40 + (i - 2) * 15);
                 const done = pct >= doneAt;
                 return (
                   <li key={f} className="flex items-center gap-2 text-sm">
@@ -911,6 +931,47 @@ export function AddStepModal({
             />
             {errors.manifestFile && (
               <p className="mt-1 text-xs text-severity-critical">{errors.manifestFile}</p>
+            )}
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-base font-semibold text-foreground">
+              Detector File
+            </label>
+            <UploadDropzone
+              value={detectorFile}
+              onChange={(v) => {
+                setDetectorFile(v);
+                if (errors.detectorFile) setErrors((p) => ({ ...p, detectorFile: undefined }));
+              }}
+              primary={<>Upload the <span className="font-semibold text-foreground">detector file</span> or drag and drop</>}
+              placeholder="detector.onnx"
+              hint={`One file only. Accepted: ${MODEL_FILE_EXTS}. Max file size 1 GB.`}
+              invalid={!!errors.detectorFile}
+            />
+            {errors.detectorFile && (
+              <p className="mt-1 text-xs text-severity-critical">{errors.detectorFile}</p>
+            )}
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-base font-semibold text-foreground">
+              Perception Files
+            </label>
+            <UploadDropzone
+              multiple
+              value={perceptionFiles}
+              onChange={(v) => {
+                setPerceptionFiles(v);
+                if (errors.perceptionFiles) setErrors((p) => ({ ...p, perceptionFiles: undefined }));
+              }}
+              primary={<>Upload one or more <span className="font-semibold text-foreground">perception files</span> or drag and drop</>}
+              placeholder="perception.onnx"
+              hint={`One or more files. Accepted: ${MODEL_FILE_EXTS}. Max file size 1 GB each.`}
+              invalid={!!errors.perceptionFiles}
+            />
+            {errors.perceptionFiles && (
+              <p className="mt-1 text-xs text-severity-critical">{errors.perceptionFiles}</p>
             )}
           </div>
 
@@ -1256,6 +1317,11 @@ function SequenceItem({
         <p className="font-mono text-xs text-muted-foreground">
           {step.modelFile} · batch {step.batchSize}
         </p>
+        {(step.detectorFile || step.perceptionFiles?.length) && (
+          <p className="truncate font-mono text-xs text-muted-foreground">
+            {[step.detectorFile && `detector ${step.detectorFile}`, step.perceptionFiles?.length && `${step.perceptionFiles.length} perception`].filter(Boolean).join(" · ")}
+          </p>
+        )}
       </div>
       <FileTypeBadge fileName={step.modelFile} />
       {editable && (

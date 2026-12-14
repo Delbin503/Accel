@@ -80,6 +80,13 @@ import { MOCK_MODELS } from "@/mocks/modelManagement";
 import { MOCK_RULES } from "@/mocks/rulesLibrary";
 import { MOCK_VLMS, MOCK_PAST_ANALYSES, buildFindings } from "@/mocks/runAnalysis";
 import { exportRunAnalysisPdf } from "./runAnalysisReport";
+import {
+  ANALYSIS_DURATION_MS,
+  ANALYSIS_STAGES,
+  analysisProgress,
+  useAnalysisRunStore,
+  type AnalysisOutcome,
+} from "@/stores/useAnalysisRunStore";
 import type { ModelData } from "@/types/modelManagement";
 import type { RuleData, RuleSeverity } from "@/types/rules";
 import type {
@@ -1238,13 +1245,8 @@ function unifiedFindings(runs: ModelRun[]): UnifiedFinding[] {
 
 /* ── Analyzing progress stages ───────────────────────────────────────────── */
 
-const ANALYZING_STAGES: { label: string; pct: number; etaSec: number }[] = [
-  { label: "Uploading footage to processing pipeline…", pct: 15,  etaSec: 32 },
-  { label: "Initializing model inference engine…",      pct: 35,  etaSec: 24 },
-  { label: "Scanning frames & extracting detections…",  pct: 60,  etaSec: 16 },
-  { label: "Generating VLM reasoning narrative…",       pct: 85,  etaSec: 8  },
-  { label: "Finalising scores & compiling report…",     pct: 100, etaSec: 3  },
-];
+/* The pipeline stages and their timing live in useAnalysisRunStore: a run keeps
+   going while the user works in other modules. */
 
 /* ── Run Analysis quota & token economics (prototype pricing) ────────────── */
 
@@ -1359,9 +1361,8 @@ function formatEta(sec: number): string {
   return `~${m}m ${s.toString().padStart(2, "0")}s remaining`;
 }
 
-function AnalysisLoadingScreen({ stage, onCancel }: { stage: number; onCancel: () => void }) {
-  const idx = Math.min(stage, ANALYZING_STAGES.length - 1);
-  const current = ANALYZING_STAGES[idx];
+function AnalysisLoadingScreen({ progress, onCancel }: { progress: ReturnType<typeof analysisProgress>; onCancel: () => void }) {
+  const idx = progress.stage;
   /**
    * How long the whole run is expected to take.
    *
@@ -1369,7 +1370,7 @@ function AnalysisLoadingScreen({ stage, onCancel }: { stage: number; onCancel: (
    * nothing has happened yet, so "remaining" and "total" are the same number
    * there. One source, so the two readouts below can never disagree.
    */
-  const totalSec = ANALYZING_STAGES[0].etaSec;
+  const totalSec = ANALYSIS_STAGES[0].etaSec;
 
   return (
     <div className="space-y-5">
@@ -1386,20 +1387,20 @@ function AnalysisLoadingScreen({ stage, onCancel }: { stage: number; onCancel: (
           <div className="size-12 animate-spin rounded-full border-2 border-primary/25 border-t-primary" />
           <div className="text-center">
             <p className="text-md font-bold text-foreground">Analysing your footage</p>
-            <p className="mt-1 text-sm text-muted-foreground">{current.label}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{progress.label}</p>
           </div>
 
           <div className="w-full">
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
               <div
                 className="h-full rounded-full bg-primary transition-all duration-700"
-                style={{ width: `${current.pct}%` }}
+                style={{ width: `${progress.pct}%` }}
               />
             </div>
             <div className="mt-2 flex justify-between font-mono text-2xs text-muted-foreground">
-              <span>{current.pct}%</span>
+              <span>{progress.pct}%</span>
               <span>
-                Stage {idx + 1} of {ANALYZING_STAGES.length}
+                Stage {idx + 1} of {ANALYSIS_STAGES.length}
               </span>
             </div>
           </div>
@@ -1422,7 +1423,7 @@ function AnalysisLoadingScreen({ stage, onCancel }: { stage: number; onCancel: (
             <div className="flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1.5">
               <Clock className="size-3 text-muted-foreground" />
               <span className="font-mono text-xs text-muted-foreground">
-                <strong className="text-foreground">{formatEta(current.etaSec)}</strong>
+                <strong className="text-foreground">{formatEta(progress.remainingSec)}</strong>
               </span>
             </div>
           </div>
@@ -1432,8 +1433,9 @@ function AnalysisLoadingScreen({ stage, onCancel }: { stage: number; onCancel: (
             Cancel Analysis
           </Button>
 
-          <p className="text-center text-2xs text-muted-foreground/60">
-            This typically takes a few seconds. Leaving this page won't stop the run.
+          <p className="text-center text-2xs text-muted-foreground">
+            You can carry on in other modules — the run keeps going. Its progress shows under the
+            notification bell, and you'll get a notification when it's done.
           </p>
         </div>
       </div>
@@ -1521,6 +1523,15 @@ function AnalysisFailedScreen({
 /* ─── Page ──────────────────────────────────────────────────────────────── */
 /* ───────────────────────────────────────────────────────────────────────── */
 
+/** What a background run hands back to the page. */
+type FinishedRun = { modelRuns: ModelRun[]; newRun: PastAnalysis };
+
+/** A run that finished and the page hasn't taken in yet. */
+function finishedRun(): FinishedRun | null {
+  const r = useAnalysisRunStore.getState().run;
+  return r && r.status === "done" && !r.collected ? (r.payload as FinishedRun) : null;
+}
+
 export default function RunAnalysisPage({
   forcedState = "normal",
   onRetry,
@@ -1530,32 +1541,54 @@ export default function RunAnalysisPage({
   onRetry?: () => void;
 } = {}) {
   const [tab, setTab] = React.useState<"analysis" | "history">("analysis");
+  /* A run that finished while the user was in another module. */
+  const [initialFinished] = React.useState(finishedRun);
+  const initialFailed = initialFinished?.newRun.runState === "failed";
 
   // Flow state
-  const [flowStep, setFlowStep] = React.useState<FlowStep>("select");
+  // Back on the page while a run is going (or just finished): show it.
+  const [flowStep, setFlowStep] = React.useState<FlowStep>(() => {
+    const r = useAnalysisRunStore.getState().run;
+    return r && (r.status === "running" || !r.collected) ? "result" : "select";
+  });
   const [selectedModelIds, setSelectedModelIds] = React.useState<string[]>([]);
   const [analysisName, setAnalysisName] = React.useState("");
   const [uploadedFile, setUploadedFile] = React.useState<{ name: string; size: string; durationSec: number } | null>(null);
-  const [selectedVlmId, setSelectedVlmId] = React.useState<string | null>(MOCK_VLMS[0]?.id ?? null);
+  const [selectedVlmId, setSelectedVlmId] = React.useState<string | null>(initialFinished?.newRun.vlmId ?? MOCK_VLMS[0]?.id ?? null);
 
   /* Run Analysis quota — 10 free trial minutes (tracked in seconds), then top up with token credits (10 tokens/min). */
   const [freeSecondsRemaining, setFreeSecondsRemaining] = React.useState(FREE_TRIAL_SECONDS);
   const [tokenBalance, setTokenBalance] = React.useState(0);
   const [totalTokensPurchased, setTotalTokensPurchased] = React.useState(0);
   const [purchaseOpen, setPurchaseOpen] = React.useState(false);
-  const [currentModelRuns, setCurrentModelRuns] = React.useState<ModelRun[] | null>(null);
-  const [completedToast, setCompletedToast] = React.useState(false);
+  const [currentModelRuns, setCurrentModelRuns] = React.useState<ModelRun[] | null>(
+    initialFinished && !initialFailed ? initialFinished.modelRuns : null
+  );
+  const [completedToast, setCompletedToast] = React.useState(!!initialFinished && !initialFailed);
 
   // Analysis loading flow (Fix #5)
-  const [isAnalyzing, setIsAnalyzing] = React.useState(false);
-  const [analyzingStage, setAnalyzingStage] = React.useState(0);
-  const [currentRunId, setCurrentRunId] = React.useState<string | null>(null);
-  const [currentFailure, setCurrentFailure] = React.useState<RunFailure | null>(null);
-  const pendingRunRef = React.useRef<{ modelRuns: ModelRun[]; newRun: PastAnalysis } | null>(null);
-  const currentRunIdRef = React.useRef<string | null>(null);
+  /* The run itself lives in useAnalysisRunStore so it outlives this page. */
+  const bgRun = useAnalysisRunStore((s) => s.run);
+  const isAnalyzing = bgRun?.status === "running";
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    if (!isAnalyzing) return;
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [isAnalyzing]);
+  const progress = analysisProgress(bgRun ?? { startedAt: now, durationMs: ANALYSIS_DURATION_MS }, now);
+  const [currentRunId, setCurrentRunId] = React.useState<string | null>(initialFinished?.newRun.id ?? null);
+  const [currentFailure, setCurrentFailure] = React.useState<RunFailure | null>(
+    initialFailed ? initialFinished?.newRun.failure ?? null : null
+  );
+  const currentRunIdRef = React.useRef<string | null>(initialFinished?.newRun.id ?? null);
 
   // Past analyses (history)
-  const [pastAnalyses, setPastAnalyses] = React.useState<PastAnalysis[]>(MOCK_PAST_ANALYSES);
+  const [pastAnalyses, setPastAnalyses] = React.useState<PastAnalysis[]>(() => [
+    ...(initialFinished ? [initialFinished.newRun] : []),
+    ...(useAnalysisRunStore.getState().history as PastAnalysis[]),
+    ...MOCK_PAST_ANALYSES,
+  ]);
   const [viewingPastId, setViewingPastId] = React.useState<string | null>(null);
 
   // Selector filters (step 1)
@@ -1608,20 +1641,16 @@ export default function RunAnalysisPage({
     setSelectedVlmId(null);
     setCurrentModelRuns(null);
     setCompletedToast(false);
-    setIsAnalyzing(false);
-    setAnalyzingStage(0);
     setCurrentRunId(null);
     setCurrentFailure(null);
     currentRunIdRef.current = null;
-    pendingRunRef.current = null;
   }
 
   function handleCancelAnalysis() {
-    setIsAnalyzing(false);
-    setAnalyzingStage(0);
+    useAnalysisRunStore.getState().cancel();
     setCurrentFailure(null);
-    pendingRunRef.current = null;
-    setFlowStep("upload");
+    // Coming back mid-run, the upload form is empty — start from the top.
+    setFlowStep(uploadedFile ? "upload" : "select");
   }
 
   // Probability that a freshly triggered run technically fails mid-pipeline.
@@ -1722,14 +1751,37 @@ export default function RunAnalysisPage({
       modelRuns,
     };
 
-    pendingRunRef.current = { modelRuns, newRun };
+    // What the completion toast / notification will say, wherever the user is.
+    const failed = failedCount(modelRuns);
+    const outcome: AnalysisOutcome = allCrashed
+      ? { tone: "error", title: "Analysis failed", description: `${newRun.name} · ${newRun.failure?.reason ?? "Run aborted mid-flow."}` }
+      : rollup === "passed"
+        ? {
+            tone: "success",
+            title: "Analysis completed",
+            description: modelRuns.length > 1 ? `${newRun.name} · all ${modelRuns.length} checks passed` : `${newRun.name} · score ${lead.score}`,
+          }
+        : {
+            tone: "warning",
+            title: rollup === "mixed" ? "Analysis completed — mixed result" : "Analysis completed — checks failed",
+            description: `${newRun.name} · ${failed} of ${modelRuns.length} check${modelRuns.length === 1 ? "" : "s"} failed`,
+          };
+
+    useAnalysisRunStore.getState().start({
+      id: newRun.id,
+      name: newRun.name,
+      models: modelRuns.length,
+      durationMs: ANALYSIS_DURATION_MS,
+      outcome,
+      payload: { modelRuns, newRun },
+    });
+    setNow(Date.now());
     setFlowStep("result");
-    setAnalyzingStage(0);
     setCompletedToast(false);
     setCurrentModelRuns(null);
-    setIsAnalyzing(true);
+    setCurrentFailure(null);
     toast.message("Analysis started", {
-      description: `${newRun.name} \u00b7 ${modelRuns.length} model${modelRuns.length === 1 ? "" : "s"}`,
+      description: `${newRun.name} \u00b7 ${modelRuns.length} model${modelRuns.length === 1 ? "" : "s"} · you can keep working elsewhere`,
     });
   }
 
@@ -1739,7 +1791,7 @@ export default function RunAnalysisPage({
   }
 
   function handleSetVerdict(verdict: AnalysisVerdict) {
-    const target = pendingRunRef.current?.newRun.id ?? currentRunIdRef.current;
+    const target = currentRunIdRef.current;
     if (!target) return;
     const now = new Date();
     setPastAnalyses((prev) =>
@@ -1756,56 +1808,27 @@ export default function RunAnalysisPage({
     );
   }
 
-  // Drive the analyzing progress stages
+  /* A run that finishes while this page is open is taken into history and
+     shown. (One that finished while the user was elsewhere was read in when
+     the page first rendered.) The bell's watcher toasts either way. */
   React.useEffect(() => {
-    if (!isAnalyzing) return;
-    const stageMs = 850;
-    const id = window.setInterval(() => {
-      setAnalyzingStage((s) => {
-        if (s >= ANALYZING_STAGES.length - 1) {
-          window.clearInterval(id);
-          const pending = pendingRunRef.current;
-          if (pending) {
-            setPastAnalyses((p) => [pending.newRun, ...p]);
-            setCurrentRunId(pending.newRun.id);
-            currentRunIdRef.current = pending.newRun.id;
-
-            if (pending.newRun.runState === "failed") {
-              setCurrentFailure(pending.newRun.failure ?? null);
-              setCurrentModelRuns(null);
-              setCompletedToast(false);
-              toast.error("Analysis failed", {
-                description: pending.newRun.failure?.reason ?? "Run aborted mid-flow.",
-              });
-            } else {
-              setCurrentModelRuns(pending.modelRuns);
-              setCurrentFailure(null);
-              setCompletedToast(true);
-              const rollup = rollupStatus(pending.modelRuns);
-              const failed = failedCount(pending.modelRuns);
-              const many = pending.modelRuns.length > 1;
-              if (rollup === "passed") {
-                toast.success("Analysis completed", {
-                  description: many
-                    ? `${pending.newRun.name} · all ${pending.modelRuns.length} checks passed`
-                    : `${pending.newRun.name} · score ${pending.modelRuns[0].score}`,
-                });
-              } else {
-                toast.message(rollup === "mixed" ? "Analysis completed — mixed result" : "Analysis completed — checks failed", {
-                  description: `${pending.newRun.name} · ${failed} of ${pending.modelRuns.length} check${pending.modelRuns.length === 1 ? "" : "s"} failed`,
-                });
-              }
-            }
-            pendingRunRef.current = null;
-          }
-          setIsAnalyzing(false);
-          return s;
-        }
-        return s + 1;
-      });
-    }, stageMs);
-    return () => window.clearInterval(id);
-  }, [isAnalyzing]);
+    if (initialFinished) useAnalysisRunStore.getState().collect(initialFinished.newRun);
+    return useAnalysisRunStore.subscribe((st, prev) => {
+      const r = st.run;
+      if (!r || r.status !== "done" || r.collected || prev.run?.status === "done") return;
+      const { modelRuns, newRun } = r.payload as FinishedRun;
+      setPastAnalyses((p) => (p.some((a) => a.id === newRun.id) ? p : [newRun, ...p]));
+      setCurrentRunId(newRun.id);
+      currentRunIdRef.current = newRun.id;
+      setTab("analysis");
+      setFlowStep("result");
+      const failed = newRun.runState === "failed";
+      setCurrentFailure(failed ? newRun.failure ?? null : null);
+      setCurrentModelRuns(failed ? null : modelRuns);
+      setCompletedToast(!failed);
+      useAnalysisRunStore.getState().collect(newRun);
+    });
+  }, [initialFinished]);
 
   /* ─── Render ─── */
 
@@ -1856,7 +1879,7 @@ export default function RunAnalysisPage({
             onOpenPurchase={() => setPurchaseOpen(true)}
           />
         ) : isAnalyzing ? (
-          <AnalysisLoadingScreen stage={analyzingStage} onCancel={handleCancelAnalysis} />
+          <AnalysisLoadingScreen progress={progress} onCancel={handleCancelAnalysis} />
         ) : currentFailure ? (
           <AnalysisFailedScreen
             failure={currentFailure}
@@ -1866,7 +1889,7 @@ export default function RunAnalysisPage({
             onShowHistory={() => setTab("history")}
           />
         ) : !currentModelRuns ? (
-          <AnalysisLoadingScreen stage={analyzingStage} onCancel={handleCancelAnalysis} />
+          <AnalysisLoadingScreen progress={progress} onCancel={handleCancelAnalysis} />
         ) : (
           <ResultStep
             modelRuns={currentModelRuns}

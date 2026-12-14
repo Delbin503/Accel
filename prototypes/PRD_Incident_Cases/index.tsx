@@ -21,6 +21,10 @@ import { TesterShell } from "../_shared/TesterShell";
 import IncidentCaseDetailPage from "@/pages/incident-cases/detail";
 import { PrototypeHandoff } from "../_shared/PrototypeHandoff";
 import { protoStart } from "../_shared/protoRoutes";
+import { restoreCarriedCases } from "../_shared/handoffCases";
+
+/* A case raised on another prototype (the dashboard's Re-ID map) arrives through sessionStorage. */
+restoreCarriedCases();
 
 /* PROTOTYPE-ONLY: floating state tester — bottom-right (left of the back-to-top
    button), low opacity, reveals on hover. Excluded when promoting to src. */

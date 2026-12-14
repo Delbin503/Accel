@@ -3,9 +3,8 @@ import { Button } from "@accel/ui/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
 import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from "@accel/ui/components/shared/Modal";
 import { cn } from "@accel/ui/lib/utils";
-import { cameraPose } from "./calibrationGeometry";
 import { mapLabel, type ReidMap } from "./reidMaps";
-import { TRAIL_SEC, trackWhere, zonesFor, type TrackState } from "./weaponTracks";
+import { TRAIL_SEC, trackMapFrame, trackWhere, type TrackState } from "./weaponTracks";
 import { ItemButton } from "@accel/ui/components/ui/item";
 
 /* Re-ID tracking — the Live Monitoring pieces.
@@ -19,10 +18,15 @@ import { ItemButton } from "@accel/ui/components/ui/item";
 
 /* ── Map drawing ──────────────────────────────────────────────────────── */
 
-/* Every weapon is drawn in the critical red and named by a label chip, so the
-   map reads the same with one weapon or ten. Picking one sets it apart: its
-   trail goes solid, a target ring frames it, its chip fills, its camera's zone
-   lights up, and every other weapon fades back. */
+/* The map is ONE floor, drawn as a floor plan: a metre grid, the area the
+   cameras cover as one flat shade (overlapping views don't stack into what
+   looks like extra floors), each camera's own view as a dashed outline with
+   sightlines back to the camera that sees it.
+
+   Weapons are coloured by what they mean: unregistered (no match on the
+   weapon register) in critical red, registered in neutral grey. Picking
+   weapons sets them apart — solid trail, target brackets, filled chip, their
+   camera's view outlined — and fades the rest. Any number can be picked. */
 
 interface Box {
   x: number;
@@ -93,34 +97,17 @@ export function TrackMap({
   focusId: string | null;
   /** Several selected weapons at once (the dashboard's map); wins over `focusId` when given. */
   focusIds?: string[];
-  /** The zone to light up; defaults to the selected weapon's camera. */
+  /** The zone to light up; defaults to the selected weapons' cameras. */
   highlightCameraId?: string | null;
   size: "mini" | "full";
-  /** People in each camera's zone; drawn under the camera label when given. */
+  /** People in each camera's zone; drawn in the zone when given. */
   persons?: Record<string, number>;
   onPick?: (trackId: string) => void;
 }) {
-  const full = size === "full";
-  const W = full ? 1000 : 320;
-  const H = full ? 620 : 210;
-  const PAD = full ? 60 : 18;
-  const zones = zonesFor(map);
-  const poses = full ? map.cameraIds.map((c) => ({ id: c, pose: cameraPose(c) })) : [];
-
-  const pts = [
-    ...Object.values(zones).flat(),
-    ...poses.map((p) => ({ x: p.pose.x, y: p.pose.y })),
-  ];
-  if (pts.length === 0) return null;
-  const xs = pts.map((p) => p.x);
-  const ys = pts.map((p) => p.y);
-  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const scale = Math.min((W - PAD * 2) / Math.max(1, maxX - minX), (H - PAD * 2) / Math.max(1, maxY - minY));
-  const offX = (W - (maxX - minX) * scale) / 2;
-  const offY = (H - (maxY - minY) * scale) / 2;
-  const px = (x: number) => offX + (x - minX) * scale;
+  const frame = trackMapFrame(map, size);
+  if (!frame) return null;
+  const { full, W, H, zones, poses, minX, maxX, minY, maxY, scale, offX, offY, px, py } = frame;
   const mapMid = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
-  const py = (y: number) => H - (offY + (y - minY) * scale);
 
   const selected = new Set(focusIds ?? (focusId ? [focusId] : []));
   const isSel = (st: TrackState) => selected.has(st.track.id);
@@ -129,8 +116,16 @@ export function TrackMap({
   /* The zones to light up: the given camera, else every selected weapon's camera. */
   const litCameras = new Set(highlightCameraId ? [highlightCameraId] : focusedList.flatMap((st) => (st.cameraId ? [st.cameraId] : [])));
 
-  // Camera labels and headcounts, in screen space — drawn, and kept clear of weapon labels.
-  const camFs = full ? 22 : 11;
+  /* Metre grid over the whole drawing, a stronger line every 5 m. */
+  const gx0 = Math.floor(minX - offX / scale);
+  const gx1 = Math.ceil(minX + (W - offX) / scale);
+  const gy0 = Math.floor(minY - offY / scale);
+  const gy1 = Math.ceil(minY + (H - offY) / scale);
+  const gridX = Array.from({ length: Math.max(0, gx1 - gx0 + 1) }, (_, i) => gx0 + i);
+  const gridY = Array.from({ length: Math.max(0, gy1 - gy0 + 1) }, (_, i) => gy0 + i);
+
+  // Zone marks in screen space: the camera label (mini only — the full map labels the camera itself) and the headcount.
+  const camFs = 11;
   const zoneMarks = map.cameraIds.flatMap((c) => {
     const z = zones[c];
     if (!z || z.length < 3) return [];
@@ -141,17 +136,37 @@ export function TrackMap({
     const far = z.reduce((best, m) => (Math.hypot(m.x - mapMid.x, m.y - mapMid.y) > Math.hypot(best.x - mapMid.x, best.y - mapMid.y) ? m : best), z[0]);
     return [{ id: c, zone: z, lx: px(cx), ly: py(cy), hx: px(cx + (far.x - cx) * 0.6), hy: py(cy + (far.y - cy) * 0.6) }];
   });
-  const obstacles: Box[] = zoneMarks.flatMap((m) => {
-    const lw = camFs * 0.62 * m.id.replace("Cam-", "C").length;
-    const label = { x: m.lx - lw / 2, y: m.ly - camFs / 2, w: lw, h: camFs };
-    return persons ? [label, full ? { x: m.hx - 22, y: m.hy - 10, w: 40, h: 16 } : { x: m.hx - 12, y: m.hy - 6, w: 20, h: 10 }] : [label];
+
+  /* Each camera's sightlines: to the two corners of its view furthest apart as
+     seen from the camera, so the view reads as that camera's cone. */
+  const sightlines = poses.flatMap(({ id, pose }) => {
+    const z = zones[id];
+    if (!z || z.length < 3) return [];
+    const look = Math.atan2(pose.dy, pose.dx);
+    const rel = (m: { x: number; y: number }) => {
+      let a = Math.atan2(m.y - pose.y, m.x - pose.x) - look;
+      while (a > Math.PI) a -= Math.PI * 2;
+      while (a < -Math.PI) a += Math.PI * 2;
+      return a;
+    };
+    const sorted = [...z].sort((a, b) => rel(a) - rel(b));
+    return [{ id, from: { x: px(pose.x), y: py(pose.y) }, ends: [sorted[0], sorted[sorted.length - 1]].map((m) => ({ x: px(m.x), y: py(m.y) })) }];
   });
 
-  // Weapon labels: the selected one first, so it gets the best spot.
+  const obstacles: Box[] = [
+    ...zoneMarks.flatMap((m) => {
+      const head = persons ? [full ? { x: m.hx - 22, y: m.hy - 10, w: 40, h: 16 } : { x: m.hx - 12, y: m.hy - 6, w: 20, h: 10 }] : [];
+      const lw = camFs * 0.62 * m.id.replace("Cam-", "C").length;
+      return full ? head : [{ x: m.lx - lw / 2, y: m.ly - camFs / 2, w: lw, h: camFs }, ...head];
+    }),
+    ...poses.map(({ pose }) => ({ x: px(pose.x) - 30, y: py(pose.y) - 12, w: 60, h: 40 })),
+  ];
+
+  // Weapon labels: the selected ones first, so they get the best spots.
   const fs = full ? 14 : 9;
-  const chipText = (st: TrackState) => (full || isSel(st)) && st.cameraId ? `${st.track.id} · ${st.cameraId}` : st.track.id;
+  const chipText = (st: TrackState) => (isSel(st) && st.cameraId ? `${st.track.id} · ${st.cameraId}` : st.track.id);
   const dotR = (st: TrackState) => (isSel(st) ? (full ? 8 : 5) : full ? 6 : 4);
-  const order = [...states].sort((a, b) => Number(isSel(b)) - Number(isSel(a)));
+  const order = [...states].sort((a, b) => Number(isSel(b)) - Number(isSel(a)) || Number(!b.track.weapon) - Number(!a.track.weapon));
   const labels = placeLabels(
     order.map((st) => ({
       id: st.track.id,
@@ -166,34 +181,64 @@ export function TrackMap({
     H
   );
   const faded = (st: TrackState) => anySel && !isSel(st);
+  /* Unregistered weapons are the threat — red; registered ones are grey. */
+  const tone = (st: TrackState) =>
+    st.track.weapon
+      ? { stroke: "stroke-media-foreground/70", fill: "fill-media-foreground/80", halo: "fill-media-foreground/15", chipText: "fill-media-foreground/85", chipStroke: "stroke-media-foreground/50", selFill: "fill-media-foreground/90", selText: "fill-media" }
+      : { stroke: "stroke-severity-critical", fill: "fill-severity-critical", halo: "fill-severity-critical/20", chipText: "fill-severity-critical", chipStroke: "stroke-severity-critical", selFill: "fill-severity-critical", selText: "fill-media-foreground" };
+  const scaleM = full ? 5 : 0;
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${mapLabel(map)} with ${states.length} weapon${states.length === 1 ? "" : "s"}${anySel ? `, ${focusedList.map((st) => st.track.id).join(", ")} selected` : ""}`} className="block h-auto w-full">
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${mapLabel(map)}, one floor, ${map.cameraIds.length} camera views, ${states.length} weapon${states.length === 1 ? "" : "s"}${anySel ? `, ${focusedList.map((st) => st.track.id).join(", ")} selected` : ""}`} className="block h-auto w-full">
       <rect width={W} height={H} className="fill-media-raised" />
 
+      {/* Floor-plan grid, 1 m apart. */}
+      <g data-slot="track-map-grid" strokeWidth={1}>
+        {gridX.map((g) => <line key={`gx${g}`} x1={px(g)} x2={px(g)} y1={0} y2={H} className={g % 5 === 0 ? "stroke-media-foreground/10" : "stroke-media-foreground/5"} />)}
+        {gridY.map((g) => <line key={`gy${g}`} x1={0} x2={W} y1={py(g)} y2={py(g)} className={g % 5 === 0 ? "stroke-media-foreground/10" : "stroke-media-foreground/5"} />)}
+      </g>
+
+      {/* The covered area as ONE flat shade: the group's opacity is applied
+          once, so where views overlap it doesn't get darker. */}
+      <g data-slot="track-map-coverage" opacity={0.09}>
+        {zoneMarks.map((m) => (
+          <polygon key={m.id} points={m.zone.map((p) => `${px(p.x)},${py(p.y)}`).join(" ")} className="fill-media-foreground" />
+        ))}
+      </g>
+
+      {/* Sightlines from each camera to its view. */}
+      {sightlines.map((s) =>
+        s.ends.map((e, i) => (
+          <line key={`${s.id}-${i}`} x1={s.from.x} y1={s.from.y} x2={e.x} y2={e.y} strokeWidth={1} strokeDasharray="2 5"
+            className={litCameras.has(s.id) ? "stroke-media-foreground/60" : "stroke-media-foreground/20"} />
+        ))
+      )}
+
+      {/* Each camera's view: a thin dashed outline; the selected weapons' cameras solid. */}
       {zoneMarks.map((m) => {
         const on = litCameras.has(m.id);
-        /* A camera's view on the one floor — faint and dashed, so where two
-           cameras overlap it doesn't read as a second floor or layer. */
         return (
           <polygon
             key={m.id}
             points={m.zone.map((p) => `${px(p.x)},${py(p.y)}`).join(" ")}
-            strokeWidth={on ? (full ? 3 : 2) : 1}
+            fill="none"
+            strokeWidth={on ? (full ? 2.5 : 1.5) : 1}
             strokeLinejoin="round"
-            strokeDasharray={on ? undefined : full ? "8 6" : "4 3"}
-            className={on ? "fill-media-foreground/15 stroke-media-foreground/95" : "fill-media-foreground/5 stroke-media-foreground/40"}
+            strokeDasharray={on ? undefined : full ? "6 6" : "3 3"}
+            className={on ? "stroke-media-foreground/90" : "stroke-media-foreground/30"}
           />
         );
       })}
       {zoneMarks.map((m) => (
         <g key={m.id}>
-          <text x={m.lx} y={m.ly} textAnchor="middle" dominantBaseline="middle" fontSize={camFs} fontWeight={700}
-            className={cn("font-mono", litCameras.has(m.id) ? "fill-media-foreground/95" : "fill-media-foreground/45")}>
-            {m.id.replace("Cam-", "C")}
-          </text>
+          {!full && (
+            <text x={m.lx} y={m.ly} textAnchor="middle" dominantBaseline="middle" fontSize={camFs} fontWeight={700}
+              className={cn("font-mono", litCameras.has(m.id) ? "fill-media-foreground/95" : "fill-media-foreground/45")}>
+              {m.id.replace("Cam-", "C")}
+            </text>
+          )}
           {persons && (
-            // A small person glyph and the headcount in this camera's zone.
+            // A small person glyph and the headcount in this camera's view.
             <g transform={`translate(${m.hx} ${m.hy})`} className="fill-info">
               <circle cx={full ? -14 : -8} cy={full ? -4 : -2.5} r={full ? 3.5 : 2} />
               <path d={full ? "M -20 4 a 6 5 0 0 1 12 0 z" : "M -11.5 2.5 a 3.5 3 0 0 1 7 0 z"} />
@@ -203,14 +248,30 @@ export function TrackMap({
         </g>
       ))}
 
-      {poses.map(({ id, pose }) => (
-        <g key={id}>
-          <path d="M -9 -7 L 11 0 L -9 7 Z" transform={`translate(${px(pose.x)} ${py(pose.y)}) rotate(${(Math.atan2(-pose.dy, pose.dx) * 180) / Math.PI})`} className="fill-media-foreground/60" />
-          <text x={px(pose.x)} y={py(pose.y) + 22} textAnchor="middle" fontSize={12} className="fill-media-foreground/60 font-mono">{id}</text>
-        </g>
-      ))}
+      {poses.map(({ id, pose }) => {
+        const on = litCameras.has(id);
+        return (
+          <g key={id}>
+            <path d="M -9 -7 L 11 0 L -9 7 Z" transform={`translate(${px(pose.x)} ${py(pose.y)}) rotate(${(Math.atan2(-pose.dy, pose.dx) * 180) / Math.PI})`}
+              className={on ? "fill-media-foreground/95" : "fill-media-foreground/60"} />
+            <text x={px(pose.x)} y={py(pose.y) + 24} textAnchor="middle" fontSize={13} fontWeight={on ? 700 : 400}
+              className={cn("font-mono", on ? "fill-media-foreground/95" : "fill-media-foreground/60")}>{id}</text>
+          </g>
+        );
+      })}
 
-      {/* Trails, the selected one on top. */}
+      {full && (
+        <g data-slot="track-map-key">
+          {/* Says outright that this is one floor, and gives the scale. */}
+          <text x={20} y={30} fontSize={14} fontWeight={700} className="fill-media-foreground/70">One floor · {map.cameraIds.length} camera views</text>
+          <line x1={20} x2={20 + scaleM * scale} y1={H - 24} y2={H - 24} strokeWidth={2} className="stroke-media-foreground/60" />
+          <line x1={20} x2={20} y1={H - 30} y2={H - 18} strokeWidth={2} className="stroke-media-foreground/60" />
+          <line x1={20 + scaleM * scale} x2={20 + scaleM * scale} y1={H - 30} y2={H - 18} strokeWidth={2} className="stroke-media-foreground/60" />
+          <text x={28 + scaleM * scale} y={H - 20} fontSize={13} className="fill-media-foreground/60 font-mono">{scaleM} m</text>
+        </g>
+      )}
+
+      {/* Trails, the selected ones on top. */}
       {[...order].reverse().map((st) => (
         <polyline
           key={`t-${st.track.id}`}
@@ -220,7 +281,7 @@ export function TrackMap({
           strokeLinecap="round"
           strokeLinejoin="round"
           strokeDasharray={faded(st) ? (full ? "6 6" : "3 3") : undefined}
-          className="fill-none stroke-severity-critical"
+          className={cn("fill-none", tone(st).stroke)}
           opacity={faded(st) ? 0.3 : 0.85}
         />
       ))}
@@ -229,6 +290,7 @@ export function TrackMap({
       {[...order].reverse().map((st) => {
         const r = dotR(st);
         const t = r * 2.4;
+        const c = tone(st);
         return (
           <g
             key={`d-${st.track.id}`}
@@ -240,7 +302,7 @@ export function TrackMap({
           >
             {isSel(st) && (
               <>
-                <circle r={t} className="animate-pulse fill-severity-critical/20 stroke-none" />
+                <circle r={t} className={cn("animate-pulse stroke-none", c.halo)} />
                 {/* Target brackets, so the selection reads even where trails cross. */}
                 <path
                   d={`M ${-t} ${-t / 2} V ${-t} H ${-t / 2} M ${t / 2} ${-t} H ${t} V ${-t / 2} M ${t} ${t / 2} V ${t} H ${t / 2} M ${-t / 2} ${t} H ${-t} V ${t / 2}`}
@@ -251,7 +313,7 @@ export function TrackMap({
               </>
             )}
             <circle r={r} strokeWidth={isSel(st) ? (full ? 2.5 : 1.5) : 1.5}
-              className={cn("fill-severity-critical", isSel(st) ? "stroke-media-foreground/95" : "stroke-media")} />
+              className={cn(c.fill, isSel(st) ? "stroke-media-foreground/95" : "stroke-media")} />
           </g>
         );
       })}
@@ -260,16 +322,17 @@ export function TrackMap({
         const x = px(st.pos.x);
         const y = py(st.pos.y);
         const sel = isSel(st);
+        const c = tone(st);
         // The leader runs to the chip's nearest point.
         const lx = Math.max(box.x, Math.min(x, box.x + box.w));
         const ly = Math.max(box.y, Math.min(y, box.y + box.h));
         return (
           <g key={`l-${st.track.id}`} opacity={faded(st) ? 0.45 : 1} className={cn(onPick && "cursor-pointer")} onClick={() => onPick?.(st.track.id)}>
-            {box.far && <line x1={x} y1={y} x2={lx} y2={ly} strokeWidth={1} className="stroke-severity-critical" />}
+            {box.far && <line x1={x} y1={y} x2={lx} y2={ly} strokeWidth={1} className={c.chipStroke} />}
             <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={full ? 5 : 3} strokeWidth={1}
-              className={sel ? "fill-severity-critical stroke-media-foreground/95" : "fill-media stroke-severity-critical"} />
+              className={sel ? cn(c.selFill, "stroke-media-foreground/95") : cn("fill-media", c.chipStroke)} />
             <text x={box.x + box.w / 2} y={box.y + box.h / 2} textAnchor="middle" dominantBaseline="central" fontSize={fs} fontWeight={700}
-              className={cn("font-mono", sel ? "fill-media-foreground" : "fill-severity-critical")}>
+              className={cn("font-mono", sel ? c.selText : c.chipText)}>
               {chipText(st)}
             </text>
           </g>
@@ -441,14 +504,14 @@ export function TrackingPanel({
 
         {shownMap ? (
           <>
-            <Button variant="ghost" size="icon-xs"
-              type="button"
+            {/* A plain item, not an icon Button — icon sizes shrink any svg inside to icon size. */}
+            <ItemButton variant="plain"
               onClick={onExpand}
               aria-label="Enlarge map"
-              className="block w-full overflow-hidden rounded-lg border border-border transition-colors hover:border-primary/50"
+              className="block w-full overflow-hidden rounded-lg border border-border hover:border-primary/50"
             >
               <TrackMap map={shownMap} states={focus} focusId={pinnedId ?? focus[0]?.track.id ?? null} highlightCameraId={heroCameraId} size="mini" />
-            </Button>
+            </ItemButton>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted-foreground">
               <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-severity-critical" /> last {TRAIL_SEC} s</span>
               <span className="flex items-center gap-1"><span className="size-2.5 rounded-sm border border-media-foreground/95 bg-media-raised" /> camera in view</span>
