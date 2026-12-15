@@ -58,21 +58,21 @@ const PHASE_13_CARDS: ModuleDef[] = [
   { name: "Onboarding (Cloud)", slug: "PRD_Onboarding_Cloud" },
   { name: "Onboarding (On Premise)", slug: "PRD_Onboarding_OnPremise" },
   { name: "Invite Signup", slug: "PRD_Invite_Signup" },
+  { name: "Email Templates", slug: "PRD_Email_Templates" },
+];
+/* Reviewed on their own, outside the Phase 1.3 set. */
+const STANDALONE_PROTOTYPES: ModuleDef[] = [
   { name: "Interactive Demo", slug: "PRD_Interactive_Demo", pending: true },
   { name: "Quick Actions", slug: "PRD_Quick_Actions", pending: true },
-];
-/* Not one of the Phase 1.3 cards — kept on its own so it stays reachable. */
-const STANDALONE_PROTOTYPES: ModuleDef[] = [
-  { name: "Email Templates", slug: "PRD_Email_Templates" },
 ];
 
 /* Phase 2: the training-assessment lo-fi plus the Phase 1.3 prototype's
    Training Assessment module and AAR page. */
-const TA_LOFI: ModuleDef = { name: "Training Assessment (lo-fi)", slug: "PRD_Training_Assessment" };
+const TA_LOFI: ModuleDef = { name: "Training Assessment (lo-fi)", slug: "PRD_Training_Assessment", pending: true };
 /* Phase 2: DIP — risk-scored situations in the Detection Feed. */
-const DIP: ModuleDef = { name: "Detection Intelligence (DIP)", slug: "PRD_Detection_Intelligence" };
+const DIP: ModuleDef = { name: "Detection Intelligence (DIP)", slug: "PRD_Detection_Intelligence", pending: true };
 /* Phase 2: Accel Mobile — DIP alerts and incident cases on phone and tablet. */
-const MOBILE: ModuleDef = { name: "Accel Mobile", slug: "PRD_Mobile" };
+const MOBILE: ModuleDef = { name: "Accel Mobile", slug: "PRD_Mobile", pending: true };
 
 function has(slug?: string) {
   return !!slug && discovered.has(slug);
@@ -323,7 +323,7 @@ function PrototypeIndex() {
               featured
             />
           </Section>
-          <Section title="Standalone prototypes" count={`${STANDALONE_PROTOTYPES.length} separate review`}>
+          <Section title="Standalone prototypes" count={`${STANDALONE_PROTOTYPES.length} prototypes`}>
             {STANDALONE_PROTOTYPES.map((mod, i) => (
               <ModuleCard key={mod.name} mod={mod} index={i + 1} />
             ))}
@@ -344,13 +344,13 @@ function PrototypeIndex() {
       {tab === "phase-2" && (
         <>
           <Section title="Phase 2" count="4 prototypes">
-            <Card name={TA_MODULE.name} href={phase13Ready ? `/${PHASE_13}/?p=${TA_MODULE.path}` : null} index={1} icon={iconFor(TA_MODULE_NAME)} />
-            <Card name={AAR_PAGE.name} href={phase13Ready ? `/${PHASE_13}/?p=${AAR_PAGE.path}` : null} index={2} icon={iconFor("AAR")} />
+            <Card name={TA_MODULE.name} href={phase13Ready ? `/${PHASE_13}/?p=${TA_MODULE.path}` : null} index={1} icon={iconFor(TA_MODULE_NAME)} pending />
+            <Card name={AAR_PAGE.name} href={phase13Ready ? `/${PHASE_13}/?p=${AAR_PAGE.path}` : null} index={2} icon={iconFor("AAR")} pending />
             <ModuleCard mod={TA_LOFI} index={3} />
             <ModuleCard mod={DIP} index={4} />
           </Section>
           <Section title="Mobile" count="Phone and tablet">
-            <Card name={MOBILE.name} href={has(MOBILE.slug) ? `/${MOBILE.slug}/` : null} index={1} icon={iconFor(MOBILE.slug)} />
+            <Card name={MOBILE.name} href={has(MOBILE.slug) ? `/${MOBILE.slug}/` : null} index={1} icon={iconFor(MOBILE.slug)} pending />
           </Section>
         </>
       )}
