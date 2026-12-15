@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Play } from "lucide-react";
+import { AccelMark } from "./invite/AccelMark";
 import { Link } from "react-router-dom";
 import { AuthBackground } from "@/components/app/AuthBackground";
 
@@ -36,12 +36,7 @@ export function AuthLayout({
           to="/signin"
           className="absolute left-5 top-5 z-10 flex items-center gap-2 sm:left-8 sm:top-6"
         >
-          <div className="flex size-7 items-center justify-center rounded-md bg-secondary">
-            <Play className="size-3 fill-media-foreground text-media-foreground" />
-          </div>
-          <p className="text-md font-bold tracking-tight text-foreground">
-            Accel
-          </p>
+          <AccelMark size="sm" />
         </Link>
       )}
 

@@ -4,21 +4,6 @@
       "count": 7
     }
   },
-  "src/pages/auth/SignIn.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/pages/auth/onprem/OnPremSignIn.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/pages/auth/onprem/OnPremSignInVerify.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "src/pages/dev/modals/deviceCopies.tsx": {
     "no-restricted-syntax": {
       "count": 2

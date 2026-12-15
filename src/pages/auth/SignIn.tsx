@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { Mail, Lock, Eye, EyeOff, LogIn, AlertCircle, Loader2, Play, KeyRound, ChevronRight } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, LogIn, AlertCircle, Loader2, KeyRound, ChevronRight } from "lucide-react";
+import { AccelMark } from "./invite/AccelMark";
 import { Button } from "@accel/ui/components/ui/button";
 import { Input } from "@accel/ui/components/ui/input";
 import { AuthLayout } from "./AuthLayout";
@@ -51,9 +52,7 @@ export default function SignInPage() {
     <AuthLayout hideBrand>
       <div data-slot="sign-in-page">
         <div data-slot="sign-in-page-header" className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-secondary shadow-lg shadow-secondary/25">
-            <Play className="size-7 fill-media-foreground text-media-foreground" />
-          </div>
+          <AccelMark size="lg" className="mb-5" />
           <h1 className="text-3xl font-bold tracking-tight text-foreground">
             Welcome
           </h1>

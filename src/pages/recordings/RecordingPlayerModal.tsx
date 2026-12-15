@@ -4,7 +4,6 @@ import {
   Maximize2,
   Pause,
   Play,
-  Video,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -21,6 +20,14 @@ import { fmtClock, useRecordingPlayback } from "./recordingPlayback";
 /* The player is a pop-up now, not the first thing in the drawer — a camera-day
    holds several recordings, so there is no single video to lead with. The
    drawer lists the day's recordings and this opens the one you pick. */
+
+/** Wall-clock time at `offsetSec` into a recording that starts at "HH:mm". */
+function clockAt(startsAt: string, offsetSec: number) {
+  const [h, m] = startsAt.split(":").map(Number);
+  const t = ((h * 3600 + m * 60 + offsetSec) % 86400 + 86400) % 86400;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(Math.floor(t / 3600))}:${pad(Math.floor((t % 3600) / 60))}:${pad(Math.floor(t % 60))}`;
+}
 
 /* Mounted under a key of the recording id, so picking a different recording
    starts a fresh player instead of resetting one through an effect. */
@@ -44,37 +51,26 @@ function PlayerBody({ recording, zoomArmed, setZoomArmed }: {
 
   return (
     <>
-      {/* Header */}
+      {/* Header — laid out like the Live Monitoring camera pop-up: camera and
+          id as the title, where/what as one muted line, status badge on the right. */}
       <div data-slot="recording-player-header" className="flex items-start justify-between gap-3 border-b border-border bg-card px-5 py-4">
-        <div className="min-w-0 flex-1">
-          <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-            <span className={cn("inline-flex items-center rounded-md border px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wider", tone.chip)}>
-              {def.label}
-            </span>
-            <span className="rounded border border-border bg-muted px-1.5 py-px font-mono text-2xs text-muted-foreground">
-              {recording.id}
-            </span>
-          </div>
+        <div className="min-w-0">
           <DialogTitle className="text-lg font-bold text-foreground">
-            {recording.cameraName} · {recording.dateLabel}
+            {recording.cameraName} · {recording.cameraId}
           </DialogTitle>
-          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <Video className="size-3" />
-            {recording.cameraId}
-            <span className="text-muted-foreground">·</span>
-            {recording.startsAtDisplay} – {recording.endsAtDisplay}
-            <span className="text-muted-foreground">·</span>
-            <span className="font-mono">{recording.durationDisplay}</span>
-            <span className="text-muted-foreground">·</span>
-            <span className="font-mono">{recording.resolution}</span>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {recording.siteName} · {recording.areaName} · {recording.resolution} · {recording.fps}fps
           </p>
         </div>
+        <span className={cn("mr-8 shrink-0 rounded-md border px-2 py-1 font-mono text-2xs font-semibold uppercase", tone.chip)}>
+          {def.label}
+        </span>
       </div>
 
       {/* Player */}
       <div data-slot="recording-player-body" className="overflow-y-auto p-5">
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div data-slot="recording-player-stage" className="relative aspect-video w-full overflow-hidden bg-media">
+        <div className="overflow-hidden rounded-xl border border-border bg-media">
+          <div data-slot="recording-player-stage" className="group relative aspect-video w-full overflow-hidden bg-media">
             <div
               className="absolute inset-0 origin-top-left transition-transform duration-[var(--duration-normal)] ease-standard"
               style={{
@@ -96,6 +92,10 @@ function PlayerBody({ recording, zoomArmed, setZoomArmed }: {
                 {isPlaying ? <Pause className="size-6 text-media-foreground" /> : <Play className="size-6 text-media-foreground" />}
               </span>
             </ItemButton>
+
+            <span data-slot="recording-player-timestamp" className="absolute bottom-24 left-3 z-10 rounded-md bg-scrim/70 px-2 py-0.5 font-mono text-2xs text-media-foreground/90 backdrop-blur-sm">
+              {recording.dateLabel} · {clockAt(recording.startsAt, currentSec)} · {recording.id}
+            </span>
 
             {zoomArmed && (
               <ZoomSurface
@@ -146,7 +146,9 @@ function PlayerBody({ recording, zoomArmed, setZoomArmed }: {
 
         {/* Detected periods, so the pop-up carries the triage context too */}
         <div data-slot="recording-player-periods" className="mt-4">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Detected Periods</p>
+          <p className="mb-2 text-sm font-semibold text-foreground">
+            Detected periods <span className="font-normal text-muted-foreground">· {recording.startsAtDisplay} – {recording.endsAtDisplay} · {recording.durationDisplay}</span>
+          </p>
           <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
             {periods.map((p) => (
               <ItemButton variant="plain" key={p.label + p.at} onClick={() => seekTo(p.at)}
@@ -186,7 +188,7 @@ export function RecordingPlayerModal({ recording, open, onClose }: {
       }}
     >
       <ModalContent
-        size="lg"
+        size="xl"
         className="gap-0"
         aria-describedby={undefined}
         // First Escape leaves zoom mode, the next one closes the pop-up.

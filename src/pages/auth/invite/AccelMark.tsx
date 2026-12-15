@@ -1,22 +1,29 @@
-/* Brand mark for the invite screens, matching the PRD design.
+import { cn } from "@accel/ui/lib/utils";
+import { ACCEL_LOCKUP_VIEWBOX, ACCEL_MARK_PATHS, ACCEL_WORDMARK_PATHS } from "@/lib/accelLogo";
 
-   NOTE: the app has two other marks — the sidebar's triangle-and-swoosh
-   (components/app/AppSidebar) and the auth pages' inline Play badge
-   (pages/auth/AuthLayout). Worth unifying them into one brand component. */
+/* The Accel logo lockup (orange mark + wordmark) for the auth and onboarding
+   screens — the same artwork as the sidebar logo (components/app/AppSidebar).
+   The wordmark takes the foreground token, so it reads in light and dark. */
 
-/** Accel brand mark — matches the sidebar logo (orange play triangle + wordmark). */
-export function AccelMark({ size = "md" }: { size?: "md" | "lg" }) {
-  const box = size === "lg" ? "size-9" : "size-7";
-  const mark = size === "lg" ? "size-5" : "size-4";
-  const word = size === "lg" ? "text-xl" : "text-base";
+const HEIGHTS = { sm: "h-7", md: "h-9", lg: "h-12" } as const;
+
+/** Accel brand logo. `sm` for top bars, `md` for page headers, `lg` above a sign-in title. */
+export function AccelMark({ size = "md", className }: { size?: keyof typeof HEIGHTS; className?: string }) {
   return (
-    <div data-slot="accel-mark" className="flex items-center gap-2.5">
-      <div data-slot="accel-mark-logo" className={`flex ${box} items-center justify-center rounded-md bg-primary`}>
-        <svg viewBox="0 0 14 14" className={`${mark} fill-primary-foreground`} aria-hidden>
-          <polygon points="2,1 13,7 2,13" />
-        </svg>
-      </div>
-      <span data-slot="accel-mark-wordmark" className={`${word} font-bold tracking-tight text-foreground`}>Accel</span>
-    </div>
+    <svg
+      data-slot="accel-mark"
+      viewBox={ACCEL_LOCKUP_VIEWBOX}
+      role="img"
+      aria-label="Accel"
+      className={cn("w-auto shrink-0", HEIGHTS[size], className)}
+    >
+      {/* --brand-mark is the logo file's exact orange. */}
+      <g data-slot="accel-mark-logo" className="fill-brand-mark">
+        {ACCEL_MARK_PATHS.map((d) => <path key={d} d={d} />)}
+      </g>
+      <g data-slot="accel-mark-wordmark" className="fill-foreground">
+        {ACCEL_WORDMARK_PATHS.map((d) => <path key={d} d={d} />)}
+      </g>
+    </svg>
   );
 }

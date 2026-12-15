@@ -1256,7 +1256,7 @@ interface UpdateCaseMenuProps {
   onReassign: () => void;
   onLinkIncidents: () => void;
   onEditCase: () => void;
-  onDeleteCase: () => void;
+  onExportPdf: () => void;
 }
 
 function UpdateCaseMenu({
@@ -1265,7 +1265,7 @@ function UpdateCaseMenu({
   onReassign,
   onLinkIncidents,
   onEditCase,
-  onDeleteCase,
+  onExportPdf,
 }: UpdateCaseMenuProps) {
   const [open, setOpen] = React.useState(false);
 
@@ -1333,7 +1333,7 @@ function UpdateCaseMenu({
           Case
         </div>
         {item(<Pencil className="size-3.5" />, "Edit Case", onEditCase)}
-        {item(<Trash2 className="size-3.5" />, "Delete Case", onDeleteCase, true)}
+        {item(<FileDown className="size-3.5" />, "Export PDF", onExportPdf)}
       </PopoverContent>
     </Popover>
   );
@@ -1732,17 +1732,18 @@ export function CaseDrawer({ caseId, onClose, initialAction = null, forcedState 
                 onReassign={() => setReassignModal(true)}
                 onLinkIncidents={() => setLinkModal(true)}
                 onEditCase={() => setEditModal(true)}
-                onDeleteCase={() => setDeleteModal(true)}
+                onExportPdf={() => handleExportPDF(caseData, allLinkedEvents)}
               />
             </DetailDrawerFooterStart>
+            {/* Destructive action sits apart from the menu, bottom right. */}
             <Button
               variant="outline"
               size="sm"
-              className="gap-1.5 text-sm"
-              onClick={() => handleExportPDF(caseData, allLinkedEvents)}
+              className="gap-1.5 border-severity-critical/40 text-sm text-severity-critical hover:bg-severity-critical/10"
+              onClick={() => setDeleteModal(true)}
             >
-              <FileDown className="size-3.5" />
-              Export PDF
+              <Trash2 className="size-3.5" />
+              Delete Case
             </Button>
           </DetailDrawerFooter>
         )}

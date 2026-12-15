@@ -1,7 +1,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
-import { BarChart, LineChart } from "@accel/ui/components/charts";
+import { LineChart } from "@accel/ui/components/charts";
 import {
   ArrowDown,
   ArrowUp,
@@ -24,8 +24,10 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { Button } from "@accel/ui/components/ui/button";
-import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
 import { ItemButton } from "@accel/ui/components/ui/item";
+import { Checkbox } from "@accel/ui/components/ui/checkbox";
+import { Label } from "@accel/ui/components/ui/label";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@accel/ui/components/ui/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import { KpiCard } from "@accel/ui/components/shared/KpiCard";
 import { DateRangeBar } from "@accel/ui/components/shared/DateRangeBar";
@@ -91,128 +93,271 @@ const SEV_STYLES = {
   low:      { bg: "bg-info/15",         text: "text-info",         label: "Low",      dot: "bg-info" },
 };
 
-type SevKind = keyof typeof SEV_STYLES;
 
-/** Compact severity chip used in the per-site detection cards. */
-function SevPill({ kind, value }: { kind: SevKind; value: number }) {
-  const s = SEV_STYLES[kind];
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-2xs font-bold",
-        s.bg, s.text, "border-current/30"
-      )}
-    >
-      <span className={cn("size-1.5 rounded-full", s.dot)} />
-      {value}
-    </span>
-  );
-}
+/* ── Detections by Site: chart colours + ranked site list ─────────────── */
 
-/** Severity row used inside the per-site popover — label + bar + count. */
-function SevRow({ kind, value, total }: { kind: SevKind; value: number; total: number }) {
-  const s = SEV_STYLES[kind];
-  const pct = total > 0 ? Math.round((value / total) * 100) : 0;
-  return (
-    <div className="flex items-center gap-2 text-xs">
-      <span className={cn("inline-flex items-center gap-1 font-bold", s.text)}>
-        <span className={cn("size-1.5 rounded-full", s.dot)} />
-        {s.label}
-      </span>
-      <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-        <div
-          className={cn("h-full rounded-full", s.dot)}
-          style={{ width: `${Math.max(2, pct)}%` }}
-        />
-      </div>
-      <span className="w-12 text-right font-mono text-foreground">
-        {value}{" "}
-        <span className="text-muted-foreground">· {pct}%</span>
-      </span>
-    </div>
-  );
-}
+type SiteDetections = { site: string; critical: number; medium: number; low: number; total: number };
 
-/* ── Per-site colors — Sembawang locked to warning yellow per request ─ */
+/* Up to five picked sites share the trend chart ("Show all" plots every site),
+   each with its own colour for as long as it stays on. A site keeps its
+   preferred colour (Sembawang yellow, Astra green, FedEx blue) when that colour
+   is free. Ten colours, so ten sites never share one. */
+const MAX_CHART_SITES = 5;
+const CHART_SITE_COLORS = [
+  "var(--info)", "var(--warning)", "var(--success)", "var(--violet)", "var(--primary)",
+  "var(--chart-4)", "var(--severity-critical)", "var(--chart-2)", "var(--chart-3)", "var(--muted-foreground)",
+];
 const SITE_COLOR_MAP: Record<string, string> = {
   "Sembawang Naval": "var(--warning)",
   "Astra HQ":        "var(--success)",
   "FedEx Changi":    "var(--info)",
 };
-const SITE_FALLBACK_COLORS = ["var(--info)", "var(--success)", "var(--warning)", "var(--secondary)", "var(--severity-critical)", "var(--primary)"];
-function siteColor(siteName: string, idx: number) {
-  return SITE_COLOR_MAP[siteName] ?? SITE_FALLBACK_COLORS[idx % SITE_FALLBACK_COLORS.length];
+
+/** Colours for the charted sites: kept ones keep theirs, new ones take a free colour. */
+function chartColors(sites: string[], prev: Record<string, string> = {}) {
+  const out: Record<string, string> = {};
+  for (const site of sites) if (prev[site]) out[site] = prev[site];
+  for (const site of sites) {
+    if (out[site]) continue;
+    const taken = Object.values(out);
+    const pref = SITE_COLOR_MAP[site];
+    out[site] = pref && !taken.includes(pref)
+      ? pref
+      : CHART_SITE_COLORS.find((c) => !taken.includes(c)) ?? CHART_SITE_COLORS[taken.length % CHART_SITE_COLORS.length];
+  }
+  return out;
 }
 
-/* ── Site chip row for trend chart ──────────────────────────────────── */
+const SEV_ORDER = ["critical", "medium", "low"] as const;
 
-const MAX_CHART_SITES = 5;
+/* PROTOTYPE-ONLY: extra sites for the Detections by Site panel — [site, critical, medium, low].
+   One detection each, so they rank below the three real sites (the sort keeps ties in order). */
+const DEMO_EXTRA_SITES: [string, number, number, number][] = [
+  ["Tuas Depot",             1, 0, 0],
+  ["Jurong Port",            0, 1, 0],
+  ["Woodlands Checkpoint",   0, 0, 1],
+  ["Pasir Panjang Terminal", 0, 1, 0],
+  ["Paya Lebar Base",        0, 0, 1],
+  ["Seletar Hub",            0, 1, 0],
+  ["Changi Cargo",           0, 0, 1],
+];
 
-function SiteChipRow({
-  sites,
-  selected,
-  onChange,
-}: {
-  sites: { name: string; count: number; color: string }[];
-  selected: string[];
-  onChange: (next: string[]) => void;
-}) {
-  function handleToggle(name: string) {
-    if (selected.includes(name)) {
-      if (selected.length === 1) return;
-      onChange(selected.filter((s) => s !== name));
-    } else {
-      if (selected.length >= MAX_CHART_SITES) {
-        const oldest = selected[0];
-        onChange([...selected.slice(1), name]);
-        toast(`${oldest} removed — max ${MAX_CHART_SITES} sites visible at once`);
-      } else {
-        onChange([...selected, name]);
-      }
-    }
-  }
-
+/** Hover card for a site row: its alert count and the count at each severity. */
+function SiteAlertsSummary({ site }: { site: SiteDetections }) {
   return (
-    <SegmentedControl
-      type="multiple"
-      variant="outline"
-      value={selected}
-      onValueChange={(next) => {
-        const changed = next.find((n) => !selected.includes(n)) ?? selected.find((n) => !next.includes(n));
-        if (changed) handleToggle(changed);
-      }}
-      className="mb-3 flex w-auto flex-nowrap gap-1.5 overflow-x-auto pb-1"
-    >
-      {sites.map((s) => {
-        const isActive = selected.includes(s.name);
-        return (
-          <SegmentedControlItem
-            key={s.name}
-            value={s.name}
-            style={isActive ? {
-              backgroundColor: `color-mix(in srgb, ${s.color} 15%, transparent)`,
-              borderColor: `color-mix(in srgb, ${s.color} 40%, transparent)`,
-              color: s.color,
-            } : undefined}
-            className={cn(
-              "inline-flex h-auto flex-shrink-0 items-center gap-1.5 rounded-full border bg-transparent px-2.5 py-1 text-2xs font-semibold transition-colors hover:bg-transparent",
-              isActive
-                ? "border-current/30"
-                : "border-border text-muted-foreground hover:border-primary/30 hover:text-foreground"
-            )}
-          >
-            <span className="size-1.5 flex-shrink-0 rounded-full" style={{ background: s.color }} />
-            {s.name}
-            <span className={cn(
-              "rounded-full px-1 py-px font-mono text-3xs",
-              isActive ? "bg-media-foreground/10" : "bg-muted text-muted-foreground"
-            )}>
-              {s.count}
-            </span>
-          </SegmentedControlItem>
-        );
-      })}
-    </SegmentedControl>
+    <div data-slot="site-alerts-summary" className="text-left">
+      <div data-slot="site-alerts-summary-header" className="border-b border-border px-3 py-2">
+        <p className="truncate text-xs font-bold">{site.site}</p>
+        <p className="text-2xs opacity-80">
+          <strong className="font-mono">{site.total}</strong> alert{site.total === 1 ? "" : "s"} in this range
+        </p>
+      </div>
+      <ul data-slot="site-alerts-summary-rows" className="space-y-1 px-3 py-2">
+        {SEV_ORDER.map((k) => (
+          <li key={k} className="flex items-center gap-2 text-xs">
+            <span className={cn("size-1.5 rounded-full", SEV_STYLES[k].dot)} />
+            <span className="flex-1">{SEV_STYLES[k].label}</span>
+            <span className="font-mono font-bold">{site[k]}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Every site, ranked by detections, with its severity split. A row toggles the
+    site on the trend chart; the list shows eight sites and scrolls past that. */
+function SiteRankList({
+  sites,
+  colors,
+  onToggle,
+  showAll,
+  onShowAllChange,
+}: {
+  sites: SiteDetections[];
+  colors: Record<string, string>;
+  onToggle: (site: string) => void;
+  showAll: boolean;
+  onShowAllChange: (next: boolean) => void;
+}) {
+  const max = Math.max(1, ...sites.map((s) => s.total));
+  const charted = Object.keys(colors).length;
+  return (
+    <div data-slot="site-rank-list" className="flex min-w-0 flex-col">
+      <div data-slot="site-rank-list-header" className="mb-1.5 flex items-baseline justify-between gap-2 px-1">
+        <span className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Sites · {sites.length}
+          <span className="font-normal normal-case tracking-normal"> · {charted} on chart</span>
+        </span>
+        <span data-slot="site-rank-list-show-all" className="inline-flex items-center gap-1.5">
+          <Checkbox id="site-rank-show-all" checked={showAll} onCheckedChange={(c) => onShowAllChange(c === true)} />
+          <Label htmlFor="site-rank-show-all" className="cursor-pointer text-2xs font-semibold text-muted-foreground">
+            Show all
+          </Label>
+        </span>
+      </div>
+      {/* Shows eight sites (8 × 28px rows + 7 × 2px gaps = 238px); more scroll. */}
+      <ul data-slot="site-rank-list-rows" className="max-h-[238px] space-y-0.5 overflow-y-auto pr-1">
+        {sites.map((s) => {
+          const color = colors[s.site];
+          const on = !!color;
+          return (
+            <li key={s.site}>
+              <Tooltip>
+              <TooltipTrigger asChild>
+              <ItemButton
+                variant="plain"
+                aria-pressed={on}
+                onClick={() => onToggle(s.site)}
+                className={cn(
+                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted/60",
+                  on && "bg-muted/40",
+                )}
+              >
+                <span
+                  aria-hidden
+                  className={cn("size-2.5 flex-shrink-0 rounded-full", !on && "border-[1.5px] border-muted-foreground/50")}
+                  style={on ? { background: color } : undefined}
+                />
+                <TruncatedText
+                  text={s.site}
+                  className={cn("min-w-0 flex-1 text-xs", on ? "font-semibold text-foreground" : "text-muted-foreground")}
+                />
+                <span className="flex w-16 flex-shrink-0 justify-end" aria-hidden>
+                  <span
+                    className="flex h-1.5 overflow-hidden rounded-full bg-muted"
+                    style={{ width: `${Math.max(12, (s.total / max) * 100)}%` }}
+                  >
+                    {SEV_ORDER.map((k) =>
+                      s[k] > 0 ? (
+                        <span key={k} className={SEV_STYLES[k].dot} style={{ width: `${(s[k] / s.total) * 100}%` }} />
+                      ) : null,
+                    )}
+                  </span>
+                </span>
+                <span className="w-7 flex-shrink-0 text-right font-mono text-xs font-bold text-foreground">{s.total}</span>
+              </ItemButton>
+              </TooltipTrigger>
+              <TooltipContent side="left" align="center" className="w-48 p-0">
+                <SiteAlertsSummary site={s} />
+              </TooltipContent>
+              </Tooltip>
+            </li>
+          );
+        })}
+      </ul>
+      <div data-slot="site-rank-list-legend" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-2xs text-muted-foreground">
+        {SEV_ORDER.map((k) => (
+          <span key={k} className="inline-flex items-center gap-1">
+            <span className={cn("size-1.5 rounded-full", SEV_STYLES[k].dot)} />
+            {SEV_STYLES[k].label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ── Cameras by Site: ranked list ────────────────────────────────────── */
+
+type SiteCameras = { name: string; online: number; offline: number };
+
+/* PROTOTYPE-ONLY: cameras for the seven demo sites (see DEMO_EXTRA_SITES) — [site, online, offline]. */
+const DEMO_EXTRA_SITE_CAMERAS: [string, number, number][] = [
+  ["Tuas Depot", 3, 1],
+  ["Jurong Port", 4, 0],
+  ["Woodlands Checkpoint", 2, 1],
+  ["Pasir Panjang Terminal", 5, 0],
+  ["Paya Lebar Base", 2, 0],
+  ["Seletar Hub", 3, 0],
+  ["Changi Cargo", 2, 0],
+];
+
+/** Every site's cameras as an online/offline bar, sites with offline cameras
+    first. Shows eight sites and scrolls past that; hover a row for the counts. */
+function SiteCameraList({ sites }: { sites: SiteCameras[] }) {
+  const ranked = [...sites].sort((a, b) => b.offline - a.offline || b.online + b.offline - (a.online + a.offline));
+  const max = Math.max(1, ...ranked.map((s) => s.online + s.offline));
+  const total = ranked.reduce((n, s) => n + s.online + s.offline, 0);
+  const offline = ranked.reduce((n, s) => n + s.offline, 0);
+  return (
+    <div data-slot="site-camera-list" className="flex min-w-0 flex-col">
+      <div data-slot="site-camera-list-header" className="mb-1.5 flex items-baseline justify-between gap-2 px-1">
+        <span className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Sites · {ranked.length}
+          <span className="font-normal normal-case tracking-normal"> · {total} cameras</span>
+        </span>
+        <span className={cn("text-2xs font-semibold", offline > 0 ? "text-severity-critical" : "text-muted-foreground")}>
+          {offline} offline
+        </span>
+      </div>
+      {/* Eight sites (8 × 28px rows + 7 × 2px gaps = 238px); more scroll. */}
+      <ul data-slot="site-camera-list-rows" className="max-h-[238px] space-y-0.5 overflow-y-auto pr-1">
+        {ranked.map((s) => {
+          const count = s.online + s.offline;
+          return (
+            <li key={s.name}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div
+                    tabIndex={0}
+                    className="flex items-center gap-2 rounded-md px-2 py-1.5 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <TruncatedText text={s.name} className="w-32 flex-shrink-0 text-xs text-foreground" />
+                    <span className="flex min-w-0 flex-1" aria-hidden>
+                      <span
+                        className="flex h-2 overflow-hidden rounded-full bg-muted"
+                        style={{ width: `${Math.max(6, (count / max) * 100)}%` }}
+                      >
+                        <span className="bg-success" style={{ width: `${(s.online / Math.max(1, count)) * 100}%` }} />
+                        <span className="bg-severity-critical" style={{ width: `${(s.offline / Math.max(1, count)) * 100}%` }} />
+                      </span>
+                    </span>
+                    <span className="w-12 flex-shrink-0 text-right font-mono text-xs">
+                      <strong className="text-foreground">{s.online}</strong>
+                      <span className="text-muted-foreground">/{count}</span>
+                    </span>
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="w-44 p-0">
+                  <div data-slot="site-camera-summary" className="text-left">
+                    <div className="border-b border-border px-3 py-2">
+                      <p className="truncate text-xs font-bold">{s.name}</p>
+                      <p className="text-2xs opacity-80">
+                        <strong className="font-mono">{count}</strong> camera{count === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                    <ul className="space-y-1 px-3 py-2">
+                      <li className="flex items-center gap-2 text-xs">
+                        <span className="size-1.5 rounded-full bg-success" />
+                        <span className="flex-1">Online</span>
+                        <span className="font-mono font-bold">{s.online}</span>
+                      </li>
+                      <li className="flex items-center gap-2 text-xs">
+                        <span className="size-1.5 rounded-full bg-severity-critical" />
+                        <span className="flex-1">Offline</span>
+                        <span className="font-mono font-bold">{s.offline}</span>
+                      </li>
+                    </ul>
+                  </div>
+                </TooltipContent>
+              </Tooltip>
+            </li>
+          );
+        })}
+      </ul>
+      <div data-slot="site-camera-list-legend" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-2xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1">
+          <span className="size-1.5 rounded-full bg-success" />
+          Online
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="size-1.5 rounded-full bg-severity-critical" />
+          Offline
+        </span>
+        <span className="ml-auto">online / total</span>
+      </div>
+    </div>
   );
 }
 
@@ -821,6 +966,17 @@ export function CustomDashboard({
       row[e.severity] += 1;
       row.total += 1;
     }
+    // PROTOTYPE-ONLY: the mock events cover three sites; seven more demo sites
+    // fill the panel to ten, scaled to the range so they stay in proportion.
+    const mult = Math.max(1, Math.round(filteredEvents.length / 5));
+    if (filteredEvents.length > 0) {
+      DEMO_EXTRA_SITES.forEach(([site, critical, medium, low]) => {
+        if (map.has(site)) return;
+        const row = { site, critical: critical * mult, medium: medium * mult, low: low * mult, total: 0 };
+        row.total = row.critical + row.medium + row.low;
+        map.set(site, row);
+      });
+    }
     return Array.from(map.values()).sort((a, b) => b.total - a.total);
   }, [filteredEvents, scaleMany]);
 
@@ -844,18 +1000,37 @@ export function CustomDashboard({
     });
   }, [detectionsBySite, dateRange]);
 
-  const chartSiteOptions = React.useMemo(
-    () => detectionsBySite.map((s, i) => ({ name: s.site, count: s.total, color: siteColor(s.site, i) })),
-    [detectionsBySite]
-  );
-
-  /* The chart's site picks belong to one date range: switching range starts
-     from that range's top three again. Keyed by range rather than reset in an
-     effect, so there is no render where the old picks show. */
-  const [sitePicks, setSitePicks] = React.useState<{ range: DateRange; sites: string[] } | null>(null);
-  const selectedSites =
-    sitePicks?.range === dateRange ? sitePicks.sites : detectionsBySite.slice(0, 3).map((s) => s.site);
-  const setSelectedSites = (next: string[]) => setSitePicks({ range: dateRange, sites: next });
+  /* The chart's site picks (and their colours) belong to one date range:
+     switching range starts from that range's top three again. Keyed by range
+     rather than reset in an effect, so there is no render where the old picks show. */
+  const [sitePicks, setSitePicks] = React.useState<{ range: DateRange; colors: Record<string, string> } | null>(null);
+  const chartSites: Record<string, string> =
+    sitePicks?.range === dateRange ? sitePicks.colors : chartColors(detectionsBySite.slice(0, 3).map((s) => s.site));
+  /* "Show all" plots every site; picks are kept, so unticking returns to them. */
+  const [showAllSites, setShowAllSites] = React.useState(false);
+  // Picked sites keep their colours; the rest take the free ones.
+  const allSiteColors = chartColors(detectionsBySite.map((s) => s.site), chartSites);
+  const plottedSites = showAllSites ? allSiteColors : chartSites;
+  const toggleChartSite = (site: string) => {
+    if (showAllSites) {
+      // Leaving "Show all" by clicking a site: keep every other site on.
+      setShowAllSites(false);
+      setSitePicks({ range: dateRange, colors: Object.fromEntries(Object.entries(allSiteColors).filter(([k]) => k !== site)) });
+      return;
+    }
+    const current = Object.keys(chartSites);
+    let next: string[];
+    if (current.includes(site)) {
+      if (current.length === 1) return;
+      next = current.filter((s) => s !== site);
+    } else if (current.length >= MAX_CHART_SITES) {
+      toast(`${current[0]} removed — up to ${MAX_CHART_SITES} sites on the chart at once`);
+      next = [...current.slice(1), site];
+    } else {
+      next = [...current, site];
+    }
+    setSitePicks({ range: dateRange, colors: chartColors(next, chartSites) });
+  };
 
   // Zone areas + per-camera event breakdown
   type ZoneCameraStat = { camera: string; total: number; critical: number; medium: number; low: number };
@@ -922,11 +1097,17 @@ export function CustomDashboard({
         const offline = i % 4 === 0 ? 1 + (i % 3) : 0;
         return { name: `Site ${i + 1}`, online: total - offline, offline };
       })
-    : sites.map((s) => ({
-        name: s.name,
-        online: cameras.filter((c) => c.siteId === s.id && c.status === "online").length,
-        offline: cameras.filter((c) => c.siteId === s.id && c.status !== "online").length,
-      }));
+    : [
+        ...sites.map((s) => ({
+          name: s.name,
+          online: cameras.filter((c) => c.siteId === s.id && c.status === "online").length,
+          offline: cameras.filter((c) => c.siteId === s.id && c.status !== "online").length,
+        })),
+        // PROTOTYPE-ONLY: seven demo sites so the panel shows ten, like Detections by Site.
+        ...(cameras.length > 0
+          ? DEMO_EXTRA_SITE_CAMERAS.filter(([n]) => !sites.some((s) => s.name === n)).map(([name, online, offline]) => ({ name, online, offline }))
+          : []),
+      ];
 
   const recentEvents = [...filteredEvents]
     .sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`))
@@ -1020,98 +1201,26 @@ export function CustomDashboard({
           <p className="px-3 py-8 text-center text-sm italic text-muted-foreground">No detections recorded in this range.</p>
         ) : (
           <>
-            <SiteChipRow
-              sites={chartSiteOptions}
-              selected={selectedSites}
-              onChange={setSelectedSites}
-            />
-            <div className="h-[240px]">
-              <LineChart
-                data={siteTrend}
-                xKey="day"
-                series={chartSiteOptions
-                  .filter((s) => selectedSites.includes(s.name))
-                  .map((s) => ({ key: s.name, label: s.name, color: s.color }))}
-                dots
-                showLegend
-                yAxis={{ show: true }}
-                className="h-full"
+            {/* Option A: the trend chart beside every site, ranked. A row puts its
+                site on the chart (up to five); the list shows eight sites, then scrolls. */}
+            <div data-slot="site-detections" className="grid grid-cols-1 gap-4 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]">
+              <div data-slot="site-detections-chart" className="h-[290px] min-w-0">
+                <LineChart
+                  data={siteTrend}
+                  xKey="day"
+                  series={Object.entries(plottedSites).map(([site, color]) => ({ key: site, label: site, color }))}
+                  dots
+                  yAxis={{ show: true }}
+                  className="h-full"
+                />
+              </div>
+              <SiteRankList
+                sites={detectionsBySite}
+                colors={plottedSites}
+                onToggle={toggleChartSite}
+                showAll={showAllSites}
+                onShowAllChange={setShowAllSites}
               />
-            </div>
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {detectionsBySite
-                .filter((s) => selectedSites.includes(s.site))
-                .map((s) => {
-                const i = detectionsBySite.findIndex((d) => d.site === s.site);
-                const color = siteColor(s.site, i);
-                return (
-                  <Popover key={s.site}>
-                    <PopoverTrigger asChild>
-                      <ItemButton
-                        variant="plain"
-                        className="group flex flex-col items-stretch gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-left transition-colors hover:border-primary/40"
-                      >
-                        {/* Row 1: site name + colored dot */}
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="size-2.5 flex-shrink-0 rounded-full"
-                            style={{ background: color }}
-                          />
-                          <TruncatedText
-                            text={s.site}
-                            className="min-w-0 flex-1 text-xs font-semibold text-foreground"
-                          />
-                        </div>
-                        {/* Row 2: big number */}
-                        <p className="inline-flex items-baseline gap-1 font-mono">
-                          <span className="text-2xl font-bold leading-none text-foreground">
-                            {s.total}
-                          </span>
-                          <span className="text-2xs text-muted-foreground">
-                            detections
-                          </span>
-                        </p>
-                        {/* Row 3: severity breakdown chips */}
-                        <div className="flex items-center gap-1.5 text-2xs">
-                          <SevPill kind="critical" value={s.critical} />
-                          <SevPill kind="medium"   value={s.medium} />
-                          <SevPill kind="low"      value={s.low} />
-                        </div>
-                      </ItemButton>
-                    </PopoverTrigger>
-                    <PopoverContent align="start" className="w-64 p-0">
-                      <div className="border-b border-border px-3 py-2.5">
-                        <p className="inline-flex items-center gap-1.5 text-sm font-bold text-foreground">
-                          <span
-                            className="size-2.5 flex-shrink-0 rounded-full"
-                            style={{ background: color }}
-                          />
-                          {s.site}
-                        </p>
-                        <p className="mt-0.5 text-2xs text-muted-foreground">
-                          <strong className="font-mono text-foreground">{s.total}</strong> detections in this range
-                        </p>
-                      </div>
-                      <div className="px-3 py-3">
-                        <p className="mb-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-                          Severity breakdown
-                        </p>
-                        <div className="space-y-1.5">
-                          <SevRow kind="critical" value={s.critical} total={s.total} />
-                          <SevRow kind="medium"   value={s.medium}   total={s.total} />
-                          <SevRow kind="low"      value={s.low}      total={s.total} />
-                        </div>
-                      </div>
-                      <div className="border-t border-border bg-muted/20 px-3 py-2.5">
-                        <Button variant="secondary" className="gap-1.5" onClick={() => navigate("/detection-feed")}>
-                          <TriangleAlert className="size-3.5" />
-                          View feed for this site
-                        </Button>
-                      </div>
-                    </PopoverContent>
-                  </Popover>
-                );
-              })}
             </div>
           </>
         )}
@@ -1293,33 +1402,8 @@ export function CustomDashboard({
           <Building2 className="size-3.5" />
           Sites
         </Button>}>
-          {/* 20-site preview: the chart keeps ~52px per site and scrolls sideways. */}
-          <div className={cn("h-[260px]", scaleMany && "overflow-x-auto")}>
-          <div className={cn("h-full", scaleMany && "min-w-[1040px]")}>
-            <BarChart
-              data={camerasBySite}
-              xKey="name"
-              stacked
-              series={[
-                { key: "online", label: "Online", color: "var(--success)" },
-                { key: "offline", label: "Offline", color: "var(--severity-critical)" },
-              ]}
-              xAxis={{ angle: scaleMany ? -45 : -12, interval: 0, height: scaleMany ? 64 : 50 }}
-              yAxis={{ show: true }}
-              className="h-full"
-            />
-          </div>
-        </div>
-        <div className="mt-2 flex items-center justify-center gap-4 text-xs">
-          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-            <span className="size-2 rounded-sm bg-success" />
-            Online
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-            <span className="size-2 rounded-sm bg-severity-critical" />
-            Offline
-          </span>
-        </div>
+          {/* A ranked list rather than a bar per site, so ten or twenty sites stay readable. */}
+          <SiteCameraList sites={camerasBySite} />
       </Section>
     ),
     activity: (

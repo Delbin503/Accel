@@ -11,7 +11,6 @@ import {
   ArrowLeft,
   Plus,
   Trash2,
-  Play,
   Upload,
   ShieldCheck,
   WifiOff,
@@ -26,6 +25,7 @@ import {
   Phone,
   ChevronDown,
 } from "lucide-react";
+import { AccelMark } from "../invite/AccelMark";
 import { Button } from "@accel/ui/components/ui/button";
 import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
 import { ToolbarSearch } from "@accel/ui/components/shared/Toolbar";
@@ -211,10 +211,7 @@ function WizardShell({
       <header data-slot="on-prem-setup-page-header" className="relative z-10 px-6 pt-4 pb-2 sm:px-10">
         <div className="flex items-center justify-between gap-4">
           <Link to="/on-premise/signin" className="flex items-center gap-2">
-            <div className="flex size-7 items-center justify-center rounded-md bg-secondary">
-              <Play className="size-3 fill-media-foreground text-media-foreground" />
-            </div>
-            <p className="text-md font-bold tracking-tight">Accel</p>
+            <AccelMark size="sm" />
             <span className="ml-1 hidden rounded-full border border-secondary/40 bg-secondary/10 px-2 py-0.5 text-3xs font-bold uppercase tracking-wider text-secondary-foreground sm:inline">
               On-Premise
             </span>

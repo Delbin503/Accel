@@ -440,7 +440,7 @@ function UpdateUserMenu({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button size="sm" className="gap-1.5 text-sm">
-          Update
+          Update User
           <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
         </Button>
       </PopoverTrigger>

@@ -2,28 +2,27 @@ import * as React from "react";
 import { ItemButton } from "@accel/ui/components/ui/item";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import {
-  MapPin,
   Edit3,
   Trash2,
   Plus,
   UploadCloud,
   Image as ImageIcon,
   Shapes,
+  Map as MapIcon,
   Video,
   Check,
   X,
-  RotateCw,
-  MousePointer2,
   Wifi,
   WifiOff,
-  Clock,
-  Building2,
-  Calendar,
   CircleDot,
   HardDrive,
   ChevronDown,
+  ChevronUp,
   Info,
+  Undo2,
+  Pipette,
 } from "lucide-react";
 import {
   DetailDrawer,
@@ -206,8 +205,7 @@ function RotationHandle({ cx, cy, rotation, onChange }: { cx: number; cy: number
 
 function FloorPlanCanvas({
   site, siteCameras, tool, drafting, onSetDrafting, selected, onSelect, onCommitArea,
-  onMovePlacement, onRotatePlacement,
-  onAreaEdit, onAreaDelete, onDeleteFloorPlan,
+  onMovePlacement, onRotatePlacement, reshape = null, onReshape,
 }: {
   site: SiteData;
   siteCameras: CameraData[];
@@ -219,14 +217,19 @@ function FloorPlanCanvas({
   onCommitArea: (points: [number, number][], color: string) => void;
   onMovePlacement: (cameraId: string, x: number, y: number) => void;
   onRotatePlacement: (cameraId: string, deg: number) => void;
-  onAreaEdit: (id: string) => void;
-  onAreaDelete: (id: string) => void;
-  onDeleteFloorPlan: () => void;
+  /** An area being reshaped: its working outline, drawn with draggable corners. */
+  reshape?: { id: string; points: [number, number][] } | null;
+  onReshape?: (points: [number, number][]) => void;
 }) {
   const svgRef = React.useRef<SVGSVGElement | null>(null);
   const [hover, setHover] = React.useState<{ x: number; y: number } | null>(null);
   const [draggingCam, setDraggingCam] = React.useState<string | null>(null);
-  const [areaMenu, setAreaMenu] = React.useState<{ id: string; x: number; y: number } | null>(null);
+  // Reshape gestures: drag one corner, or drag the whole shape.
+  const [shapeDrag, setShapeDrag] = React.useState<
+    | { kind: "vertex"; i: number }
+    | { kind: "body"; start: [number, number]; orig: [number, number][] }
+    | null
+  >(null);
 
   /*
    * Camera interaction is click-to-select, hold-to-move. A plain click only
@@ -249,11 +252,11 @@ function FloorPlanCanvas({
   function endCameraGesture() {
     clearHold();
     setDraggingCam(null);
+    setShapeDrag(null);
   }
 
   function beginCameraPress(cameraId: string) {
     onSelect({ type: "camera", id: cameraId });
-    setAreaMenu(null);
     clearHold();
     holdTimer.current = window.setTimeout(() => {
       holdTimer.current = null;
@@ -271,6 +274,8 @@ function FloorPlanCanvas({
   }
 
   function handleSvgClick(e: React.MouseEvent<SVGElement>) {
+    // While reshaping, clicks belong to the handles; the background does nothing.
+    if (reshape) return;
     const [x, y] = getNormalizedPoint(e);
     if (tool === "draw-area") {
       const points = drafting?.points ?? [];
@@ -287,7 +292,6 @@ function FloorPlanCanvas({
       onSetDrafting({ points: [...points, [x, y]], color });
     } else {
       onSelect(null);
-      setAreaMenu(null);
     }
   }
 
@@ -309,6 +313,18 @@ function FloorPlanCanvas({
       const [x, y] = getNormalizedPoint(e);
       onMovePlacement(draggingCam, x, y);
     }
+    if (shapeDrag && reshape && onReshape) {
+      const [x, y] = getNormalizedPoint(e);
+      if (shapeDrag.kind === "vertex") {
+        onReshape(reshape.points.map((pt, i) => (i === shapeDrag.i ? [x, y] : pt)));
+      } else {
+        // Move the whole outline, stopping at the plan's edges.
+        const xs = shapeDrag.orig.map((pt) => pt[0]), ys = shapeDrag.orig.map((pt) => pt[1]);
+        const dx = Math.max(-Math.min(...xs), Math.min(1 - Math.max(...xs), x - shapeDrag.start[0]));
+        const dy = Math.max(-Math.min(...ys), Math.min(1 - Math.max(...ys), y - shapeDrag.start[1]));
+        onReshape(shapeDrag.orig.map(([px, py]) => [px + dx, py + dy]));
+      }
+    }
   }
 
   const aspect = site.floorPlan ? site.floorPlan.width / site.floorPlan.height : 1.5;
@@ -316,29 +332,17 @@ function FloorPlanCanvas({
   const selPlacement = selCam ? site.cameraPlacements[selCam.id] : undefined;
 
   return (
+    /* Sized by its parent's size container: as large as fits, never stretched,
+       so the image and the 0–100 overlay stay registered. */
     <div data-slot="floor-plan-canvas"
       className={cn(
-        "relative w-full overflow-hidden rounded-xl border-2 bg-media select-none",
-        tool === "draw-area" ? "border-primary cursor-crosshair" : "border-border cursor-default"
+        "relative overflow-hidden rounded-lg border-2 bg-media select-none",
+        tool === "draw-area" ? "border-primary cursor-crosshair" : reshape ? "border-primary/60 cursor-default" : "border-transparent cursor-default"
       )}
-      style={{ aspectRatio: aspect }}
+      style={{ aspectRatio: aspect, width: `min(100cqw, calc(100cqh * ${aspect}))` }}
     >
       {site.floorPlan && (
-        <>
-          <img src={site.floorPlan.imageUrl ?? undefined} alt="" className="absolute inset-0 size-full object-contain opacity-80" draggable={false} />
-          {/* Overlay icon button — same size/shape/hover as the other
-              on-image actions in the app (see live-monitoring tile actions):
-              translucent dark chip, tinted critical on hover, never a solid
-              fill. */}
-          <Button variant="ghost" size="icon-xs"
-            type="button"
-            onClick={onDeleteFloorPlan}
-            title="Remove floor plan"
-            className="absolute top-3 right-3 z-[var(--z-dropdown)] size-6 rounded bg-scrim/70 text-media-foreground/90 backdrop-blur-sm transition-colors hover:bg-severity-critical/80 hover:text-media-foreground/90 dark:hover:bg-severity-critical/80"
-          >
-            <Trash2 className="size-3" />
-          </Button>
-        </>
+        <img src={site.floorPlan.imageUrl ?? undefined} alt="" className="absolute inset-0 size-full object-contain opacity-80" draggable={false} />
       )}
 
       <svg
@@ -354,22 +358,34 @@ function FloorPlanCanvas({
       >
         {/* Areas */}
         {site.areas.filter((a) => a.points.length >= 3).map((a) => {
-          const isSel = selected?.type === "area" && selected.id === a.id;
-          const cx = a.points.reduce((s, p) => s + p[0], 0) / a.points.length * 100;
-          const cy = a.points.reduce((s, p) => s + p[1], 0) / a.points.length * 100;
+          const editing = reshape?.id === a.id;
+          const pts = editing ? reshape!.points : a.points;
+          const isSel = editing || (!reshape && selected?.type === "area" && selected.id === a.id);
+          const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length * 100;
+          const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length * 100;
           return (
-            <g key={a.id} style={{ cursor: tool === "select" ? "pointer" : "inherit" }}
+            <g key={a.id}
+              style={{
+                cursor: editing ? (shapeDrag?.kind === "body" ? "grabbing" : "move") : tool === "select" && !reshape ? "pointer" : "inherit",
+                pointerEvents: reshape && !editing ? "none" : undefined,
+                opacity: reshape && !editing ? 0.45 : 1,
+              }}
               onClick={(e) => {
-                if (tool === "select") {
+                if (tool === "select" && !reshape) {
                   e.stopPropagation();
                   onSelect({ type: "area", id: a.id });
-                  setAreaMenu({ id: a.id, x: cx, y: cy });
                 }
+              }}
+              onMouseDown={(e) => {
+                if (!editing) return;
+                e.stopPropagation();
+                setShapeDrag({ kind: "body", start: getNormalizedPoint(e), orig: reshape!.points });
               }}>
               <polygon
-                points={a.points.map(([x, y]) => `${x * 100},${y * 100}`).join(" ")}
-                fill={a.color} fillOpacity={isSel ? 0.32 : 0.18}
+                points={pts.map(([x, y]) => `${x * 100},${y * 100}`).join(" ")}
+                fill={a.color} fillOpacity={editing ? 0.28 : isSel ? 0.32 : 0.18}
                 stroke={a.color} strokeOpacity={isSel ? 1 : 0.7} strokeWidth={isSel ? 0.6 : 0.35}
+                strokeDasharray={editing ? "1.6 1" : undefined}
               />
               <text x={cx} y={cy}
                 textAnchor="middle" dominantBaseline="middle"
@@ -381,26 +397,6 @@ function FloorPlanCanvas({
             </g>
           );
         })}
-
-        {/* Inline area Edit / Delete bubble */}
-        {areaMenu && (() => {
-          const a = site.areas.find((x) => x.id === areaMenu.id);
-          if (!a) return null;
-          return (
-            <g transform={`translate(${areaMenu.x},${areaMenu.y - 7})`} pointerEvents="all">
-              <rect x={-8.5} y={-2.6} width={17} height={5} rx={1.2} fill="#0f1115" stroke={a.color} strokeOpacity={0.7} strokeWidth={0.3} />
-              <g onClick={(e) => { e.stopPropagation(); onAreaEdit(a.id); setAreaMenu(null); }} style={{ cursor: "pointer" }}>
-                <rect x={-8} y={-2.2} width={8} height={4.2} fill="transparent" />
-                <text x={-4} y={0.7} fontSize="2.2" fill="#fff" textAnchor="middle" pointerEvents="none">Edit</text>
-              </g>
-              <line x1={0} y1={-2.2} x2={0} y2={2} stroke="#444" strokeWidth={0.2} pointerEvents="none" />
-              <g onClick={(e) => { e.stopPropagation(); onAreaDelete(a.id); setAreaMenu(null); }} style={{ cursor: "pointer" }}>
-                <rect x={0} y={-2.2} width={8} height={4.2} fill="transparent" />
-                <text x={4} y={0.7} fontSize="2.2" fill="var(--destructive)" textAnchor="middle" pointerEvents="none">Delete</text>
-              </g>
-            </g>
-          );
-        })()}
 
         {/* Drafting polygon */}
         {drafting && drafting.points.length > 0 && (
@@ -441,8 +437,12 @@ function FloorPlanCanvas({
           const cs = CAMERA_STATUS_STYLES[c.status];
           return (
             <g key={c.id}
-              style={{ cursor: tool !== "select" ? "inherit" : draggingCam === c.id ? "grabbing" : "pointer" }}
-              onClick={(e) => { if (tool === "select") { e.stopPropagation(); onSelect({ type: "camera", id: c.id }); setAreaMenu(null); } }}
+              style={{
+                cursor: tool !== "select" ? "inherit" : draggingCam === c.id ? "grabbing" : "pointer",
+                pointerEvents: reshape ? "none" : undefined,
+                opacity: reshape ? 0.45 : 1,
+              }}
+              onClick={(e) => { if (tool === "select") { e.stopPropagation(); onSelect({ type: "camera", id: c.id }); } }}
               onMouseDown={(e) => { if (tool === "select") { e.stopPropagation(); beginCameraPress(c.id); } }}
             >
               <CameraMarker
@@ -467,14 +467,50 @@ function FloorPlanCanvas({
             onChange={(deg) => onRotatePlacement(selCam.id, deg)}
           />
         )}
+
+        {/* Reshape handles — corners drag, the small + on each edge adds a
+            corner, double-clicking a corner removes it (min. 3). Drawn as
+            ellipses so they stay round on a stretched 0–100 viewBox. */}
+        {reshape && onReshape && (() => {
+          const color = site.areas.find((a) => a.id === reshape.id)?.color ?? "currentColor";
+          const pts = reshape.points;
+          const r = 1.5;
+          return (
+            <g data-slot="floor-plan-reshape-handles">
+              {pts.map(([x, y], i) => {
+                const [nx, ny] = pts[(i + 1) % pts.length];
+                const mx = ((x + nx) / 2) * 100, my = ((y + ny) / 2) * 100;
+                return (
+                  <g key={`m${i}`} style={{ cursor: "copy" }}
+                    onMouseDown={(e) => {
+                      e.stopPropagation();
+                      const next = [...pts.slice(0, i + 1), [(x + nx) / 2, (y + ny) / 2] as [number, number], ...pts.slice(i + 1)];
+                      onReshape(next);
+                      setShapeDrag({ kind: "vertex", i: i + 1 });
+                    }}>
+                    <ellipse cx={mx} cy={my} rx={(r * 0.75) / aspect} ry={r * 0.75}
+                      fill="var(--card)" stroke={color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+                    <path d={`M ${mx - 0.55 / aspect} ${my} H ${mx + 0.55 / aspect} M ${mx} ${my - 0.55} V ${my + 0.55}`}
+                      stroke={color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+                  </g>
+                );
+              })}
+              {pts.map(([x, y], i) => (
+                <ellipse key={`v${i}`} cx={x * 100} cy={y * 100} rx={r / aspect} ry={r}
+                  fill={color} stroke="var(--card)" strokeWidth={2} vectorEffect="non-scaling-stroke"
+                  style={{ cursor: shapeDrag?.kind === "vertex" && shapeDrag.i === i ? "grabbing" : "grab" }}
+                  onMouseDown={(e) => { e.stopPropagation(); setShapeDrag({ kind: "vertex", i }); }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    if (pts.length > 3) onReshape(pts.filter((_, j) => j !== i));
+                  }}
+                />
+              ))}
+            </g>
+          );
+        })()}
       </svg>
 
-      <div className="pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-md bg-scrim/65 px-2 py-1 text-2xs font-semibold text-media-foreground/90 backdrop-blur-sm">
-        {tool === "draw-area" && <><Shapes className="size-3" /> Click to add points · Double-click to close shape</>}
-        {tool === "select"    && (draggingCam
-          ? <><MousePointer2 className="size-3" /> Moving camera — release to drop it</>
-          : <><MousePointer2 className="size-3" /> Click an area for Edit/Delete · Click a camera, then drag its orange handle to aim · Hold a camera to move it</>)}
-      </div>
     </div>
   );
 }
@@ -522,59 +558,329 @@ function FloorPlanEmpty({
 
 /* ── Edit / Delete modals ────────────────────────────────────────────── */
 
-export function EditAreaModal({ area, open, onClose, onSave }: { area: AreaShape | null; open: boolean; onClose: () => void; onSave: (patch: Partial<AreaShape>) => void }) {
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+
+/** Normalise "dd7224", "#DD7224" or "#d72" to "#DD7224"; null when it isn't a colour. */
+function normaliseHex(raw: string): string | null {
+  let v = raw.trim().replace(/^#?/, "#");
+  if (/^#[0-9a-f]{3}$/i.test(v)) v = "#" + v.slice(1).split("").map((ch) => ch + ch).join("");
+  return HEX_RE.test(v) ? v.toUpperCase() : null;
+}
+
+/* ── Colour picker (themed) ────────────────────────────────────────────
+   Replaces the browser's own picker, which ignores the app theme. A
+   saturation/brightness pad, a hue bar and the screen eyedropper where the
+   browser offers one. Colour maths only — the chrome uses theme tokens. */
+
+type Hsv = { h: number; s: number; v: number };
+
+function hexToHsv(hex: string): Hsv {
+  const n = parseInt(hex.slice(1), 16);
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: (h * 60 + 360) % 360, s: max ? d / max : 0, v: max };
+}
+
+function hsvToHex({ h, s, v }: Hsv): string {
+  const f = (k: number) => {
+    const kk = (k + h / 60) % 6;
+    return Math.round((v - v * s * Math.max(0, Math.min(kk, 4 - kk, 1))) * 255);
+  };
+  return "#" + [f(5), f(3), f(1)].map((x) => x.toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
+type EyeDropperCtor = new () => { open: () => Promise<{ sRGBHex: string }> };
+
+function ColourPickerPanel({ value, onChange }: { value: string; onChange: (hex: string) => void }) {
+  // Keep HSV locally so the hue survives greys and black (where hex loses it).
+  const [hsv, setHsv] = React.useState<Hsv>(() => hexToHsv(value));
+  const [lastHex, setLastHex] = React.useState(value);
+  if (value.toUpperCase() !== lastHex.toUpperCase()) {
+    setLastHex(value);
+    setHsv(hexToHsv(value));
+  }
+  function emit(next: Hsv) {
+    setHsv(next);
+    const hex = hsvToHex(next);
+    setLastHex(hex);
+    onChange(hex);
+  }
+
+  function track(e: React.PointerEvent<HTMLDivElement>, apply: (fx: number, fy: number) => void) {
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const at = (ev: { clientX: number; clientY: number }) => {
+      const r = el.getBoundingClientRect();
+      apply(Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height)));
+    };
+    at(e);
+    const move = (ev: PointerEvent) => at(ev);
+    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+  }
+
+  const EyeDropper = (globalThis as { EyeDropper?: EyeDropperCtor }).EyeDropper;
+  async function sample() {
+    if (!EyeDropper) return;
+    try {
+      const { sRGBHex } = await new EyeDropper().open();
+      const v = normaliseHex(sRGBHex);
+      if (v) onChange(v);
+    } catch { /* dismissed */ }
+  }
+
+  const hueColour = hsvToHex({ h: hsv.h, s: 1, v: 1 });
+  const current = hsvToHex(hsv);
+  const rgb = [1, 3, 5].map((i) => parseInt(current.slice(i, i + 2), 16));
+
+  return (
+    <div data-slot="colour-picker" className="space-y-3">
+      {/* Saturation (x) × brightness (y) */}
+      <div
+        data-slot="colour-picker-pad"
+        role="slider"
+        tabIndex={0}
+        aria-label="Saturation and brightness"
+        aria-valuetext={`Saturation ${Math.round(hsv.s * 100)}%, brightness ${Math.round(hsv.v * 100)}%`}
+        className="relative h-36 cursor-crosshair touch-none rounded-md border border-border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        // Pure colour maths: white→hue across, transparent→black down.
+        style={{ background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, ${hueColour})` }}
+        onPointerDown={(e) => track(e, (fx, fy) => emit({ ...hsv, s: fx, v: 1 - fy }))}
+        onKeyDown={(e) => {
+          const st = e.shiftKey ? 0.1 : 0.02;
+          const k = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, st], ArrowDown: [0, -st] }[e.key];
+          if (!k) return;
+          e.preventDefault();
+          emit({ ...hsv, s: Math.max(0, Math.min(1, hsv.s + k[0])), v: Math.max(0, Math.min(1, hsv.v + k[1])) });
+        }}
+      >
+        <span
+          className="pointer-events-none absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-media-foreground/85 shadow-raised"
+          style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, background: current }}
+        />
+      </div>
+
+      {/* Hue */}
+      <div
+        data-slot="colour-picker-hue"
+        role="slider"
+        tabIndex={0}
+        aria-label="Hue"
+        aria-valuemin={0}
+        aria-valuemax={360}
+        aria-valuenow={Math.round(hsv.h)}
+        className="relative h-3 cursor-pointer touch-none rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        style={{ background: "linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)" }}
+        onPointerDown={(e) => track(e, (fx) => emit({ ...hsv, h: Math.min(359.9, fx * 360) }))}
+        onKeyDown={(e) => {
+          const st = e.shiftKey ? 15 : 3;
+          const d = e.key === "ArrowLeft" || e.key === "ArrowDown" ? -st : e.key === "ArrowRight" || e.key === "ArrowUp" ? st : 0;
+          if (!d) return;
+          e.preventDefault();
+          emit({ ...hsv, h: (hsv.h + d + 360) % 360 });
+        }}
+      >
+        <span
+          className="pointer-events-none absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-media-foreground/85 shadow-raised"
+          style={{ left: `${(hsv.h / 360) * 100}%`, background: hueColour }}
+        />
+      </div>
+
+      <div className="flex items-center gap-2">
+        {EyeDropper && (
+          <Button variant="outline" size="icon-sm" aria-label="Pick a colour from the screen" title="Pick from screen" onClick={sample}>
+            <Pipette className="size-3.5" />
+          </Button>
+        )}
+        <span className="size-8 flex-shrink-0 rounded-md border border-border" style={{ background: current }} aria-hidden />
+        <div className="ml-auto grid grid-cols-3 gap-1 text-center">
+          {(["R", "G", "B"] as const).map((ch, i) => (
+            <div key={ch} className="w-11 rounded-md bg-muted px-1 py-1">
+              <p className="font-mono text-xs text-foreground">{rgb[i]}</p>
+              <p className="text-3xs font-semibold text-muted-foreground">{ch}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The area's outline, fitted to a small preview — how it reads on the plan. */
+function AreaPreview({ points, color, name }: { points: [number, number][]; color: string; name: string }) {
+  const drawn = points.length >= 3;
+  const xs = points.map((pt) => pt[0]);
+  const ys = points.map((pt) => pt[1]);
+  const minX = drawn ? Math.min(...xs) : 0, maxX = drawn ? Math.max(...xs) : 1;
+  const minY = drawn ? Math.min(...ys) : 0, maxY = drawn ? Math.max(...ys) : 1;
+  const w = Math.max(maxX - minX, 0.001), h = Math.max(maxY - minY, 0.001);
+  // Fit the shape into a 200×88 box with a margin, keeping its proportions.
+  const scale = Math.min(168 / w, 64 / h);
+  const ox = (200 - w * scale) / 2, oy = (88 - h * scale) / 2;
+  const poly = drawn
+    ? points.map(([x, y]) => `${ox + (x - minX) * scale},${oy + (y - minY) * scale}`).join(" ")
+    : "40,14 160,14 160,74 40,74";
+  return (
+    <div data-slot="edit-area-preview" className="relative overflow-hidden rounded-lg border border-border bg-media">
+      <svg viewBox="0 0 200 88" className="block h-[88px] w-full" aria-hidden>
+        <polygon points={poly} fill={color} fillOpacity={0.22} stroke={color} strokeWidth={1.5}
+          strokeDasharray={drawn ? undefined : "4 3"} strokeLinejoin="round" />
+      </svg>
+      <div className="absolute inset-0 flex items-center justify-center px-6">
+        <span className="truncate text-sm font-semibold text-media-foreground/85">{name || "Untitled area"}</span>
+      </div>
+      {!drawn && (
+        <span className="absolute bottom-1.5 right-2 text-2xs text-media-foreground/85">Not drawn yet</span>
+      )}
+    </div>
+  );
+}
+
+export function EditAreaModal({ area, open, onClose, onSave, reshaped = false }: {
+  area: AreaShape | null; open: boolean; onClose: () => void; onSave: (patch: Partial<AreaShape>) => void;
+  /** The outline was just edited on the plan — this pop-up is the final check before saving it. */
+  reshaped?: boolean;
+}) {
   const [name, setName] = React.useState("");
   const [color, setColor] = React.useState(AREA_PALETTE[0]);
+  const [hexDraft, setHexDraft] = React.useState(AREA_PALETTE[0]);
   const [nameErr, setNameErr] = React.useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = React.useState(false);
   // Load the area's values when the modal opens (or the area changes while open).
   const [prevLoad, setPrevLoad] = React.useState<{ open: boolean; area: AreaShape | null }>({ open: false, area: null });
   if (prevLoad.open !== open || prevLoad.area !== area) {
     setPrevLoad({ open, area });
-    if (open && area) { setName(area.name); setColor(area.color); setNameErr(null); }
+    if (open && area) { setName(area.name); setColor(area.color.toUpperCase()); setHexDraft(area.color.toUpperCase()); setNameErr(null); }
   }
   if (!area) return null;
-  const dirty = name !== area.name || color !== area.color;
+  const isPreset = AREA_PALETTE.some((c) => c.toUpperCase() === color.toUpperCase());
+  const hexValid = normaliseHex(hexDraft) !== null;
+  const dirty = reshaped || name !== area.name || color.toUpperCase() !== area.color.toUpperCase();
+
+  function choose(c: string) {
+    const v = c.toUpperCase();
+    setColor(v);
+    setHexDraft(v);
+  }
   function handleSave() {
     if (!name.trim()) { setNameErr("Area name is required."); return; }
     onSave({ name: name.trim(), color });
   }
+
   return (
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
-      <ModalContent size="lg">
+      <ModalContent size="sm">
         <ModalHeader
-          title="Edit Area"
-          description="Rename the area or change its accent on the floor plan."
+          title={reshaped ? "Confirm Area Changes" : "Edit Area"}
+          description={reshaped ? "Check the new outline, name and colour, then save." : "Rename the area or change its colour on the floor plan."}
         />
-        <ModalBody className="space-y-3">
+        <ModalBody className="space-y-4">
+          <div className="space-y-1.5">
+            <AreaPreview points={area.points} color={color} name={name.trim()} />
+            {reshaped && (
+              <p data-slot="edit-area-reshaped-note" className="flex items-center gap-1.5 text-2xs text-muted-foreground">
+                <Edit3 className="size-3 text-primary-ink" /> New shape · {area.points.length} corners. Close this to keep adjusting it.
+              </p>
+            )}
+          </div>
+
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Area Name</label>
-            <Input value={name} onChange={(e) => { setName(e.target.value); if (nameErr) setNameErr(null); }} aria-invalid={!!nameErr} className="h-9 text-base" />
+            <label htmlFor="edit-area-name" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Area Name</label>
+            <Input id="edit-area-name" value={name} maxLength={40}
+              onChange={(e) => { setName(e.target.value); if (nameErr) setNameErr(null); }}
+              onKeyDown={(e) => { if (e.key === "Enter" && dirty) handleSave(); }}
+              aria-invalid={!!nameErr} className="h-9 text-base" />
             {nameErr && <p className="mt-1 text-xs text-severity-critical">{nameErr}</p>}
           </div>
-          <div>
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Color</p>
-            <div className="flex flex-wrap gap-2">
-              {AREA_PALETTE.map((c) => (
-                <ItemButton
-                  variant="plain"
-                  key={c}
-                  type="button"
-                  aria-label={`Color ${c}`}
-                  selected={color === c}
-                  onClick={() => setColor(c)}
-                  className={cn(
-                    "size-7 gap-0 rounded-md ring-offset-2 ring-offset-background transition-shadow",
-                    color === c ? "ring-2 ring-foreground" : "hover:ring-2 hover:ring-foreground/30"
-                  )}
-                  // Swatch fill is the area's own colour value from the palette data.
-                  style={{ background: c }}
-                />
-              ))}
+
+          <div data-slot="edit-area-colour">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Colour</p>
+            <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Area colour">
+              {AREA_PALETTE.map((c) => {
+                const on = color.toUpperCase() === c.toUpperCase();
+                return (
+                  <ItemButton
+                    variant="plain"
+                    key={c}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    aria-label={`Colour ${c}`}
+                    title={c}
+                    onClick={() => choose(c)}
+                    className={cn(
+                      "size-7 justify-center gap-0 rounded-full p-0 ring-offset-2 ring-offset-background transition-shadow duration-[var(--duration-fast)]",
+                      on ? "ring-2 ring-foreground" : "hover:ring-2 hover:ring-foreground/30",
+                    )}
+                    // Swatch fill is the area's own colour value from the palette data.
+                    style={{ background: c }}
+                  >
+                    {on && <Check className="size-3.5 text-status-foreground" />}
+                  </ItemButton>
+                );
+              })}
+              <span className="mx-0.5 h-5 border-l border-border" aria-hidden />
+              {/* Custom — opens the colour picker; shows the custom colour once chosen. */}
+              <ItemButton
+                variant="plain"
+                type="button"
+                role="radio"
+                aria-checked={!isPreset}
+                aria-label="Custom colour"
+                title="Custom colour"
+                onClick={() => setPickerOpen(true)}
+                className={cn(
+                  "size-7 justify-center gap-0 rounded-full p-0 ring-offset-2 ring-offset-background transition-shadow duration-[var(--duration-fast)]",
+                  isPreset
+                    ? "border border-dashed border-muted-foreground/60 text-muted-foreground hover:border-foreground hover:text-foreground"
+                    : "ring-2 ring-foreground",
+                )}
+                style={isPreset ? undefined : { background: color }}
+              >
+                {isPreset ? <Plus className="size-3.5" /> : <Pipette className="size-3.5 text-status-foreground" />}
+              </ItemButton>
             </div>
+
+            <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+            <PopoverAnchor asChild>
+            <div className="mt-3 flex items-center gap-2">
+              <span className="size-9 flex-shrink-0 rounded-md border border-border" style={{ background: hexValid ? normaliseHex(hexDraft)! : color }} aria-hidden />
+              <div className="relative flex-1">
+                <Input
+                  aria-label="Hex colour"
+                  value={hexDraft}
+                  maxLength={7}
+                  spellCheck={false}
+                  onChange={(e) => {
+                    setHexDraft(e.target.value);
+                    const v = normaliseHex(e.target.value);
+                    if (v && v.length === 7 && e.target.value.replace("#", "").length === 6) setColor(v);
+                  }}
+                  onBlur={() => { const v = normaliseHex(hexDraft); if (v) choose(v); else setHexDraft(color); }}
+                  aria-invalid={!hexValid}
+                  className="h-9 font-mono text-base uppercase"
+                />
+              </div>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className="h-9 gap-1.5 text-sm">
+                  <Pipette className="size-3.5" /> Pick
+                </Button>
+              </PopoverTrigger>
+            </div>
+            </PopoverAnchor>
+            <PopoverContent align="end" side="bottom" sideOffset={6} className="z-[var(--z-popover)] w-64 p-3"
+              onOpenAutoFocus={(e) => e.preventDefault()}>
+              <ColourPickerPanel value={color} onChange={choose} />
+            </PopoverContent>
+            </Popover>
+            {!hexValid && <p className="mt-1 text-xs text-severity-critical">Use a hex colour like #DD7224.</p>}
           </div>
         </ModalBody>
         <ModalFooter>
-          <Button size="sm" disabled={!dirty} onClick={handleSave}>Save</Button>
+          <Button size="sm" disabled={!dirty || !hexValid} onClick={handleSave}>{reshaped ? "Save Area" : "Save Changes"}</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>
@@ -702,6 +1008,36 @@ export function DeleteSiteModal({ site, open, onClose, onConfirm }: { site: Site
         </ModalFooter>
       </ModalContent>
     </Modal>
+  );
+}
+
+/* ── Update Site menu ──────────────────────────────────────────────────
+   Same build as the case drawer's "Update Case" menu: a popover opening
+   upward, an uppercase group label, and plain item rows. */
+
+function UpdateSiteMenu({ onEditSite, onEditFloorPlan }: { onEditSite: () => void; onEditFloorPlan: () => void }) {
+  const [open, setOpen] = React.useState(false);
+  const item = (icon: React.ReactNode, label: string, handler: () => void) => (
+    <ItemButton variant="plain" onClick={() => { setOpen(false); handler(); }}
+      className="gap-2.5 rounded-md px-3 py-2 text-base text-foreground transition-colors hover:bg-muted">
+      {icon}
+      {label}
+    </ItemButton>
+  );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" className="gap-1.5 text-sm">
+          Update Site
+          <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent data-slot="site-drawer-update-menu" align="start" side="top" className="w-52 p-1.5">
+        <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Site</div>
+        {item(<Edit3 className="size-3.5" />, "Edit Site", onEditSite)}
+        {item(<MapIcon className="size-3.5" />, "Edit Floor Plan", onEditFloorPlan)}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -839,8 +1175,7 @@ export function SiteDetailDrawer({ siteId, open, onClose, initialEdit = false }:
         </DetailDrawerHeader>
 
         <DetailDrawerBody data-slot="site-detail-drawer-body">
-          <OverviewTab site={site} siteCameras={siteCameras} onlineCount={onlineCount} placedCount={placedCount}
-            onGoFloorPlan={() => setFloorPlanOpen(true)} />
+          <OverviewTab site={site} siteCameras={siteCameras} onlineCount={onlineCount} placedCount={placedCount} />
         </DetailDrawerBody>
 
         {/* Floor plan lives in its own modal so the editor gets the full width
@@ -887,7 +1222,13 @@ export function SiteDetailDrawer({ siteId, open, onClose, initialEdit = false }:
         />
 
         <EditAreaModal area={editAreaTarget} open={!!editAreaTarget} onClose={() => setEditAreaTarget(null)}
-          onSave={(patch) => { if (editAreaTarget) updateArea(site.id, editAreaTarget.id, patch); setEditAreaTarget(null); toast.success("Area updated"); }} />
+          reshaped={!!editAreaTarget && JSON.stringify(site.areas.find((a) => a.id === editAreaTarget.id)?.points ?? []) !== JSON.stringify(editAreaTarget.points)}
+          onSave={(patch) => {
+            // The target carries the outline from the floor-plan reshape (unchanged otherwise).
+            if (editAreaTarget) updateArea(site.id, editAreaTarget.id, { ...patch, points: editAreaTarget.points });
+            setEditAreaTarget(null);
+            toast.success("Area updated");
+          }} />
         <EditSiteModal site={editSiteOpen ? site : null} open={editSiteOpen} onClose={() => setEditSiteOpen(false)}
           onSave={(patch) => { updateSite(site.id, patch); setEditSiteOpen(false); toast.success("Site updated"); }} />
         <DeleteSiteModal site={deleteSiteOpen ? site : null} open={deleteSiteOpen} onClose={() => setDeleteSiteOpen(false)}
@@ -896,12 +1237,11 @@ export function SiteDetailDrawer({ siteId, open, onClose, initialEdit = false }:
         {/* Footer */}
         <DetailDrawerFooter data-slot="site-detail-drawer-footer" className="gap-2">
           <DetailDrawerFooterStart className="gap-2">
-            <Button className="gap-1.5" onClick={() => setEditSiteOpen(true)}>
-              <Edit3 className="size-3.5" />
-              Edit Site
-            </Button>
+            {/* One entry point for both edits: the site's details, or its floor
+                plan (which opens in its own full-width modal). */}
+            <UpdateSiteMenu onEditSite={() => setEditSiteOpen(true)} onEditFloorPlan={() => setFloorPlanOpen(true)} />
           </DetailDrawerFooterStart>
-          <Button variant="outline" className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
+          <Button variant="outline" size="sm" className="gap-1.5 border-severity-critical/40 text-sm text-severity-critical hover:bg-severity-critical/10"
             onClick={() => setDeleteSiteOpen(true)}>
             <Trash2 className="size-3.5" />
             Delete Site
@@ -914,9 +1254,9 @@ export function SiteDetailDrawer({ siteId, open, onClose, initialEdit = false }:
 /* ── Overview Tab (only counts — no lists) ───────────────────────────── */
 
 function OverviewTab({
-  site, siteCameras, onlineCount, placedCount, onGoFloorPlan,
+  site, siteCameras, onlineCount, placedCount,
 }: {
-  site: SiteData; siteCameras: CameraData[]; onlineCount: number; placedCount: number; onGoFloorPlan: () => void;
+  site: SiteData; siteCameras: CameraData[]; onlineCount: number; placedCount: number;
 }) {
   const offline = siteCameras.length - onlineCount;
   const drawn = site.areas.filter((a) => a.points.length >= 3).length;
@@ -975,11 +1315,6 @@ function OverviewTab({
           </div>
         )}
 
-        <Button variant="ghost" size="sm" onClick={onGoFloorPlan}
-          className="absolute inset-x-0 bottom-0 h-auto gap-1.5 rounded-none border-0 bg-scrim/65 px-0 py-2.5 text-sm font-semibold text-media-foreground backdrop-blur-sm transition-colors hover:bg-scrim/85 hover:text-media-foreground dark:hover:bg-scrim/85">
-          <UploadCloud className="size-3.5" />
-          Open Floor Plan Editor
-        </Button>
       </div>
 
       {/* ── Quick counts (Areas + Cameras + Placed) ── */}
@@ -1175,9 +1510,6 @@ function OverviewTab({
         )}
       </DetailDrawerSection>
 
-      {/* hidden — keeps lint happy for unused imports referenced via children below if any */}
-      <span className="hidden">
-        <Building2 /><MapPin /><Clock /><Calendar /><CircleDot />{onGoFloorPlan === undefined ? null : null}<HardDrive /></span>
     </div>
   );
 }
@@ -1271,69 +1603,97 @@ export function FloorPlanModal({
     if (guideActive && placedCameras.length > 0) dismissFloorPlanGuide();
   }, [guideActive, placedCameras.length, dismissFloorPlanGuide]);
 
+  const [layersOpen, setLayersOpen] = React.useState(true);
+  const drafting3 = tool === "draw-area" && !!drafting && drafting.points.length > 0;
+
+  // Reshape mode: Edit on a drawn area makes its outline editable on the plan.
+  // Confirm hands the new outline to the Edit Area pop-up for a final check;
+  // the mode ends once that save lands (or the area goes away).
+  const [reshape, setReshape] = React.useState<{ id: string; points: [number, number][]; submitted: boolean } | null>(null);
+  const reshapeArea = reshape ? site.areas.find((a) => a.id === reshape.id) ?? null : null;
+  const samePoints = (a: [number, number][], b: [number, number][]) =>
+    a.length === b.length && a.every((pt, i) => pt[0] === b[i][0] && pt[1] === b[i][1]);
+  if (reshape && (!reshapeArea || tool === "draw-area" || (reshape.submitted && samePoints(reshapeArea.points, reshape.points)))) {
+    setReshape(null);
+  }
+  const reshapeChanged = !!(reshape && reshapeArea && !samePoints(reshapeArea.points, reshape.points));
+  function startReshape(a: AreaShape) {
+    if (a.points.length < 3) { onEditArea(a); return; }
+    setTool("select");
+    setPanelTab("areas");
+    setLayersOpen(true);
+    setReshape({ id: a.id, points: a.points.map((pt) => [pt[0], pt[1]] as [number, number]), submitted: false });
+  }
+  function confirmReshape() {
+    if (!reshape || !reshapeArea) return;
+    setReshape({ ...reshape, submitted: true });
+    onEditArea({ ...reshapeArea, points: reshape.points });
+  }
+
   return (
     <>
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
-      <ModalContent size="full">
+      <ModalContent size="full" className="gap-0">
+        {/* Canvas first: the plan fills the pop-up; the layers panel floats on
+            the right and a status bar appears only while drawing or placing. */}
         <ModalHeader
           title={<>Floor Plan · {site.name}</>}
-          description="Drag a camera to reposition it, then drag its orange handle to set which way it faces."
+          description="Draw areas and place cameras on the floor plan. Drag a camera to move it and its orange handle to aim it."
         />
-
-        <ModalBody className="flex min-h-0 flex-col gap-4 overflow-hidden">
-          <div data-slot="floor-plan-modal-content" className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row lg:items-start">
-      <div data-slot="floor-plan-modal-editor" className="flex min-w-0 flex-1 flex-col gap-3">
-        {tool === "draw-area" && drafting && drafting.points.length > 0 && (
-          <div data-slot="floor-plan-modal-toolbar" className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2">
-            <span className="mr-auto text-xs text-muted-foreground">
-              {drafting.points.length} point{drafting.points.length === 1 ? "" : "s"} placed
-            </span>
-            <Button variant="outline" onClick={() => setDrafting({ points: drafting.points.slice(0, -1), color: drafting.color })}>Undo</Button>
-            <Button onClick={() => { if (drafting.points.length >= 3) onCommitArea(drafting.points, drafting.color); }}
-              disabled={drafting.points.length < 3} className="gap-1.5">
-              <Check className="size-3.5" />
-              Finish ({drafting.points.length})
-            </Button>
-            <Button variant="ghost" onClick={() => { setDrafting(null); setTool("select"); }} className="gap-1.5">
-              <X className="size-3.5" />
-              Cancel
+        {site.floorPlan && (
+          <div data-slot="floor-plan-modal-header-actions" className="absolute right-14 top-3.5 flex items-center">
+            <Button variant="outline" size="sm"
+              className="gap-1.5 border-severity-critical/40 text-sm text-severity-critical hover:bg-severity-critical/10 hover:text-severity-critical"
+              onClick={() => setDeleteFloorPlanOpen(true)}>
+              <Trash2 className="size-3.5" /> Delete Floor Plan
             </Button>
           </div>
         )}
 
-        {site.floorPlan ? (
-          <>
-            <FloorPlanCanvas
-              site={site}
-              siteCameras={siteCameras}
-              tool={tool}
-              drafting={drafting}
-              onSetDrafting={setDrafting}
-              selected={selected}
-              onSelect={setSelected}
-              onCommitArea={onCommitArea}
-              onMovePlacement={onMovePlacement}
-              onRotatePlacement={onRotatePlacement}
-              onAreaEdit={(id) => { const a = site.areas.find((x) => x.id === id); if (a) onEditArea(a); }}
-              onAreaDelete={onDeleteArea}
-              onDeleteFloorPlan={() => setDeleteFloorPlanOpen(true)}
-            />
-            {pendingCameraId && (
-              <div className="rounded-md border border-info/30 bg-info/[0.06] px-3 py-2 text-xs text-muted-foreground">
-                Placing camera at the centre of the plan… drag it to the right spot, then rotate using the orange handle.
-                <Button variant="link" onClick={() => setPendingCameraId(null)} className="ml-2 h-auto border-0 p-0 text-xs font-normal text-muted-foreground underline">Cancel</Button>
-              </div>
-            )}
-          </>
-        ) : (
-          <FloorPlanEmpty onUpload={onFloorPlanUpload} onUseSample={onSampleFloorPlan} highlightUpload={guideStep === "upload"} />
-        )}
-      </div>
+        <ModalBody className="flex min-h-0 flex-col overflow-hidden pt-3">
+          <div data-slot="floor-plan-stage" className="relative h-[min(76vh,820px)] overflow-hidden rounded-xl border border-border bg-media">
+            {/* Canvas — centred and as large as the stage allows. */}
+            <div data-slot="floor-plan-stage-canvas"
+              className={cn("absolute inset-0 flex items-center justify-center py-3 pl-3 transition-[padding] duration-[var(--duration-normal)]", layersOpen ? "pr-[378px]" : "pr-3")}
+              style={{ containerType: "size" }}>
+              {site.floorPlan ? (
+                <FloorPlanCanvas
+                  site={site}
+                  siteCameras={siteCameras}
+                  tool={tool}
+                  drafting={drafting}
+                  onSetDrafting={setDrafting}
+                  selected={selected}
+                  onSelect={setSelected}
+                  onCommitArea={onCommitArea}
+                  onMovePlacement={onMovePlacement}
+                  onRotatePlacement={onRotatePlacement}
+                  reshape={reshape}
+                  onReshape={(points) => setReshape((r) => (r ? { ...r, points, submitted: false } : r))}
+                />
+              ) : (
+                <div className="w-full max-w-lg">
+                  <FloorPlanEmpty onUpload={onFloorPlanUpload} onUseSample={onSampleFloorPlan} highlightUpload={guideStep === "upload"} />
+                </div>
+              )}
+            </div>
 
-      {/* Areas / Cameras — tabbed side panel */}
-      <div data-slot="floor-plan-modal-sidebar" className="flex max-h-[60vh] w-full flex-col overflow-hidden rounded-xl border border-border bg-card lg:max-h-full lg:w-[380px] lg:flex-shrink-0">
+            {/* Layers panel — Areas / Cameras, folds away to give the plan room */}
+            <div data-slot="floor-plan-modal-sidebar" className={cn(
+              "absolute right-3 top-3 z-[var(--z-dropdown)] flex max-h-[calc(100%-1.5rem)] w-[360px] flex-col overflow-hidden rounded-lg border border-border bg-card shadow-floating",
+            )}>
+              <div data-slot="floor-plan-layers-header" className="flex items-center gap-2 border-b border-border px-4 py-2.5">
+                <span className="text-md font-semibold text-foreground">Layers</span>
+                <Button variant="ghost" size="icon-xs" className="ml-auto text-muted-foreground"
+                  aria-label={layersOpen ? "Fold the layers panel" : "Open the layers panel"} aria-expanded={layersOpen}
+                  onClick={() => setLayersOpen((o) => !o)}>
+                  {layersOpen ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                </Button>
+              </div>
+              {layersOpen && (
+              <>
         {/* Tabs — same pattern as the NVR / Cameras detail drawers. */}
-        <div data-slot="floor-plan-modal-tabs" className="flex items-center gap-1 border-b border-border px-2">
+        <div data-slot="floor-plan-modal-tabs" className="flex items-center gap-1 border-b border-border px-2.5">
           {[
             { key: "areas"   as const, label: "Areas",   icon: Shapes, badge: site.areas.length },
             { key: "cameras" as const, label: "Cameras", icon: Video,  badge: siteCameras.length },
@@ -1363,7 +1723,7 @@ export function FloorPlanModal({
 
         {panelTab === "areas" ? (
         <>
-          <div className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2">
+          <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
             <span className="flex items-center gap-1.5 text-2xs text-muted-foreground">
               <span className="font-semibold text-foreground">{site.areas.filter((a) => a.points.length >= 3).length}</span> drawn
               {" · "}
@@ -1375,7 +1735,7 @@ export function FloorPlanModal({
               </Button>
             </span>
             <CoachMark active={guideStep === "add-area"} message="Click Add Area, then click around the map to outline a space.">
-              <Button onClick={handleStartNewArea} className="gap-1.5">
+              <Button size="sm" onClick={handleStartNewArea} className="gap-1.5 text-xs">
                 <Plus className="size-3.5" />
                 Add Area
               </Button>
@@ -1386,31 +1746,45 @@ export function FloorPlanModal({
               <p className="px-4 py-6 text-center text-sm italic text-muted-foreground">No areas yet.</p>
             ) : (
               site.areas.map((a) => {
-                const isSel = selected?.type === "area" && selected.id === a.id;
+                const editing = reshape?.id === a.id;
+                const isSel = editing || (selected?.type === "area" && selected.id === a.id);
                 return (
-                  <div key={a.id}
-                    className={cn("group flex items-center gap-2.5 border-b border-border/60 px-3.5 py-2 last:border-b-0 transition-colors",
-                      isSel ? "bg-primary/5" : "hover:bg-muted/40")}>
-                    <ItemButton variant="plain" onClick={() => onSelectArea(a.id)} className="w-auto flex-1 gap-2.5">
+                  <div key={a.id} data-slot="floor-plan-area-row"
+                    className={cn("flex items-center gap-3 border-b border-border/60 px-4 py-2.5 last:border-b-0 transition-colors",
+                      editing ? "bg-primary/10" : isSel ? "bg-primary/5" : "hover:bg-muted/40")}>
+                    <ItemButton variant="plain" onClick={() => onSelectArea(a.id)} className="w-auto min-w-0 flex-1 gap-2.5">
                       <span className="size-3 flex-shrink-0 rounded" style={{ background: a.color }} />
-                      <TruncatedText text={a.name} className="text-sm font-semibold text-foreground" />
-                      <span className="ml-auto inline-flex items-center gap-2 text-2xs text-muted-foreground">
-                        {a.points.length === 0
-                          ? <span className="inline-flex items-center gap-0.5 rounded bg-warning/15 px-1.5 py-0.5 font-semibold text-warning">Not drawn</span>
-                          : <CircleDot className="size-2.5 text-success" />}
-                      </span>
+                      <div className="min-w-0 flex-1">
+                        <TruncatedText text={a.name} className="text-sm font-semibold text-foreground" />
+                        {editing ? (
+                          <p className="truncate text-2xs text-primary-ink">{reshapeChanged ? "Editing · changed" : "Editing shape"}</p>
+                        ) : a.points.length === 0 ? (
+                          <p className="text-2xs text-warning">Not drawn yet</p>
+                        ) : null}
+                      </div>
                     </ItemButton>
-                    <div className="flex flex-shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                      <Button variant="ghost" size="icon-xs" onClick={() => onEditArea(a)}
-                        className="size-6 rounded text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:bg-muted"
-                        title="Edit color">
-                        <Edit3 className="size-3" />
-                      </Button>
-                      <Button variant="ghost" size="icon-xs" onClick={() => onDeleteArea(a.id)}
-                        className="size-6 rounded text-muted-foreground hover:bg-severity-critical/10 hover:text-severity-critical dark:hover:bg-severity-critical/10"
-                        title="Delete area">
-                        <Trash2 className="size-3" />
-                      </Button>
+                    <div className="flex flex-shrink-0 items-center gap-1.5">
+                      {editing ? (
+                        <>
+                          <Button size="sm" className="gap-1 text-xs" onClick={confirmReshape}>
+                            <Check className="size-3" /> Confirm
+                          </Button>
+                          <Button variant="outline" size="sm" className="text-xs" onClick={() => setReshape(null)}>
+                            Cancel
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <Button variant="outline" size="sm" className="gap-1 text-xs" onClick={() => startReshape(a)}>
+                            <Edit3 className="size-3" /> Edit
+                          </Button>
+                          <Button variant="outline" size="sm"
+                            className="gap-1 border-severity-critical/40 text-xs text-severity-critical hover:bg-severity-critical/10 hover:text-severity-critical"
+                            onClick={() => onDeleteArea(a.id)}>
+                            <Trash2 className="size-3" /> Delete
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </div>
                 );
@@ -1420,7 +1794,7 @@ export function FloorPlanModal({
         </>
         ) : (
         <>
-          <div className="flex items-center justify-start gap-2 border-b border-border px-3.5 py-2">
+          <div className="flex items-center justify-start gap-2 border-b border-border px-4 py-2.5">
             <span className="flex items-center gap-1.5 text-2xs text-muted-foreground">
               <span className="font-semibold text-success">{placedCameras.length}</span> on plan · <span className="font-semibold text-warning">{unplacedCameras.length}</span> unplaced
               <Button variant="ghost" size="icon-xs" onClick={() => setShowPlaceCameraDemo(true)}
@@ -1455,12 +1829,12 @@ export function FloorPlanModal({
                   const cs = CAMERA_STATUS_STYLES[c.status];
                   return (
                     <div key={c.id} className={cn("border-b border-border/60 last:border-b-0 transition-colors", isSel && "bg-primary/5")}>
-                      <div className={cn("flex items-center gap-2.5 px-3.5 py-2", !isSel && "hover:bg-muted/40")}>
-                        <ItemButton variant="plain" onClick={() => setSelected({ type: "camera", id: c.id })} className="w-auto flex-1 gap-2.5">
-                          <span className={cn("flex size-6 flex-shrink-0 items-center justify-center rounded-full", cs.bg)}>
-                            <Video className={cn("size-3", cs.text)} />
+                      <div className={cn("flex items-center gap-3 px-4 py-3", !isSel && "hover:bg-muted/40")}>
+                        <ItemButton variant="plain" onClick={() => setSelected({ type: "camera", id: c.id })} className="w-auto min-w-0 flex-1 gap-3">
+                          <span className={cn("flex size-8 flex-shrink-0 items-center justify-center rounded-full", cs.bg)}>
+                            <Video className={cn("size-3.5", cs.text)} />
                           </span>
-                          <div className="min-w-0 flex-1">
+                          <div className="min-w-0 flex-1 space-y-0.5">
                             <TruncatedText text={c.name} className="text-sm font-semibold text-foreground" />
                             <TruncatedText title={`${area ? area.name : "Unassigned"} · ${c.id}`} className="text-2xs text-muted-foreground">
                               {area ? area.name : "Unassigned"} · <span className="font-mono">{c.id}</span>
@@ -1468,16 +1842,24 @@ export function FloorPlanModal({
                           </div>
                         </ItemButton>
                         {placed ? (
-                          <span className="inline-flex flex-shrink-0 items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-2xs font-semibold text-success">
-                            <CircleDot className="size-2.5" /> On plan
-                          </span>
+                          <div className="flex flex-shrink-0 items-center gap-1">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2.5 py-1 text-2xs font-semibold text-success">
+                              <CircleDot className="size-2.5" /> On plan
+                            </span>
+                            <Button variant="ghost" size="icon-xs" aria-label={`Remove ${c.name} from the plan`} title="Remove from plan"
+                              className="text-muted-foreground hover:bg-severity-critical/10 hover:text-severity-critical"
+                              onClick={() => onRemovePlacement(c.id)}>
+                              <Trash2 className="size-3" />
+                            </Button>
+                          </div>
                         ) : (
                           <CoachMark
                             active={guideStep === "place-camera" && c.id === firstUnplacedId}
                             message="Place it, then drag it into position and use the orange handle to rotate it."
                             side="left"
                           >
-                            <Button onClick={() => handlePlaceCamera(c.id)} disabled={!site.floorPlan} className="flex-shrink-0 gap-1.5">
+                            <Button variant="outline" size="sm" onClick={() => handlePlaceCamera(c.id)} disabled={!site.floorPlan}
+                              className="flex-shrink-0 gap-1 border-primary/40 text-xs text-primary-ink hover:bg-primary/10 hover:text-primary-ink">
                               <Plus className="size-3" />
                               Place
                             </Button>
@@ -1485,25 +1867,6 @@ export function FloorPlanModal({
                         )}
                       </div>
 
-                      {/* Inline adjustment controls for the selected, placed camera */}
-                      {isSel && placed && placement && (
-                        <div className="space-y-2 border-t border-border/60 bg-background/40 px-3.5 py-2.5">
-                          <p className="flex items-start gap-1.5 text-2xs leading-relaxed text-muted-foreground">
-                            <RotateCw className="mt-px size-3 flex-shrink-0 text-primary-ink" />
-                            <span>
-                              Facing <span className="font-mono text-foreground">{placement.rotation}°</span> — drag the orange
-                              handle on the plan to change it.
-                            </span>
-                          </p>
-                          <div className="flex justify-end">
-                            <Button variant="outline" className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
-                              onClick={() => onRemovePlacement(c.id)}>
-                              <Trash2 className="size-3" />
-                              Remove from plan
-                            </Button>
-                          </div>
-                        </div>
-                      )}
                     </div>
                   );
                 })
@@ -1511,13 +1874,49 @@ export function FloorPlanModal({
           </div>
         </>
         )}
-      </div>
+              </>
+              )}
+            </div>
+
+            {/* Status bar — only while reshaping, drawing or placing a camera */}
+            {site.floorPlan && (reshape || tool === "draw-area" || pendingCameraId) && (
+              <div data-slot="floor-plan-status-bar" className={cn("absolute bottom-3 z-[var(--z-dropdown)] flex -translate-x-1/2", layersOpen ? "left-[calc((100%-372px)/2)] max-w-[calc(100%-400px-4rem)]" : "left-1/2 max-w-[calc(100%-8rem)]", "items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground shadow-floating")}>
+                {reshape ? (
+                  <><Edit3 className="size-3.5 flex-shrink-0 text-primary-ink" /><span className="truncate">Drag a corner to reshape · drag inside to move · click + to add a corner · double-click a corner to remove it</span></>
+                ) : drafting3 ? (
+                  <>
+                    <Shapes className="size-3.5 flex-shrink-0 text-primary-ink" />
+                    <span className="whitespace-nowrap">{drafting!.points.length} point{drafting!.points.length === 1 ? "" : "s"} · double-click to close</span>
+                    <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => setDrafting({ points: drafting!.points.slice(0, -1), color: drafting!.color })}>
+                      <Undo2 className="size-3" /> Undo
+                    </Button>
+                    <Button size="sm" className="h-7 gap-1 text-xs" disabled={drafting!.points.length < 3}
+                      onClick={() => { if (drafting!.points.length >= 3) onCommitArea(drafting!.points, drafting!.color); }}>
+                      <Check className="size-3" /> Finish
+                    </Button>
+                    <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => { setDrafting(null); setTool("select"); }}>
+                      <X className="size-3" /> Cancel
+                    </Button>
+                  </>
+                ) : pendingCameraId ? (
+                  <>
+                    <Video className="size-3.5 flex-shrink-0 text-info" />
+                    <span className="truncate">Placing the camera at the centre — drag it into place, then aim it with the orange handle.</span>
+                    <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setPendingCameraId(null)}>Cancel</Button>
+                  </>
+                ) : (
+                  <>
+                    <Shapes className="size-3.5 flex-shrink-0 text-primary-ink" />
+                    <span className="truncate">Click to add points · double-click to close the shape</span>
+                    <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => { setDrafting(null); setTool("select"); }}>
+                      <X className="size-3" /> Cancel
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </ModalBody>
-
-        <ModalFooter>
-          <Button onClick={onClose}>Done</Button>
-        </ModalFooter>
       </ModalContent>
     </Modal>
 

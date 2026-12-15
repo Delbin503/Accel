@@ -551,6 +551,34 @@ interface CameraDrawerProps {
   extraFields?: CameraExtraColumn[];
 }
 
+
+/** Footer menu — same Popover pattern as Update Site / Update NVR / Update Case. */
+function UpdateCameraMenu({ onEdit, onNvrSync }: { onEdit: () => void; onNvrSync?: () => void }) {
+  const [open, setOpen] = React.useState(false);
+  const item = (icon: React.ReactNode, label: string, handler: () => void) => (
+    <ItemButton variant="plain" onClick={() => { setOpen(false); handler(); }}
+      className="gap-2.5 rounded-md px-3 py-2 text-base text-foreground transition-colors hover:bg-muted">
+      {icon}
+      {label}
+    </ItemButton>
+  );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" className="gap-1.5 text-sm">
+          Update Camera
+          <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent data-slot="camera-drawer-update-menu" align="start" side="top" className="w-52 p-1.5">
+        <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Camera</div>
+        {item(<Pencil className="size-3.5" />, "Edit Camera", onEdit)}
+        {onNvrSync && item(<RefreshCw className="size-3.5" />, "NVR Sync", onNvrSync)}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function CameraDrawer({
   camera,
   deployments,
@@ -1018,21 +1046,12 @@ export function CameraDrawer({
         {camera && phase === "idle" && (
           <DetailDrawerFooter data-slot="camera-drawer-footer" className="gap-2">
             <DetailDrawerFooterStart className="gap-2">
-              <Button size="sm" className="gap-1.5" onClick={onEdit}>
-                <Pencil className="size-3.5" />
-                Edit Camera
-              </Button>
-              {camera.nvrId && (
-                <Button variant="outline" size="sm" className="gap-1.5" onClick={onNvrSync}>
-                  <RefreshCw className="size-3.5" />
-                  NVR Sync
-                </Button>
-              )}
+              <UpdateCameraMenu onEdit={onEdit} onNvrSync={camera.nvrId ? onNvrSync : undefined} />
             </DetailDrawerFooterStart>
             <Button
               variant="outline"
               size="sm"
-              className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
+              className="gap-1.5 border-severity-critical/40 text-sm text-severity-critical hover:bg-severity-critical/10"
               onClick={onDelete}
             >
               <Trash2 className="size-3.5" />

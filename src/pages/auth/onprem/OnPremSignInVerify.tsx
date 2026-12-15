@@ -1,7 +1,8 @@
 import * as React from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowRight, ArrowLeft, AlertCircle, Play } from "lucide-react";
+import { ArrowRight, ArrowLeft, AlertCircle } from "lucide-react";
+import { AccelMark } from "../invite/AccelMark";
 import { Button } from "@accel/ui/components/ui/button";
 import { AuthLayout } from "../AuthLayout";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -95,9 +96,7 @@ export default function OnPremSignInVerifyPage() {
         </Button>
 
         <div data-slot="on-prem-sign-in-verify-page-header" className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-secondary shadow-lg shadow-secondary/25">
-            <Play className="size-7 fill-media-foreground text-media-foreground" />
-          </div>
+          <AccelMark size="lg" className="mb-5" />
           <h1 className="text-3xl font-bold tracking-tight text-foreground">Verify your email</h1>
           <p className="mt-2 text-base text-muted-foreground">
             We sent a 6-digit code to <strong className="text-foreground">{email}</strong>.

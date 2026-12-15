@@ -20,7 +20,6 @@ import {
   Sparkles,
   Zap,
   Rocket,
-  Play,
   Pencil,
   Loader2,
   Crown,
@@ -34,6 +33,7 @@ import {
   Lock as LockIcon,
   CircleAlert,
 } from "lucide-react";
+import { AccelMark } from "./invite/AccelMark";
 import { Progress } from "@accel/ui/components/ui/progress";
 import { Label } from "@accel/ui/components/ui/label";
 import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
@@ -227,10 +227,7 @@ function WizardShell({
       {/* Top bar */}
       <header data-slot="sign-up-page-header" className="relative z-10 flex items-center justify-between gap-4 px-6 py-3 sm:px-10">
         <Link to="/signin" className="flex items-center gap-2">
-          <div className="flex size-7 items-center justify-center rounded-md bg-secondary">
-            <Play className="size-3 fill-media-foreground text-media-foreground" />
-          </div>
-          <p className="text-md font-bold tracking-tight">Accel</p>
+          <AccelMark size="sm" />
         </Link>
         <div className="flex-1 px-4">
           <AuthStepBar current={currentStep} />

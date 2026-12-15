@@ -526,6 +526,20 @@ function SidePanel({
 
 /* ── Synchronised grid (after Playback settings is opened) ───────────── */
 
+/** Live, or how far behind live the shared timeline is. */
+function SyncPositionBadge({ offsetSec, now }: { offsetSec: number; now: Date }) {
+  const live = offsetSec <= 0;
+  return (
+    <span data-slot="sync-position-badge" className={cn(
+      "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-2xs font-semibold",
+      live ? "border-severity-critical/40 bg-severity-critical/10 text-severity-critical" : "border-warning/30 bg-warning/10 text-warning"
+    )}>
+      <span className={cn("size-1.5 rounded-full", live ? "animate-pulse bg-severity-critical" : "bg-warning")} />
+      {live ? "LIVE" : `−${fmtOffset(offsetSec)} · ${timestampAt(now, offsetSec)}`}
+    </span>
+  );
+}
+
 function SyncGrid({
   cameras, pb, onPb, now, onToggleCheck,
 }: {
@@ -537,27 +551,13 @@ function SyncGrid({
 }) {
   const [expandedId, setExpandedId] = React.useState<string | null>(null);
   const expanded = cameras.find((c) => c.id === expandedId) ?? null;
-  const cols = cameras.length === 1 ? 1 : cameras.length <= 4 ? 2 : 3;
+  // Same tile size as the normal camera wall: up to four across.
+  const cols = Math.min(4, Math.max(2, cameras.length));
   return (
-    <div data-slot="sync-grid" className="min-h-full rounded-xl border border-primary/40 bg-card p-4">
-      <div data-slot="sync-grid-header" className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-base font-semibold text-foreground">
-            Synchronised playback · {cameras.length} camera{cameras.length === 1 ? "" : "s"}
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Every channel moves together — scrubbing and speed apply to all of them at once.
-          </p>
-        </div>
-        <span className={cn(
-          "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-2xs font-semibold",
-          pb.offsetSec <= 0 ? "border-severity-critical/40 bg-severity-critical/10 text-severity-critical" : "border-warning/30 bg-warning/10 text-warning"
-        )}>
-          <span className={cn("size-1.5 rounded-full", pb.offsetSec <= 0 ? "animate-pulse bg-severity-critical" : "bg-warning")} />
-          {pb.offsetSec <= 0 ? "LIVE" : `−${fmtOffset(pb.offsetSec)} · ${timestampAt(now, pb.offsetSec)}`}
-        </span>
-      </div>
-      <div data-slot="sync-grid-tiles" className="grid gap-2.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+    /* Sits in the same card frame as the normal wall; bottom padding keeps the
+       last row clear of the floating playback bar. */
+    <div data-slot="sync-grid" className="pb-32">
+      <div data-slot="sync-grid-tiles" className="grid gap-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {cameras.map((c) => (
           <CameraTile
             key={c.id}
@@ -631,7 +631,7 @@ function SyncPlaybackBar({
       {/* Shared timeline */}
       <div data-slot="sync-playback-bar-timeline" className="flex items-center gap-3">
         <span className="shrink-0 font-mono text-2xs text-muted-foreground">−06:00:00</span>
-        <div className="flex-1 rounded-md bg-media px-2 py-2">
+        <div className="flex-1 rounded-md bg-media px-3 py-1.5">
           <ScrubTrack offsetSec={pb.offsetSec} onChange={(v) => onChange({ offsetSec: v })} now={now} label="Synchronised playback position" />
         </div>
         <span className="shrink-0 font-mono text-2xs text-muted-foreground">LIVE</span>
@@ -654,9 +654,8 @@ function SyncPlaybackBar({
         <div className="flex items-center gap-1">
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="Back 30 seconds"
-                onClick={() => onChange({ offsetSec: Math.min(BUFFER_SEC, pb.offsetSec + 30) })}
-                className="flex size-8 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-muted">
+              <Button variant="outline" size="icon-sm" aria-label="Back 30 seconds"
+                onClick={() => onChange({ offsetSec: Math.min(BUFFER_SEC, pb.offsetSec + 30) })}>
                 <RotateCcw className="size-3.5" />
               </Button>
             </TooltipTrigger>
@@ -664,9 +663,8 @@ function SyncPlaybackBar({
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label={pb.playing ? "Pause all" : "Play all"}
-                onClick={() => onChange({ playing: !pb.playing })}
-                className="flex size-8 items-center justify-center rounded-md border border-primary bg-primary-fill text-primary-foreground hover:opacity-90">
+              <Button size="icon-sm" aria-label={pb.playing ? "Pause all" : "Play all"}
+                onClick={() => onChange({ playing: !pb.playing })}>
                 {pb.playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
               </Button>
             </TooltipTrigger>
@@ -674,9 +672,8 @@ function SyncPlaybackBar({
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="Forward 30 seconds" disabled={live}
-                onClick={() => onChange({ offsetSec: Math.max(0, pb.offsetSec - 30) })}
-                className="flex size-8 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-muted disabled:opacity-40">
+              <Button variant="outline" size="icon-sm" aria-label="Forward 30 seconds" disabled={live}
+                onClick={() => onChange({ offsetSec: Math.max(0, pb.offsetSec - 30) })}>
                 <RotateCw className="size-3.5" />
               </Button>
             </TooltipTrigger>
@@ -684,9 +681,8 @@ function SyncPlaybackBar({
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label={pb.muted ? "Unmute" : "Mute"}
-                onClick={() => onChange({ muted: !pb.muted })}
-                className="flex size-8 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-muted">
+              <Button variant="outline" size="icon-sm" aria-label={pb.muted ? "Unmute" : "Mute"}
+                onClick={() => onChange({ muted: !pb.muted })}>
                 {pb.muted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
               </Button>
             </TooltipTrigger>
@@ -695,10 +691,10 @@ function SyncPlaybackBar({
         </div>
 
         {/* Speed — zoom stays per-tile, since each operator frames their own area. */}
-        <div className="flex items-center gap-1.5">
-          <label className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Speed</label>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground">Speed</span>
           <Select value={String(pb.speed)} onValueChange={(v) => onChange({ speed: Number(v) })}>
-            <SelectTrigger className="h-8 w-auto" aria-label="Playback speed"><SelectValue /></SelectTrigger>
+            <SelectTrigger size="sm" className="w-20" aria-label="Playback speed"><SelectValue /></SelectTrigger>
             <SelectContent>
               {SPEEDS.map((s) => <SelectItem key={s} value={String(s)}>{s}×</SelectItem>)}
             </SelectContent>
@@ -1023,10 +1019,18 @@ export function ReidLiveMonitoring({
     <div data-slot="reid-live-monitoring-page" className={cn("flex flex-col gap-4 lg:h-full", checkedIds.length > 0 && (inSync ? "pb-44" : "pb-24"))}>
       <PageHeader>
         <PageHeader.Content>
-          <PageHeader.Title>Live Monitoring</PageHeader.Title>
+          <PageHeader.Title>{inSync ? "Synchronised Playback" : "Live Monitoring"}</PageHeader.Title>
+          {inSync && (
+            <PageHeader.Description>
+              {checkedCameras.length} camera{checkedCameras.length === 1 ? "" : "s"} · scrubbing and speed apply to every camera at once.
+            </PageHeader.Description>
+          )}
         </PageHeader.Content>
         <PageHeader.Actions>
-          {/* Opens the Cameras & Tracking panel on the right; the wall reflows around it. */}
+          {inSync ? (
+            <SyncPositionBadge offsetSec={syncPb.offsetSec} now={now} />
+          ) : (
+          /* Opens the Cameras & Tracking panel on the right; the wall reflows around it. */
           <Button
             variant="outline"
             size="sm"
@@ -1047,9 +1051,14 @@ export function ReidLiveMonitoring({
               <span className="rounded-full bg-severity-critical/15 px-1.5 text-3xs font-bold text-severity-critical">{trackStates.length}</span>
             )}
           </Button>
+          )}
         </PageHeader.Actions>
       </PageHeader>
 
+      {/* Synchronised playback is about the cameras already picked, so the
+          filter bar and the wall summary step aside until it's exited. */}
+      {!inSync && (
+      <>
       {/* Filter bar — sites · areas · grid view · search */}
       <div data-slot="reid-live-monitoring-page-filters" className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5">
         <MultiSiteSelector
@@ -1130,9 +1139,11 @@ export function ReidLiveMonitoring({
           </div>
         )}
       </div>
+      </>
+      )}
 
-      <div data-slot="reid-live-monitoring-page-content" className={cn("grid min-h-0 flex-1 grid-cols-1 gap-4", panelOpen && "lg:grid-cols-[minmax(0,1fr)_340px]")}>
-        <div data-slot="reid-live-monitoring-page-wall" className={cn("min-w-0", !inSync && "rounded-xl border border-border bg-card p-3")}>
+      <div data-slot="reid-live-monitoring-page-content" className={cn("grid min-h-0 flex-1 grid-cols-1 gap-4", panelOpen && !inSync && "lg:grid-cols-[minmax(0,1fr)_340px]")}>
+        <div data-slot="reid-live-monitoring-page-wall" className="min-w-0 rounded-xl border border-border bg-card p-3">
           {inSync ? (
             <SyncGrid
               cameras={checkedCameras}
@@ -1158,7 +1169,7 @@ export function ReidLiveMonitoring({
           )}
         </div>
 
-        {panelOpen && (
+        {panelOpen && !inSync && (
           <SidePanel
             cameras={filteredCameras}
             activeId={activeCameraId}
