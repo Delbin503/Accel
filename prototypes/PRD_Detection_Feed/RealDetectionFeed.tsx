@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   Search,
@@ -584,7 +584,9 @@ export default function DetectionFeedPage({
   const [filters, setFilters] = React.useState<Filters>(EMPTY_FILTERS);
   const [search, setSearch] = React.useState("");
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
-  const [drawerEventId, setDrawerEventId] = React.useState<string | null>(null);
+  // /detection-feed/:eventId (e.g. a dashboard detection card) opens on that event.
+  const { eventId: routeEventId } = useParams<{ eventId?: string }>();
+  const [drawerEventId, setDrawerEventId] = React.useState<string | null>(routeEventId ?? null);
   const [escalateEventId, setEscalateEventId] = React.useState<string | null>(null);
   const [dismissEventId, setDismissEventId] = React.useState<string | null>(null);
   const [dismissedIds, setDismissedIds] = React.useState<Set<string>>(new Set());

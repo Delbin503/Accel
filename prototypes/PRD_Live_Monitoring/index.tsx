@@ -16,10 +16,10 @@ import "./proto.css";
 import { PrototypeHandoff } from "../_shared/PrototypeHandoff";
 import { protoStart } from "../_shared/protoRoutes";
 
-/* Live Monitoring — the Phase 1.3 design (camera wall, side panel, synchronised
-   playback, detection pop-ups), without the Re-ID weapon tracking that belongs
-   to the Model (Re-ID) module. One component serves both, so the two cannot
-   drift: this prototype just switches tracking off.
+/* Live Monitoring — the Model (Re-ID) module's Live Monitoring, as the Phase 1.3.2
+   dashboard's Live Monitoring page: camera wall, side panel, synchronised
+   playback, detection pop-ups and Re-ID weapon tracking (Tracking tab, weapon
+   tags on tiles, the floor map). One component serves both, so they cannot drift.
 
    A detection pop-up opens the event in the Detection Feed, which is routed
    here for that purpose. */
@@ -50,7 +50,7 @@ function App() {
                 <div className="min-h-0 flex-1">
                   <Routes>
                     <Route path="/detection-feed" element={<DetectionFeedPage />} />
-                    <Route path="*" element={<PrototypeHandoff><ReidLiveMonitoring tracking={false} detectionHref={detectionHref} /></PrototypeHandoff>} />
+                    <Route path="*" element={<PrototypeHandoff><ReidLiveMonitoring detectionHref={detectionHref} /></PrototypeHandoff>} />
                   </Routes>
                 </div>
               </main>

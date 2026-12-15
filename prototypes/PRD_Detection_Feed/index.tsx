@@ -98,6 +98,7 @@ function App() {
                 <Routes>
                   <Route path="/detection-feed" element={<RealDetectionFeed forced={forced} onResolveForced={resolve} />} />
                   <Route path="/detection-feed/dismissed" element={<RealDismissed forced={forced} onResolveForced={resolve} />} />
+                  <Route path="/detection-feed/:eventId" element={<RealDetectionFeed forced={forced} onResolveForced={resolve} />} />
                   <Route path="*" element={<PrototypeHandoff><NotInPrototype /></PrototypeHandoff>} />
                 </Routes>
               </main>

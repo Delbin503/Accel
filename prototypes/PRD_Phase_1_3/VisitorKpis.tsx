@@ -1,5 +1,8 @@
 import * as React from "react";
+import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
+import { DonutChart } from "@accel/ui/components/charts/DonutChart";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@accel/ui/components/ui/tooltip";
 import { cn } from "@accel/ui/lib/utils";
 import { type VisitorStats } from "./visitorStats";
@@ -151,6 +154,141 @@ function SplitStat({ label, parts, stacked, className }: { label: string; parts:
   );
 }
 
+/* Dashboard layout: occupancy in one card, and Gender / Age group / Race in
+   one card that switches between them — two cards instead of five in a row. */
+
+const TONE_FILL: Record<StatTone, string> = {
+  primary: "var(--primary)",
+  success: "var(--success)",
+  warning: "var(--warning)",
+  info: "var(--info)",
+  violet: "var(--violet)",
+  muted: "var(--muted-foreground)",
+};
+
+/** Visitors inside now, with the period's entries and exits listed under it. */
+function OccupancyStat({ stats, className }: { stats: VisitorStats; className?: string }) {
+  const flow = [
+    { label: "Entries", value: stats.entries, Icon: ArrowDownLeft, tone: "text-success" },
+    { label: "Exits", value: stats.exits, Icon: ArrowUpRight, tone: "text-warning" },
+  ];
+  return (
+    <StatShell label="Visitors inside" accent="primary" className={className}>
+      <p className="mt-2 text-2xl font-semibold leading-tight tracking-tight tabular-nums text-foreground">{stats.inside}</p>
+      <ul data-slot="occupancy-flow" className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        {flow.map(({ label, value, Icon, tone }) => (
+          <li key={label} className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
+            <Icon className={cn("size-3.5 shrink-0", tone)} aria-hidden="true" />
+            <span className="truncate">{label}</span>
+            <span className="font-semibold tabular-nums text-foreground">{value}</span>
+          </li>
+        ))}
+      </ul>
+    </StatShell>
+  );
+}
+
+type Breakdown = "gender" | "age" | "race";
+const BREAKDOWNS: { key: Breakdown; label: string }[] = [
+  { key: "gender", label: "Gender" },
+  { key: "age", label: "Age group" },
+  { key: "race", label: "Race" },
+];
+
+function breakdownParts(stats: VisitorStats, key: Breakdown): StatPart[] {
+  if (key === "gender") return [
+    { label: "Male", value: stats.male, tone: "info" },
+    { label: "Female", value: stats.female, tone: "violet" },
+  ];
+  if (key === "age") return [
+    { label: "Adult", value: stats.adult, tone: "warning" },
+    { label: "Child", value: stats.child, tone: "info" },
+    { label: "Elderly", value: stats.elderly, tone: "violet" },
+  ];
+  return [
+    { label: "Chinese", value: stats.chinese, tone: "info" },
+    { label: "Malay", value: stats.malay, tone: "success" },
+    { label: "Indian", value: stats.indian, tone: "warning" },
+    { label: "Others", value: stats.others, tone: "muted" },
+  ];
+}
+
+/** One breakdown: a small donut with the total in the middle, and its legend. */
+function BreakdownChart({ parts }: { parts: StatPart[] }) {
+  const total = parts.reduce((t, p) => t + p.value, 0);
+  const share = (v: number) => (total === 0 ? 0 : Math.round((v / total) * 100));
+  return (
+    <div data-slot="visitor-profile-chart" className="flex min-h-0 min-w-0 flex-1 items-center gap-3">
+      <DonutChart
+        size="sm"
+        className="shrink-0"
+        data={parts.map((p) => ({ name: p.label, value: p.value, color: TONE_FILL[p.tone] }))}
+        centerLabel={<span className="text-base font-semibold tabular-nums text-foreground">{total}</span>}
+      />
+      {/* Its own container: a narrow legend (three columns in a smaller card)
+          drops the % column so the labels keep their room. */}
+      <ul data-slot="visitor-profile-legend" className="@container/legend flex min-w-0 max-w-md flex-1 flex-col gap-1.5">
+        {parts.map((part) => (
+          <li key={part.label} title={`${part.label}: ${part.value}, ${share(part.value)}%`} className="flex items-baseline gap-2">
+            <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground">
+              <span className={cn("size-1.5 shrink-0 rounded-full", TONE_BAR[part.tone])} />
+              <span className="truncate">{part.label}</span>
+            </span>
+            <span className="shrink-0 text-md font-semibold leading-none tabular-nums text-foreground">{part.value}</span>
+            <span className="hidden w-8 shrink-0 text-right text-xs tabular-nums text-muted-foreground @[9rem]/legend:inline-block">{share(part.value)}%</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Gender / Age group / Race in one card. Wide enough (42rem inside), all three sit side
+ * by side; narrower, a switcher shows one at a time. The card is its own
+ * container so it reacts to its width, not the window's.
+ */
+function DemographicsStat({ stats, className }: { stats: VisitorStats; className?: string }) {
+  const [view, setView] = React.useState<Breakdown>("gender");
+  const total = stats.male + stats.female;
+  return (
+    <div data-slot="stat-shell" role="group" aria-label="Visitor profile"
+      className={cn("@container/profile relative h-[172px] min-w-0 overflow-hidden rounded-xl border border-border bg-card p-4", className)}>
+      {/* All three, side by side */}
+      <div data-slot="visitor-profile-columns" className="hidden h-full grid-cols-3 @2xl/profile:grid">
+        {BREAKDOWNS.map((b, i) => (
+          <section key={b.key} aria-label={b.label} className={cn("flex min-w-0 flex-col", i > 0 ? "border-l border-border pl-4" : "pr-4", i === 1 && "pr-4")}>
+            <p className="truncate text-base font-medium text-muted-foreground">{b.label}</p>
+            <BreakdownChart parts={breakdownParts(stats, b.key)} />
+          </section>
+        ))}
+      </div>
+
+      {/* One at a time, behind a switcher */}
+      <div data-slot="visitor-profile-tabs" className="flex h-full flex-col @2xl/profile:hidden">
+        <div className="flex min-w-0 items-center gap-2">
+          <SegmentedControl
+            type="single"
+            size="sm"
+            value={view}
+            onValueChange={(v) => v && setView(v as Breakdown)}
+            aria-label="Visitor profile breakdown"
+            className="mr-auto"
+          >
+            {BREAKDOWNS.map((b) => (
+              <SegmentedControlItem key={b.key} value={b.key}>{b.label}</SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{total} total</span>
+        </div>
+        <div className="mt-2 flex min-h-0 flex-1">
+          <BreakdownChart key={view} parts={breakdownParts(stats, view)} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function VisitorKpis({
   stats,
   gridClassName = "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3",
@@ -163,12 +301,25 @@ export function VisitorKpis({
   /** Lets the four-way Race card take two columns, so its parts don't crowd. */
   wideClassName?: string;
   /**
-   * Lays the five cards out on the dashboard's status columns — three, a gap
-   * the width of the status divider, then two — so each lines up under, and
-   * is as wide as, the status card above it. Ignores the two class props.
+   * Dashboard layout: an occupancy card and one card that switches between
+   * Gender / Age group / Race, across the status strip. Ignores the class props.
    */
   statusColumns?: boolean;
 }) {
+  if (statusColumns) {
+    return (
+      /* Wide: the occupancy card is exactly one status card wide (the strip above
+         is 5 cards + 4 gaps + a 1px divider), and the profile card takes the rest.
+         With gap-3, a 1 : 4 split from bases of 34px (the card's padding + border,
+         which a border-box basis can't go below) and 193px lands on it. Medium
+         containers split 2 : 3; narrow ones stack. */
+      <div data-slot="visitor-kpis" className="grid grid-cols-1 gap-3 @md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @2xl:flex">
+        <OccupancyStat stats={stats} className="@2xl:flex-[1_1_34px]" />
+        <DemographicsStat stats={stats} className="@2xl:flex-[4_4_193px]" />
+      </div>
+    );
+  }
+
   const cards = [
     <SingleStat
       key="Visitors Inside"
@@ -179,7 +330,6 @@ export function VisitorKpis({
     <SplitStat
       key="Visitor Count"
       label="Visitor count"
-      stacked={statusColumns}
       parts={[
         { label: "Entries", value: stats.entries, tone: "success" },
         { label: "Exits", value: stats.exits, tone: "warning" },
@@ -188,7 +338,6 @@ export function VisitorKpis({
     <SplitStat
       key="Gender"
       label="Gender"
-      stacked={statusColumns}
       parts={[
         { label: "Male", value: stats.male, tone: "info" },
         { label: "Female", value: stats.female, tone: "violet" },
@@ -197,7 +346,6 @@ export function VisitorKpis({
     <SplitStat
       key="Age Group"
       label="Age group"
-      stacked={statusColumns}
       parts={[
         { label: "Adult", value: stats.adult, tone: "warning" },
         { label: "Child", value: stats.child, tone: "info" },
@@ -207,8 +355,7 @@ export function VisitorKpis({
     <SplitStat
       key="Race"
       label="Race"
-      stacked={statusColumns}
-      className={statusColumns ? undefined : wideClassName}
+      className={wideClassName}
       parts={[
         { label: "Chinese", value: stats.chinese, tone: "info" },
         { label: "Malay", value: stats.malay, tone: "success" },
@@ -218,14 +365,5 @@ export function VisitorKpis({
     />,
   ];
 
-  if (!statusColumns) return <div className={gridClassName}>{cards}</div>;
-
-  // Same flex and grids as the status strip, so the columns match exactly.
-  return (
-    <div data-slot="visitor-kpis" className="flex flex-col gap-4 @2xl:flex-row">
-      <div data-slot="visitor-kpis-primary" className="grid min-w-0 grid-cols-1 gap-3 @sm:grid-cols-3 @2xl:flex-[3_3_24px]">{cards.slice(0, 3)}</div>
-      <div className="hidden w-px @2xl:block" />
-      <div data-slot="visitor-kpis-secondary" className="grid min-w-0 grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:flex-[2_2_12px]">{cards.slice(3)}</div>
-    </div>
-  );
+  return <div className={gridClassName}>{cards}</div>;
 }

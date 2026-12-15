@@ -17,6 +17,7 @@ import { floorsOf, mapLabel, useReidMapsStore, type ReidMap } from "./reidMaps";
 import { BuildingView } from "./ReidBuildingView";
 import { TrackMap } from "./ReidTracking";
 import { TRAIL_SEC, allTrackStates, nextCamera, personCounts, trackWhere, type TrackState } from "./weaponTracks";
+import { currentPrototype } from "../../_shared/protoRoutes";
 
 /* Re-ID map for the customizable dashboard — the same map Live Monitoring's
    Tracking tab draws, with how many people and weapons are inside it now.
@@ -81,7 +82,8 @@ export function ReidMapPanel() {
   const selectScopeThreats = () => setSelectedIds(scopeThreats.map((s) => s.track.id));
   const mapOf = (s: TrackState) => maps.find((m) => m.id === s.mapId);
   const placeName = (m: ReidMap) => `${m.siteName} ${m.floor ? `${m.floor} ` : ""}${m.name.replace(/ map$/i, "")}`;
-  const watch = () => navigate("/reid/live");
+  // In the Re-ID module, its own Live Monitoring; in the dashboard, the app's /live.
+  const watch = () => navigate(currentPrototype() === "PRD_Phase_1_3" ? "/reid/live" : "/live");
   const user = useAuthStore((s) => s.user);
   /* Raise case: creates an Open incident case for the selected weapons and
      opens it in Incident Cases (a separate prototype — the case is carried over). */

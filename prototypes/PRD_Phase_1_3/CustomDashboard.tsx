@@ -1217,8 +1217,16 @@ export function CustomDashboard({
           ) : recentEvents.map((e) => {
             const sv = SEV_STYLES[e.severity];
             return (
-              <div key={e.id} className="flex items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2"
+              // The whole card opens the detection; the linked-case chip stays its own
+              // button above that full-card target (buttons can't nest).
+              <div key={e.id} data-slot="recent-detection-card"
+                className="relative flex items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2 transition-colors hover:border-muted-foreground/30 hover:bg-muted/40"
                 style={{ borderLeftWidth: 3, borderLeftColor: `var(--severity-${e.severity})` }}>
+                <ItemButton variant="plain"
+                  onClick={() => navigate(`/detection-feed/${e.id}`)}
+                  aria-label={`Open detection: ${e.typeLabel}, ${e.time}`}
+                  className="absolute inset-0 h-full w-full rounded-lg"
+                />
                 <span className={cn("inline-flex items-center gap-1 rounded-full border border-current px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wider", sv.bg, sv.text)}>
                   {sv.label}
                 </span>
@@ -1232,7 +1240,7 @@ export function CustomDashboard({
                     size="xs"
                     onClick={(ev) => { ev.stopPropagation(); navigate(`/incidents/${e.caseId}`); }}
                     title={`Linked to ${e.caseId}`}
-                    className="inline-flex h-auto flex-shrink-0 items-center rounded-full border border-info/30 bg-info/15 px-1.5 py-0.5 font-mono text-2xs font-semibold text-info transition-colors hover:bg-info/25"
+                    className="relative inline-flex h-auto flex-shrink-0 items-center rounded-full border border-info/30 bg-info/15 px-1.5 py-0.5 font-mono text-2xs font-semibold text-info transition-colors hover:bg-info/25"
                   >
                     {e.caseId}
                   </Button>
@@ -1256,7 +1264,10 @@ export function CustomDashboard({
           ) : recentCases.map((c) => {
             const sv = SEV_STYLES[c.severity];
             return (
-              <div key={c.id} className="flex items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2">
+              <ItemButton key={c.id} variant="plain" data-slot="recent-case-card"
+                onClick={() => navigate(`/incidents/${c.id}`)}
+                aria-label={`Open case ${c.id}: ${c.title}`}
+                className="flex w-full items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2 text-left transition-colors hover:border-muted-foreground/30 hover:bg-muted/40">
                 <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-lg bg-muted">
                   <FolderOpen className="size-3.5 text-muted-foreground" />
                 </div>
@@ -1270,7 +1281,7 @@ export function CustomDashboard({
                 <span className={cn("inline-flex items-center gap-1 rounded-full border border-current px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wider", sv.bg, sv.text)}>
                   {sv.label}
                 </span>
-              </div>
+              </ItemButton>
             );
           })}
         </div>

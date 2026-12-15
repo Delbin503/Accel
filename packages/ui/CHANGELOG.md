@@ -7,6 +7,7 @@ Every pull request that changes `packages/ui/` adds a line under **Unreleased** 
 ## [Unreleased]
 
 ### Added
+- DonutChart `size` (`"default"` | `"sm"`): `sm` is a 96px donut that fits inside a KPI-sized card. Default unchanged (224px).
 - **Tokens now come from Figma.** The "Accel — Tokens" Figma file is the source of truth; its variables are exported to `packages/ui/tokens/*.tokens.json` (W3C design-token format) and `npm run build:tokens` (Style Dictionary) generates the token block in `styles.css` and `lib/print-tokens.generated.ts`. Every token value is unchanged (verified token-by-token). If you edited token values in `styles.css` or `lib/tokens.ts` before, change them in Figma instead — hand edits inside the generated block fail `npm run lint` / CI. How-to: `packages/ui/tokens/README.md`.
 - Spacing role tokens `--spacing-card` (16px), `--spacing-section` (16px), `--spacing-inline` (8px), `--spacing-page` (24px) → `p-card`, `gap-section`, `gap-inline`, `p-page`. KpiCard, DescriptionList and Toolbar use them (same values, no visual change).
 - SectionCard `headingLevel` (2 | 3 | 4, default 3) to keep the page outline in order under a page `h1`.

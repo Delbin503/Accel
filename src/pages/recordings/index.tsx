@@ -90,27 +90,6 @@ function TypeChip({ type }: { type: RecordingTypeId }) {
   );
 }
 
-function BookmarkButton({ bookmarked, onToggle, label, className }: {
-  bookmarked: boolean; onToggle: () => void; label: string; className?: string;
-}) {
-  return (
-    <Button variant="ghost" size="icon-xs"
-      type="button"
-      aria-pressed={bookmarked}
-      aria-label={bookmarked ? `Remove bookmark from ${label}` : `Bookmark ${label}`}
-      title={bookmarked ? "Bookmarked — cannot be deleted" : "Bookmark to keep this out of any delete"}
-      onClick={(e) => { e.stopPropagation(); onToggle(); }}
-      className={cn(
-        "size-6 rounded transition-colors hover:bg-transparent dark:hover:bg-transparent",
-        bookmarked ? "text-warning hover:text-warning" : "text-muted-foreground hover:text-foreground",
-        className
-      )}
-    >
-      <Star className={cn("size-4", bookmarked && "fill-warning")} />
-    </Button>
-  );
-}
-
 /* ── Storage card ────────────────────────────────────────────────────────────
    Total capacity of the NVRs that record the sites in view (every NVR when no
    site is filtered), over one bar split into used and left. Hovering either
@@ -484,6 +463,74 @@ function DrawerPager({ page, pageCount, onPage }: { page: number; pageCount: num
   );
 }
 
+/* ── Drawer actions menu ─────────────────────────────────────────────────────
+   Same build as the case drawer's "Update Case" menu: a popover opening upward,
+   uppercase group labels, and plain item rows. */
+
+function RecordingActionsMenu({ count, multi, recId, bookmarked, onExport, onEnhance, onToggleBookmark }: {
+  count: number;
+  multi: boolean;
+  recId: string;
+  bookmarked: boolean;
+  onExport: () => void;
+  onEnhance: () => void;
+  onToggleBookmark: () => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const suffix = multi ? ` (${count})` : "";
+  const none = count === 0;
+
+  function item(icon: React.ReactNode, label: string, handler: () => void, opts: { disabled?: boolean; ariaLabel?: string; title?: string } = {}) {
+    return (
+      <ItemButton
+        variant="plain"
+        disabled={opts.disabled}
+        aria-label={opts.ariaLabel}
+        title={opts.title}
+        onClick={() => {
+          if (opts.disabled) return;
+          setOpen(false);
+          handler();
+        }}
+        className={cn("gap-2.5 rounded-md px-3 py-2 text-base text-foreground transition-colors hover:bg-muted", opts.disabled && "pointer-events-none opacity-40")}
+      >
+        {icon}
+        {label}
+      </ItemButton>
+    );
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" className="gap-1.5 text-sm">
+          Actions{suffix}
+          <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent data-slot="recording-drawer-actions-menu" align="start" side="top" className="w-52 p-1.5">
+        <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Recording</div>
+        {item(<Package className="size-3.5" />, `Export${suffix}`, onExport, {
+          disabled: none,
+          ariaLabel: none ? "Select a recording to export" : `Export ${count} recording${count === 1 ? "" : "s"} from ${recId} as a zip`,
+        })}
+        {item(<Sparkles className="size-3.5" />, `Enhance${suffix}`, onEnhance, {
+          disabled: none,
+          ariaLabel: none ? "Select a recording to enhance" : `Enhance ${count} recording${count === 1 ? "" : "s"} from ${recId}`,
+        })}
+        <div className="my-1.5 border-t border-border" />
+        <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Keep</div>
+        {item(
+          <Star className={cn("size-3.5", bookmarked && "fill-warning text-warning")} />,
+          bookmarked ? "Remove bookmark" : "Bookmark",
+          onToggleBookmark,
+          { title: bookmarked ? "Bookmarked — cannot be deleted" : "Bookmark to keep this out of any delete" },
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function RecordingDrawer({ rec, open, bookmarked, onClose, onDelete, onExport, onEnhance, onToggleBookmark, onPlay }: {
   rec: DayRecording | null;
   open: boolean;
@@ -546,17 +593,7 @@ export function RecordingDrawer({ rec, open, bookmarked, onClose, onDelete, onEx
 
   return (
     <DetailDrawer open={open} onOpenChange={(v) => !v && onClose()} size="lg">
-      <DetailDrawerHeader
-        data-slot="recording-drawer-header"
-        actions={
-          <BookmarkButton
-            bookmarked={bookmarked}
-            onToggle={onToggleBookmark}
-            label={`${rec.id} · ${rec.cameraName}`}
-            className={cn("size-7", !bookmarked && "text-muted-foreground hover:text-foreground")}
-          />
-        }
-      >
+      <DetailDrawerHeader data-slot="recording-drawer-header">
         <div className="flex flex-wrap items-center gap-1.5">
           <TypeChip type={rec.type} />
           <span className="rounded border border-border bg-muted px-1.5 py-px font-mono text-2xs text-muted-foreground">{rec.id}</span>
@@ -648,43 +685,34 @@ export function RecordingDrawer({ rec, open, bookmarked, onClose, onDelete, onEx
       </DetailDrawerBody>
 
       <DetailDrawerFooter data-slot="recording-drawer-footer">
-        <DetailDrawerFooterStart className="min-w-0">
-          <Button
-            variant="outline"
-            disabled={bookmarked}
-            aria-label={bookmarked ? `${rec.id} is bookmarked and cannot be deleted` : "Delete recording"}
-            className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
-            onClick={onDelete}
-          >
-            <Trash2 className="size-3.5" />
-            Delete Recording
-          </Button>
-          {bookmarked && (
-            <p className="inline-flex min-w-0 items-center gap-1.5 text-xs text-warning">
-              <Lock className="size-3 shrink-0" />
-              Bookmarked — remove the bookmark before it can be deleted.
-            </p>
-          )}
+        {/* Actions on the recording (one menu, on the left); Delete on the right.
+            Export and Enhance are never blocked by a bookmark — neither changes the original. */}
+        <DetailDrawerFooterStart>
+          <RecordingActionsMenu
+            count={chosen.length}
+            multi={multi}
+            recId={rec.id}
+            bookmarked={bookmarked}
+            onExport={() => onExport(chosen)}
+            onEnhance={() => onEnhance(chosen)}
+            onToggleBookmark={onToggleBookmark}
+          />
         </DetailDrawerFooterStart>
-        {/* Export and Enhance are never blocked by a bookmark — neither changes the original. */}
+        {bookmarked && (
+          <p className="inline-flex min-w-0 items-center gap-1.5 text-xs text-warning">
+            <Lock className="size-3 shrink-0" />
+            Bookmarked — remove the bookmark before it can be deleted.
+          </p>
+        )}
         <Button
           variant="outline"
-          className="shrink-0 gap-1.5"
-          disabled={chosen.length === 0}
-          onClick={() => onExport(chosen)}
-          aria-label={chosen.length === 0 ? "Select a recording to export" : `Export ${chosen.length} recording${chosen.length === 1 ? "" : "s"} from ${rec.id} as a zip`}
+          disabled={bookmarked}
+          aria-label={bookmarked ? `${rec.id} is bookmarked and cannot be deleted` : "Delete recording"}
+          className="shrink-0 gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
+          onClick={onDelete}
         >
-          <Package className="size-3.5" />
-          Export{multi && ` (${chosen.length})`}
-        </Button>
-        <Button
-          className="shrink-0 gap-1.5"
-          disabled={chosen.length === 0}
-          onClick={() => onEnhance(chosen)}
-          aria-label={chosen.length === 0 ? "Select a recording to enhance" : `Enhance ${chosen.length} recording${chosen.length === 1 ? "" : "s"} from ${rec.id}`}
-        >
-          <Sparkles className="size-3.5" />
-          Enhance{multi && ` (${chosen.length})`}
+          <Trash2 className="size-3.5" />
+          Delete Recording
         </Button>
       </DetailDrawerFooter>
     </DetailDrawer>

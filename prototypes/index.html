@@ -6,129 +6,151 @@
     <title>Prototypes</title>
     <style>
       :root {
-        --bg: #0d0d0f;
-        --panel: #161618;
-        --panel-2: #1b1b1e;
-        --border: #2a2a2e;
-        --border-soft: #232327;
+        --bg: #0b0b0d;
+        --panel: #141416;
+        --panel-2: #19191c;
+        --border: #26262b;
+        --border-soft: #1f1f23;
         --text: #f4f4f5;
         --muted: #8a8a92;
-        --faint: #56565c;
+        --faint: #6b6b73;
         --orange: #f9681f;
+        --orange-light: #ffb27a;
         --orange-soft: rgba(249, 104, 31, 0.12);
         --orange-border: rgba(249, 104, 31, 0.45);
       }
       * { box-sizing: border-box; }
       body {
         font-family: "Manrope", system-ui, -apple-system, sans-serif;
-        background: radial-gradient(1200px 600px at 70% -10%, rgba(249,104,31,0.06), transparent 60%), var(--bg);
+        background:
+          radial-gradient(900px 420px at 85% -8%, rgba(249,104,31,0.10), transparent 65%),
+          radial-gradient(700px 360px at -10% 30%, rgba(249,104,31,0.04), transparent 60%),
+          var(--bg);
         color: var(--text);
         margin: 0;
-        padding: 56px 32px 80px;
+        padding: 40px 32px 72px;
         min-height: 100vh;
       }
       .wrap { max-width: 1120px; margin: 0 auto; }
 
-      header.page { margin-bottom: 36px; }
-      .eyebrow {
-        font-size: 0.7rem; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase;
-        color: var(--orange); margin-bottom: 10px;
+      /* Header */
+      header.page { margin-bottom: 32px; }
+      .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 32px; }
+      .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 0.82rem; }
+      /* The logo file carries its own padding and shadow; the negative margin lines its mark up with the page edge. */
+      .brand-logo { display: block; height: 52px; width: auto; margin: -10px -6px -10px -12px; }
+      .brand-sep { color: var(--faint); }
+      .brand-sub { color: var(--muted); font-weight: 600; }
+      h1 { color: var(--text); font-size: 2.4rem; font-weight: 800; margin: 0; letter-spacing: -0.03em; line-height: 1.05; }
+
+      /* Tabs + legend bar */
+      .bar {
+        display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+        padding-bottom: 20px; border-bottom: 1px solid var(--border-soft);
       }
-      h1 { color: var(--text); font-size: 1.9rem; font-weight: 800; margin: 0 0 8px; letter-spacing: -0.01em; }
-      p.sub { color: var(--muted); font-size: 0.95rem; margin: 0 0 18px; max-width: 620px; line-height: 1.5; }
-
-      .legend { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
-      .legend .item { display: inline-flex; align-items: center; gap: 7px; font-size: 0.78rem; color: var(--muted); }
-      .dot { width: 9px; height: 9px; border-radius: 999px; }
-      .dot.ready { background: var(--orange); }
-      .dot.soon { background: var(--faint); }
-
-      .phase { margin-top: 34px; }
-      .phase-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-      .phase-title { font-size: 1.05rem; font-weight: 700; color: var(--text); letter-spacing: -0.01em; }
-      .badge {
-        font-size: 0.66rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
-        padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-        color: var(--muted); background: var(--panel);
-      }
-      .badge.p0 { color: #ffb27a; border-color: var(--orange-border); background: var(--orange-soft); }
-      .badge.p1 { color: #9aa6ff; border-color: rgba(120,134,255,0.35); background: rgba(120,134,255,0.10); }
-      .count { margin-left: auto; font-size: 0.76rem; color: var(--faint); font-variant-numeric: tabular-nums; }
-      .rule { height: 1px; background: linear-gradient(90deg, var(--border), transparent); margin-bottom: 16px; }
-
-      .grid {
-        display: grid; gap: 12px;
-        grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
-      }
-
-      .card {
-        position: relative; display: flex; flex-direction: column; gap: 10px;
-        background: var(--panel); border: 1px solid var(--border-soft);
-        border-radius: 12px; padding: 15px 16px; min-height: 92px;
-        text-decoration: none; overflow: hidden;
-      }
-      .card .name { font-size: 0.95rem; font-weight: 700; color: var(--text); line-height: 1.25; }
-      .card .meta { margin-top: auto; display: flex; align-items: center; justify-content: space-between; }
-      .card .desc { margin-top: -4px; font-size: 0.8rem; color: var(--muted); line-height: 1.4; }
-
-      /* Tabs — one per delivery track */
-      .tabs { display: inline-flex; gap: 4px; padding: 4px; margin-top: 28px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+      .tabs { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
       .tab {
         display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 9px;
-        font-size: 0.88rem; font-weight: 700; color: var(--muted); text-decoration: none; transition: color 0.15s, background 0.15s;
+        font-size: 0.86rem; font-weight: 700; color: var(--muted); text-decoration: none; transition: color 0.15s, background 0.15s;
       }
       .tab:hover { color: var(--text); background: var(--panel-2); }
       .tab.on { color: #fff; background: var(--orange-soft); box-shadow: inset 0 0 0 1px var(--orange-border); }
-      .tab-count { font-size: 0.7rem; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: var(--border-soft); color: var(--muted); font-variant-numeric: tabular-nums; }
+      .tab-count { font-size: 0.7rem; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: var(--border); color: var(--muted); font-variant-numeric: tabular-nums; }
       .tab.on .tab-count { background: var(--orange); color: #fff; }
+      .legend { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+      .legend .item { display: inline-flex; align-items: center; gap: 7px; font-size: 0.76rem; color: var(--muted); }
+      .dot { width: 8px; height: 8px; border-radius: 999px; }
+      .dot.ready { background: var(--orange); box-shadow: 0 0 0 3px var(--orange-soft); }
+      .dot.soon { background: var(--faint); }
 
-      /* Ready (clickable) */
-      a.card.ready { transition: border-color 0.15s, transform 0.15s, background 0.15s; }
-      a.card.ready::before {
-        content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
-        background: var(--orange); opacity: 0.85;
+      /* Sections */
+      .phase { margin-top: 36px; }
+      .phase-head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+      .phase-title { font-size: 1.1rem; font-weight: 800; color: var(--text); letter-spacing: -0.01em; margin: 0; }
+      .badge {
+        font-size: 0.64rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+        padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+        color: var(--muted); background: var(--panel);
       }
-      a.card.ready:hover { border-color: var(--orange-border); transform: translateY(-2px); background: var(--panel-2); }
-      a.card.ready .open { color: var(--orange); font-size: 0.8rem; font-weight: 700; }
+      .badge.p0 { color: var(--orange-light); border-color: var(--orange-border); background: var(--orange-soft); }
+      .badge.p1 { color: #9aa6ff; border-color: rgba(120,134,255,0.35); background: rgba(120,134,255,0.10); }
+      .count { margin-left: auto; font-size: 0.76rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-      /* Coming soon (greyed) */
-      .card.soon { background: #121214; border-style: dashed; border-color: #232327; }
+      /* Three cards to a row in every section, so all cards are the same size */
+      .grid { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      @media (max-width: 820px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+      /* Cards */
+      .card {
+        position: relative; display: flex; flex-direction: column; gap: 14px;
+        background: linear-gradient(180deg, var(--panel-2), var(--panel));
+        border: 1px solid var(--border-soft); border-radius: 14px; padding: 16px;
+        min-height: 148px; text-decoration: none; overflow: hidden;
+      }
+      .card-top { display: flex; align-items: center; justify-content: space-between; }
+      .card-icon {
+        display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 10px;
+        background: var(--orange-soft); color: var(--orange); box-shadow: inset 0 0 0 1px rgba(249,104,31,0.22);
+      }
+      .card-index { font-size: 0.72rem; font-weight: 700; color: var(--faint); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+      .card-body { display: flex; flex-direction: column; gap: 4px; }
+      .card .name { font-size: 0.98rem; font-weight: 700; color: var(--text); line-height: 1.25; letter-spacing: -0.005em; }
+      .card .desc { font-size: 0.78rem; color: var(--muted); line-height: 1.45; }
+      .card .meta { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .open { display: inline-flex; align-items: center; gap: 4px; color: var(--orange); font-size: 0.8rem; font-weight: 700; }
+      .open svg { transition: transform 0.18s; }
+
+      a.card.ready { transition: border-color 0.18s, transform 0.18s, box-shadow 0.18s; }
+      a.card.ready::after {
+        content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.2s;
+        background: radial-gradient(320px 160px at 100% 0%, rgba(249,104,31,0.14), transparent 70%);
+      }
+      a.card.ready:hover { border-color: var(--orange-border); transform: translateY(-2px); box-shadow: 0 12px 28px -14px rgba(249,104,31,0.45); }
+      a.card.ready:hover::after { opacity: 1; }
+      a.card.ready:hover .open svg { transform: translate(2px, -2px); }
+      a.card:focus-visible, .tab:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+
+      .card.soon { background: #111113; border-style: dashed; border-color: var(--border); }
       .card.soon .name { color: var(--faint); }
-      .card.soon .tag {
+      .card.soon .card-icon { background: transparent; color: var(--faint); box-shadow: inset 0 0 0 1px var(--border); }
+      .tag {
         font-size: 0.66rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
-        color: var(--faint); border: 1px solid #2a2a2e; border-radius: 999px; padding: 2px 8px;
+        color: var(--faint); border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px;
       }
 
-      /* Variant chips (a module backed by several prototypes) */
-      .variants { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
-      .chip {
-        font-size: 0.74rem; font-weight: 600; text-decoration: none;
-        padding: 4px 10px; border-radius: 999px; border: 1px solid var(--orange-border);
-        color: var(--orange); background: var(--orange-soft); transition: background 0.15s;
-      }
-      .chip:hover { background: rgba(249,104,31,0.2); }
-      .chip.soon { color: var(--faint); border-color: #2a2a2e; background: transparent; cursor: default; }
+      /* UI not confirmed — grey, still opens */
+      a.card.pending .card-icon { background: rgba(255,255,255,0.04); color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
+      a.card.pending .open { color: var(--muted); }
+      a.card.pending:hover { border-color: #3a3a40; box-shadow: none; }
+      a.card.pending::after { display: none; }
 
-      footer.note { margin-top: 44px; color: var(--faint); font-size: 0.76rem; }
+      /* Featured (Phase 1.3.2 dashboard) — orange wave backdrop, same size as the others */
+      a.card.featured { background: #050403; border-color: var(--orange-border); }
+      a.card.featured .waves { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 0.8s ease; }
+      a.card.featured::after {
+        opacity: 1;
+        background: linear-gradient(100deg, rgba(5,4,3,0.92) 0%, rgba(5,4,3,0.6) 42%, rgba(5,4,3,0) 78%);
+      }
+      a.card.featured > :not(.waves) { position: relative; z-index: 1; }
+      a.card.featured .card-icon { background: rgba(249,104,31,0.18); color: var(--orange-light); }
+      a.card.featured .open { color: var(--orange-light); }
+      a.card.featured:hover .waves { transform: scale(1.06) translateX(-2%); }
+
+      footer.note { margin-top: 44px; padding-top: 18px; border-top: 1px solid var(--border-soft); color: var(--muted); font-size: 0.76rem; }
+
+      @media (max-width: 640px) {
+        body { padding: 28px 18px 56px; }
+        h1 { font-size: 1.9rem; }
+        .card { min-height: 0; }
+      }
+      @media (max-width: 460px) { .grid { grid-template-columns: 1fr; } }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { transition: none !important; }
+      }
     </style>
   </head>
   <body>
-    <div class="wrap">
-      <header class="page">
-        <div class="eyebrow">Design Prototypes</div>
-        <h1>🧪 Prototypes</h1>
-        <p class="sub">
-          Each prototype is isolated from the main app. Modules are grouped by delivery
-          phase and priority — orange cards are ready to open, grey cards don't have a
-          design PRD yet.
-        </p>
-        <div class="legend">
-          <span class="item"><span class="dot ready"></span> Prototype ready</span>
-          <span class="item"><span class="dot soon"></span> No design yet</span>
-        </div>
-      </header>
-      <div id="root"></div>
-    </div>
+    <div id="root"></div>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>
