@@ -53,7 +53,7 @@ const PHASE_ONE_MODULES: ModuleDef[] = [
   { name: "Billing / Subscription", slug: "PRD_Billing" },
 ];
 
-/* Phase 1.3 cards, in review order; the Phase 1.3.2 dashboard card comes last. */
+/* Phase 1.3 cards, in review order; the Phase 1.3.3 dashboard card comes last. */
 const PHASE_13_CARDS: ModuleDef[] = [
   { name: "Onboarding (Cloud)", slug: "PRD_Onboarding_Cloud" },
   { name: "Onboarding (On Premise)", slug: "PRD_Onboarding_OnPremise" },
@@ -141,7 +141,7 @@ const iconFor = (key?: string): LucideIcon => (key && ICONS[key]) || Box;
 
 /* A prototype card. `href` null → greyed "No design yet", not clickable.
    `pending` → grey, still opens: the prototype exists but its UI isn't confirmed.
-   `featured` → the orange wave backdrop (the Phase 1.3.2 dashboard). */
+   `featured` → the orange wave backdrop (the Phase 1.3.3 dashboard). */
 type CardProps = { name: string; desc?: string; href: string | null; index: number; icon: LucideIcon; pending?: boolean; featured?: boolean };
 function Card({ name, desc, href, index, icon: Icon, pending, featured }: CardProps) {
   const body = (
@@ -316,7 +316,7 @@ function PrototypeIndex() {
               <ModuleCard key={mod.name} mod={mod} index={i + 1} />
             ))}
             <Card
-              name="Phase 1.3.2 Dashboard"
+              name="Phase 1.3.3 Dashboard"
               href={has("PRD_Dashboard") ? "/PRD_Dashboard/" : null}
               index={PHASE_13_CARDS.length + 1}
               icon={LayoutGrid}

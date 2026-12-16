@@ -69,9 +69,6 @@ import type { CameraData, CameraStatus } from "@/types/cameras";
 
 export type Tool = "select" | "draw-area";
 
-/** Press duration that promotes a camera click into a drag-to-move gesture. */
-const HOLD_TO_MOVE_MS = 220;
-
 
 const CAMERA_STATUS_STYLES: Record<CameraStatus, { bg: string; text: string; dot: string; label: string; icon: React.ElementType; markerFill: string }> = {
   online:              { bg: "bg-success/15 border-success/30",            text: "text-success",          dot: "bg-success",          label: "Online",  icon: Wifi,    markerFill: "var(--success)" },
@@ -205,7 +202,7 @@ function RotationHandle({ cx, cy, rotation, onChange }: { cx: number; cy: number
 
 function FloorPlanCanvas({
   site, siteCameras, tool, drafting, onSetDrafting, selected, onSelect, onCommitArea,
-  onMovePlacement, onRotatePlacement, reshape = null, onReshape,
+  onMovePlacement, onRotatePlacement, reshape = null, onReshape, editCameraId = null,
 }: {
   site: SiteData;
   siteCameras: CameraData[];
@@ -220,6 +217,8 @@ function FloorPlanCanvas({
   /** An area being reshaped: its working outline, drawn with draggable corners. */
   reshape?: { id: string; points: [number, number][] } | null;
   onReshape?: (points: [number, number][]) => void;
+  /** A camera being adjusted: it drags straight away; everything else is locked. */
+  editCameraId?: string | null;
 }) {
   const svgRef = React.useRef<SVGSVGElement | null>(null);
   const [hover, setHover] = React.useState<{ x: number; y: number } | null>(null);
@@ -232,36 +231,12 @@ function FloorPlanCanvas({
   >(null);
 
   /*
-   * Camera interaction is click-to-select, hold-to-move. A plain click only
-   * selects the marker and reveals its rotation handle, so aiming a camera
-   * never risks nudging it out of position; moving is opt-in via a press that
-   * outlives HOLD_TO_MOVE_MS.
+   * Cameras only move or turn in edit mode (Edit on the camera's row). Outside
+   * it a click just selects the marker, so nothing can be nudged by accident.
    */
-  const holdTimer = React.useRef<number | null>(null);
-
-  const clearHold = React.useCallback(() => {
-    if (holdTimer.current !== null) {
-      window.clearTimeout(holdTimer.current);
-      holdTimer.current = null;
-    }
-  }, []);
-
-  // A timer outliving the component would fire setState after unmount.
-  React.useEffect(() => clearHold, [clearHold]);
-
   function endCameraGesture() {
-    clearHold();
     setDraggingCam(null);
     setShapeDrag(null);
-  }
-
-  function beginCameraPress(cameraId: string) {
-    onSelect({ type: "camera", id: cameraId });
-    clearHold();
-    holdTimer.current = window.setTimeout(() => {
-      holdTimer.current = null;
-      setDraggingCam(cameraId);
-    }, HOLD_TO_MOVE_MS);
   }
 
   function getNormalizedPoint(e: React.MouseEvent<SVGElement>): [number, number] {
@@ -275,7 +250,7 @@ function FloorPlanCanvas({
 
   function handleSvgClick(e: React.MouseEvent<SVGElement>) {
     // While reshaping, clicks belong to the handles; the background does nothing.
-    if (reshape) return;
+    if (reshape || editCameraId) return;
     const [x, y] = getNormalizedPoint(e);
     if (tool === "draw-area") {
       const points = drafting?.points ?? [];
@@ -367,8 +342,8 @@ function FloorPlanCanvas({
             <g key={a.id}
               style={{
                 cursor: editing ? (shapeDrag?.kind === "body" ? "grabbing" : "move") : tool === "select" && !reshape ? "pointer" : "inherit",
-                pointerEvents: reshape && !editing ? "none" : undefined,
-                opacity: reshape && !editing ? 0.45 : 1,
+                pointerEvents: (reshape && !editing) || editCameraId ? "none" : undefined,
+                opacity: (reshape && !editing) || editCameraId ? 0.45 : 1,
               }}
               onClick={(e) => {
                 if (tool === "select" && !reshape) {
@@ -439,11 +414,17 @@ function FloorPlanCanvas({
             <g key={c.id}
               style={{
                 cursor: tool !== "select" ? "inherit" : draggingCam === c.id ? "grabbing" : "pointer",
-                pointerEvents: reshape ? "none" : undefined,
-                opacity: reshape ? 0.45 : 1,
+                pointerEvents: reshape || (editCameraId && editCameraId !== c.id) ? "none" : undefined,
+                opacity: reshape || (editCameraId && editCameraId !== c.id) ? 0.45 : 1,
               }}
               onClick={(e) => { if (tool === "select") { e.stopPropagation(); onSelect({ type: "camera", id: c.id }); } }}
-              onMouseDown={(e) => { if (tool === "select") { e.stopPropagation(); beginCameraPress(c.id); } }}
+              onMouseDown={(e) => {
+                if (tool !== "select") return;
+                e.stopPropagation();
+                onSelect({ type: "camera", id: c.id });
+                // Only the camera being edited can be dragged.
+                if (editCameraId === c.id) setDraggingCam(c.id);
+              }}
             >
               <CameraMarker
                 cx={p.x * 100} cy={p.y * 100}
@@ -459,7 +440,7 @@ function FloorPlanCanvas({
         })}
 
         {/* Rotation handle for selected camera */}
-        {selCam && selPlacement && (
+        {selCam && selPlacement && editCameraId === selCam.id && (
           <RotationHandle
             cx={selPlacement.x * 100}
             cy={selPlacement.y * 100}
@@ -1594,7 +1575,12 @@ export function FloorPlanModal({
     if (guideStep === "add-area") setShowDrawAreaDemo(true);
   }
   function handlePlaceCamera(cameraId: string) {
+    if (!site.floorPlan) { onPlaceCamera(cameraId); return; }
+    if (camEdit) cancelCameraEdit();
+    setReshape(null);
     onPlaceCamera(cameraId);
+    // A newly placed camera opens straight into edit mode so it can be positioned.
+    setCamEdit({ id: cameraId, orig: null });
     if (guideStep === "place-camera") setShowPlaceCameraDemo(true);
   }
 
@@ -1617,8 +1603,42 @@ export function FloorPlanModal({
     setReshape(null);
   }
   const reshapeChanged = !!(reshape && reshapeArea && !samePoints(reshapeArea.points, reshape.points));
+  // Camera edit mode: Edit on a placed camera lets it be dragged and aimed;
+  // Cancel puts it back where it was, Confirm keeps the new position.
+  // `orig` is null for a camera just placed — Cancel then takes it off the plan.
+  const [camEdit, setCamEdit] = React.useState<{ id: string; orig: { x: number; y: number; rotation: number } | null } | null>(null);
+  const camAwaitingPlacement = !!camEdit && !camEdit.orig && pendingCameraId === camEdit.id;
+  if (camEdit && (tool === "draw-area" || reshape || (!site.cameraPlacements[camEdit.id] && !camAwaitingPlacement))) setCamEdit(null);
+  const camEditPlacement = camEdit ? site.cameraPlacements[camEdit.id] : undefined;
+  const camEditChanged = !!(camEdit && camEditPlacement && (!camEdit.orig ||
+    camEditPlacement.x !== camEdit.orig.x || camEditPlacement.y !== camEdit.orig.y || camEditPlacement.rotation !== camEdit.orig.rotation));
+  function startCameraEdit(id: string) {
+    const pl = site.cameraPlacements[id];
+    if (!pl) return;
+    setTool("select");
+    setReshape(null);
+    setSelected({ type: "camera", id });
+    setCamEdit({ id, orig: { x: pl.x, y: pl.y, rotation: pl.rotation } });
+  }
+  function cancelCameraEdit() {
+    if (!camEdit) return;
+    if (!camEdit.orig) {
+      if (pendingCameraId === camEdit.id) setPendingCameraId(null);
+      if (site.cameraPlacements[camEdit.id]) onRemovePlacement(camEdit.id);
+    } else {
+      onMovePlacement(camEdit.id, camEdit.orig.x, camEdit.orig.y);
+      onRotatePlacement(camEdit.id, camEdit.orig.rotation);
+    }
+    setCamEdit(null);
+  }
+  function confirmCameraEdit() {
+    toast.success(camEdit && !camEdit.orig ? "Camera placed" : "Camera position saved");
+    setCamEdit(null);
+  }
+
   function startReshape(a: AreaShape) {
     if (a.points.length < 3) { onEditArea(a); return; }
+    if (camEdit) cancelCameraEdit();
     setTool("select");
     setPanelTab("areas");
     setLayersOpen(true);
@@ -1669,6 +1689,7 @@ export function FloorPlanModal({
                   onMovePlacement={onMovePlacement}
                   onRotatePlacement={onRotatePlacement}
                   reshape={reshape}
+                  editCameraId={camEdit?.id ?? null}
                   onReshape={(points) => setReshape((r) => (r ? { ...r, points, submitted: false } : r))}
                 />
               ) : (
@@ -1775,13 +1796,14 @@ export function FloorPlanModal({
                         </>
                       ) : (
                         <>
-                          <Button variant="outline" size="sm" className="gap-1 text-xs" onClick={() => startReshape(a)}>
-                            <Edit3 className="size-3" /> Edit
+                          <Button variant="outline" size="icon-sm" aria-label={`Edit ${a.name}`} title="Edit"
+                            className="text-muted-foreground hover:text-foreground" onClick={() => startReshape(a)}>
+                            <Edit3 className="size-3.5" />
                           </Button>
-                          <Button variant="outline" size="sm"
-                            className="gap-1 border-severity-critical/40 text-xs text-severity-critical hover:bg-severity-critical/10 hover:text-severity-critical"
+                          <Button variant="outline" size="icon-sm" aria-label={`Delete ${a.name}`} title="Delete"
+                            className="border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10 hover:text-severity-critical"
                             onClick={() => onDeleteArea(a.id)}>
-                            <Trash2 className="size-3" /> Delete
+                            <Trash2 className="size-3.5" />
                           </Button>
                         </>
                       )}
@@ -1828,7 +1850,7 @@ export function FloorPlanModal({
                   const area = site.areas.find((a) => a.id === c.areaId);
                   const cs = CAMERA_STATUS_STYLES[c.status];
                   return (
-                    <div key={c.id} className={cn("border-b border-border/60 last:border-b-0 transition-colors", isSel && "bg-primary/5")}>
+                    <div key={c.id} className={cn("border-b border-border/60 last:border-b-0 transition-colors", camEdit?.id === c.id ? "bg-primary/10" : isSel && "bg-primary/5")}>
                       <div className={cn("flex items-center gap-3 px-4 py-3", !isSel && "hover:bg-muted/40")}>
                         <ItemButton variant="plain" onClick={() => setSelected({ type: "camera", id: c.id })} className="w-auto min-w-0 flex-1 gap-3">
                           <span className={cn("flex size-8 flex-shrink-0 items-center justify-center rounded-full", cs.bg)}>
@@ -1842,15 +1864,33 @@ export function FloorPlanModal({
                           </div>
                         </ItemButton>
                         {placed ? (
-                          <div className="flex flex-shrink-0 items-center gap-1">
-                            <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2.5 py-1 text-2xs font-semibold text-success">
-                              <CircleDot className="size-2.5" /> On plan
-                            </span>
-                            <Button variant="ghost" size="icon-xs" aria-label={`Remove ${c.name} from the plan`} title="Remove from plan"
-                              className="text-muted-foreground hover:bg-severity-critical/10 hover:text-severity-critical"
-                              onClick={() => onRemovePlacement(c.id)}>
-                              <Trash2 className="size-3" />
-                            </Button>
+                          <div className="flex flex-shrink-0 items-center gap-1.5">
+                            {camEdit?.id === c.id ? (
+                              <>
+                                <Button size="sm" className="gap-1 text-xs" onClick={confirmCameraEdit}>
+                                  <Check className="size-3" /> Confirm
+                                </Button>
+                                <Button variant="outline" size="sm" className="text-xs" onClick={cancelCameraEdit}>
+                                  Cancel
+                                </Button>
+                              </>
+                            ) : (
+                              <>
+                                <span role="img" aria-label="On plan" title="On plan"
+                                  className="inline-flex size-6 items-center justify-center rounded-full bg-success/15 text-success">
+                                  <CircleDot className="size-3" />
+                                </span>
+                                <Button variant="outline" size="icon-sm" aria-label={`Edit ${c.name}`} title="Edit"
+                                  className="text-muted-foreground hover:text-foreground" onClick={() => startCameraEdit(c.id)}>
+                                  <Edit3 className="size-3.5" />
+                                </Button>
+                                <Button variant="outline" size="icon-sm" aria-label={`Delete ${c.name} from the plan`} title="Delete"
+                                  className="border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10 hover:text-severity-critical"
+                                  onClick={() => { if (camEdit) cancelCameraEdit(); onRemovePlacement(c.id); }}>
+                                  <Trash2 className="size-3.5" />
+                                </Button>
+                              </>
+                            )}
                           </div>
                         ) : (
                           <CoachMark
@@ -1879,9 +1919,11 @@ export function FloorPlanModal({
             </div>
 
             {/* Status bar — only while reshaping, drawing or placing a camera */}
-            {site.floorPlan && (reshape || tool === "draw-area" || pendingCameraId) && (
+            {site.floorPlan && (reshape || camEdit || tool === "draw-area" || pendingCameraId) && (
               <div data-slot="floor-plan-status-bar" className={cn("absolute bottom-3 z-[var(--z-dropdown)] flex -translate-x-1/2", layersOpen ? "left-[calc((100%-372px)/2)] max-w-[calc(100%-400px-4rem)]" : "left-1/2 max-w-[calc(100%-8rem)]", "items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground shadow-floating")}>
-                {reshape ? (
+                {camEdit ? (
+                  <><Video className="size-3.5 flex-shrink-0 text-primary-ink" /><span className="truncate">Drag the camera to move it · drag its orange handle to aim{camEditChanged ? " · changed" : ""}</span></>
+                ) : reshape ? (
                   <><Edit3 className="size-3.5 flex-shrink-0 text-primary-ink" /><span className="truncate">Drag a corner to reshape · drag inside to move · click + to add a corner · double-click a corner to remove it</span></>
                 ) : drafting3 ? (
                   <>

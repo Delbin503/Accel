@@ -16,7 +16,7 @@ import "./proto.css";
 import { PrototypeHandoff } from "../_shared/PrototypeHandoff";
 import { protoStart } from "../_shared/protoRoutes";
 
-/* Live Monitoring — the Model (Re-ID) module's Live Monitoring, as the Phase 1.3.2
+/* Live Monitoring — the Model (Re-ID) module's Live Monitoring, as the Phase 1.3.3
    dashboard's Live Monitoring page: camera wall, side panel, synchronised
    playback, detection pop-ups and Re-ID weapon tracking (Tracking tab, weapon
    tags on tiles, the floor map). One component serves both, so they cannot drift.
