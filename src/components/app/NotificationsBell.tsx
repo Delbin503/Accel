@@ -1,11 +1,12 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Bell, LoaderCircle } from "lucide-react";
+import { Activity, Bell, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@accel/ui/components/ui/button";
 import { Progress } from "@accel/ui/components/ui/progress";
 import { ItemButton } from "@accel/ui/components/ui/item";
+import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
 import { useNotificationsStore } from "@/stores/useNotificationsStore";
 import { ANALYSIS_PATH, ANALYSIS_STAGES, analysisProgress, isAnalysisPath, useAnalysisRunStore, useAnalysisStatusShown } from "@/stores/useAnalysisRunStore";
@@ -97,114 +98,139 @@ function useBackgroundDeploy() {
   return { progress, run };
 }
 
-/** Bottom-right card for a Run Analysis job running in the background, styled
- *  like the live detection pop-ups (coloured edge, status pill, title, mono
- *  footer, Hide). Clicking it opens the run. Hidden on the Run Analysis page
- *  itself, which shows the full progress screen. */
-function AnalysisRunStatus({ name, progress, runId }: { name: string; progress: ReturnType<typeof analysisProgress>; runId: string }) {
+/** One background job, as the bottom-right card and the top-bar menu show it. */
+interface JobView {
+  kind: "analysis" | "deploy";
+  name: string;
+  /** Stage line, e.g. "Packaging the model bundle… · 2 cameras". */
+  stage: string;
+  pct: number;
+  stageNo: number;
+  stages: number;
+  remainingSec: number;
+  href: string;
+}
+
+const JOB_STYLE = {
+  analysis: { verb: "Analysing", tone: "primary", bar: "", open: "Open the analysis of", hide: "Hide (the analysis keeps running)" },
+  deploy: { verb: "Deploying", tone: "primary", bar: "", open: "Open in Model Deployment:", hide: "Hide (the deploy keeps going)" },
+} as const;
+
+/** Stage, progress bar and timing — shared by the card and the menu row. */
+function JobProgress({ job }: { job: JobView }) {
+  const s = JOB_STYLE[job.kind];
+  return (
+    <>
+      <span data-slot="job-progress-stage" className="block truncate text-xs text-muted-foreground">{job.stage}</span>
+      <Progress data-slot="job-progress-bar" value={job.pct} className={cn("mt-2 h-1", s.bar)} aria-label={`${s.verb} progress`} />
+      <span data-slot="job-progress-meta" className="mt-1.5 flex items-center justify-between gap-2 font-mono text-2xs text-muted-foreground tabular-nums">
+        <span data-slot="job-progress-pct">{job.pct}% · stage {job.stageNo} of {job.stages}</span>
+        <span data-slot="job-progress-left" className="shrink-0">~{job.remainingSec}s left</span>
+      </span>
+    </>
+  );
+}
+
+/** Bottom-right card for a job running in the background (Run Analysis, or a
+ *  model deploy). Clicking it opens the job's page; Hide tucks it into the
+ *  top-bar jobs menu, and the job keeps going. */
+function JobStatusCard({ job, onHide }: { job: JobView; onHide: () => void }) {
   const navigate = useNavigate();
-  const hideStatus = useAnalysisRunStore((s) => s.hideStatus);
+  const s = JOB_STYLE[job.kind];
   return (
     <div
-      data-slot="analysis-run-status"
+      data-slot="job-status-card"
       role="status"
-      aria-label={`Analysing ${name}, ${progress.pct}%`}
-      className={cn(
-        "relative w-full overflow-hidden rounded-xl border border-border bg-card shadow-floating transition-colors hover:border-primary/40",
-        "before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary",
-        "animate-in fade-in-0 slide-in-from-bottom-2 duration-[var(--duration-normal)]"
-      )}
+      aria-label={`${s.verb} ${job.name}, ${job.pct}%`}
+      className="w-full overflow-hidden rounded-xl border border-border bg-card shadow-floating animate-in fade-in-0 slide-in-from-bottom-2 duration-[var(--duration-normal)]"
     >
+      <div data-slot="job-status-card-head" className="flex items-center gap-2 py-2 pl-4 pr-2">
+        <StatusBadge tone={s.tone} dot={false} className="shrink-0 gap-1">
+          <LoaderCircle className="size-3 animate-spin" />
+          {s.verb}
+        </StatusBadge>
+        <span data-slot="job-status-card-title" className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{job.name}</span>
+        <Button variant="ghost" size="xs" type="button" aria-label={s.hide} onClick={onHide}
+          className="h-6 shrink-0 px-2 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground">
+          Hide
+        </Button>
+      </div>
       <ItemButton
-        data-slot="analysis-run-status-open"
         variant="plain"
         type="button"
-        onClick={() => navigate(ANALYSIS_PATH)}
-        aria-label={`Open the analysis of ${name}`}
-        className="block w-full items-stretch gap-0 py-3 pl-4 pr-16 text-left text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={() => navigate(job.href)}
+        aria-label={`${s.open} ${job.name}`}
+        className="block w-full items-stretch gap-0 px-4 pb-3 text-left text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span data-slot="analysis-run-status-head" className="flex items-center gap-2">
-          <StatusBadge tone="primary" dot={false} className="gap-1">
-            <LoaderCircle className="size-3 animate-spin" />
-            Analysing
-          </StatusBadge>
-          <span data-slot="analysis-run-status-title" className="min-w-0 truncate text-sm font-semibold text-foreground">{name}</span>
-        </span>
-        <span data-slot="analysis-run-status-stage" className="mt-1.5 block truncate text-xs text-muted-foreground">{progress.label}</span>
-        <Progress data-slot="analysis-run-status-bar" value={progress.pct} className="mt-2 h-1" aria-label="Analysis progress" />
-        <span data-slot="analysis-run-status-meta" className="mt-1.5 flex items-center justify-between gap-2 font-mono text-2xs text-muted-foreground tabular-nums">
-          <span data-slot="analysis-run-status-pct">{progress.pct}% · stage {progress.stage + 1} of {ANALYSIS_STAGES.length}</span>
-          <span data-slot="analysis-run-status-left" className="shrink-0">~{progress.remainingSec}s left</span>
-        </span>
+        <JobProgress job={job} />
       </ItemButton>
-      <Button
-        data-slot="analysis-run-status-hide"
-        variant="ghost"
-        size="xs"
-        type="button"
-        aria-label="Hide (the analysis keeps running)"
-        onClick={() => hideStatus(runId)}
-        className="absolute right-2 top-2 h-6 px-2 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
-      >
-        Hide
-      </Button>
     </div>
   );
 }
 
-/** Bottom-right card for a model deploy rolling out in the background — the
- *  same card as a running analysis, in the info tone. Clicking it opens Model
- *  Deployment on its Models tab, where the model shows as Deploying. */
-function DeployRunStatus({ name, cameras, progress, runId }: { name: string; cameras: number; progress: ReturnType<typeof deployProgress>; runId: string }) {
+/* Top-bar jobs button — shows once a running job's card is hidden, like the
+   Downloads button: a ring fills with the progress, and the menu lists each
+   job; clicking one opens its page. */
+const RING_R = 13;
+const RING_C = 2 * Math.PI * RING_R;
+
+function JobsIndicator({ jobs }: { jobs: JobView[] }) {
   const navigate = useNavigate();
-  const hideStatus = useDeployRunStore((s) => s.hideStatus);
+  const [open, setOpen] = React.useState(false);
+  const overall = jobs.reduce((n, j) => n + j.pct, 0) / Math.max(1, jobs.length);
+  const label = `Background jobs: ${jobs.map((j) => `${JOB_STYLE[j.kind].verb.toLowerCase()} ${j.name}, ${j.pct}%`).join("; ")}`;
   return (
-    <div
-      data-slot="deploy-run-status"
-      role="status"
-      aria-label={`Deploying ${name}, ${progress.pct}%`}
-      className={cn(
-        "relative w-full overflow-hidden rounded-xl border border-border bg-card shadow-floating transition-colors hover:border-info/40",
-        "before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-info",
-        "animate-in fade-in-0 slide-in-from-bottom-2 duration-[var(--duration-normal)]"
-      )}
-    >
-      <ItemButton
-        data-slot="deploy-run-status-open"
-        variant="plain"
-        type="button"
-        onClick={() => navigate(DEPLOY_MODELS_PATH)}
-        aria-label={`Open ${name} in Model Deployment`}
-        className="block w-full items-stretch gap-0 py-3 pl-4 pr-16 text-left text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span data-slot="deploy-run-status-head" className="flex items-center gap-2">
-          <StatusBadge tone="info" dot={false} className="gap-1">
-            <LoaderCircle className="size-3 animate-spin" />
-            Deploying
-          </StatusBadge>
-          <span data-slot="deploy-run-status-title" className="min-w-0 truncate text-sm font-semibold text-foreground">{name}</span>
-        </span>
-        <span data-slot="deploy-run-status-stage" className="mt-1.5 block truncate text-xs text-muted-foreground">
-          {progress.label} · {cameras} camera{cameras === 1 ? "" : "s"}
-        </span>
-        <Progress data-slot="deploy-run-status-bar" value={progress.pct} className="mt-2 h-1 bg-info/20 [&>[data-slot=progress-indicator]]:bg-info" aria-label="Deploy progress" />
-        <span data-slot="deploy-run-status-meta" className="mt-1.5 flex items-center justify-between gap-2 font-mono text-2xs text-muted-foreground tabular-nums">
-          <span data-slot="deploy-run-status-pct">{progress.pct}% · stage {progress.stage + 1} of {DEPLOY_STAGES.length}</span>
-          <span data-slot="deploy-run-status-left" className="shrink-0">~{progress.remainingSec}s left</span>
-        </span>
-      </ItemButton>
-      <Button
-        data-slot="deploy-run-status-hide"
-        variant="ghost"
-        size="xs"
-        type="button"
-        aria-label="Hide (the deploy keeps going)"
-        onClick={() => hideStatus(runId)}
-        className="absolute right-2 top-2 h-6 px-2 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
-      >
-        Hide
-      </Button>
-    </div>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button data-slot="jobs-indicator" variant="ghost" size="icon" aria-label={label}
+          className="relative text-muted-foreground hover:text-foreground">
+          <svg data-slot="jobs-indicator-progress" viewBox="0 0 32 32" className="absolute left-1/2 top-1/2 size-8 -translate-x-1/2 -translate-y-1/2 -rotate-90" aria-hidden="true">
+            <circle data-slot="jobs-indicator-track" cx="16" cy="16" r={RING_R} fill="none" className="stroke-border" strokeWidth="2" />
+            <circle data-slot="jobs-indicator-fill" cx="16" cy="16" r={RING_R} fill="none" strokeWidth="2" strokeLinecap="round"
+              strokeDasharray={RING_C} strokeDashoffset={RING_C * (1 - overall / 100)}
+              className="stroke-primary transition-[stroke-dashoffset] duration-[var(--duration-fast)]" />
+          </svg>
+          {/* One icon and one orange ring for every job; the menu tells them apart. */}
+          <Activity className="size-3.5 text-primary-ink" />
+          {jobs.length > 1 && (
+            <span data-slot="jobs-indicator-count" className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-fill px-1 text-3xs font-bold text-primary-foreground">
+              {jobs.length}
+            </span>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent data-slot="jobs-indicator-content" align="end" className="w-96 max-w-[calc(100vw-2rem)] p-0">
+        <div data-slot="jobs-indicator-header" className="border-b border-border px-4 py-2.5">
+          <p data-slot="jobs-indicator-title" className="text-sm font-semibold text-foreground">Running in the background</p>
+        </div>
+        <ul data-slot="jobs-indicator-list" className="divide-y divide-border">
+          {jobs.map((j) => {
+            const s = JOB_STYLE[j.kind];
+            return (
+              <li data-slot="jobs-indicator-item" key={j.kind}>
+                {/* The whole row opens the job's page. */}
+                <ItemButton
+                  variant="plain"
+                  type="button"
+                  onClick={() => { setOpen(false); navigate(j.href); }}
+                  aria-label={`${s.open} ${j.name}`}
+                  className="block w-full items-stretch gap-0 px-4 py-3 text-left text-inherit hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                  <span data-slot="jobs-indicator-item-head" className="mb-1.5 flex items-center gap-2">
+                    <StatusBadge tone={s.tone} dot={false} className="shrink-0 gap-1">
+                      <LoaderCircle className="size-3 animate-spin" />
+                      {s.verb}
+                    </StatusBadge>
+                    <span data-slot="jobs-indicator-item-name" className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{j.name}</span>
+                  </span>
+                  <JobProgress job={j} />
+                </ItemButton>
+              </li>
+            );
+          })}
+        </ul>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -215,11 +241,31 @@ export function NotificationsBell({ className }: NotificationsBellProps) {
   const statusShown = useAnalysisStatusShown();
   const deploy = useBackgroundDeploy();
   const deployShown = useDeployStatusShown();
-  const showAnalysis = !!(progress && run && statusShown);
-  const showDeploy = !!(deploy.progress && deploy.run && deployShown);
+  const analysisHidden = useAnalysisRunStore((s) => !!s.run && s.statusHiddenFor === s.run.id);
+  const deployHidden = useDeployRunStore((s) => !!s.run && s.statusHiddenFor === s.run.id);
+  const hideAnalysis = useAnalysisRunStore((s) => s.hideStatus);
+  const hideDeploy = useDeployRunStore((s) => s.hideStatus);
+
+  const analysisJob: JobView | null = progress && run ? {
+    kind: "analysis", name: run.name, stage: progress.label, pct: progress.pct,
+    stageNo: progress.stage + 1, stages: ANALYSIS_STAGES.length, remainingSec: progress.remainingSec, href: ANALYSIS_PATH,
+  } : null;
+  const deployJob: JobView | null = deploy.progress && deploy.run ? {
+    kind: "deploy", name: deploy.run.modelName,
+    stage: `${deploy.progress.label} · ${deploy.run.cameras} camera${deploy.run.cameras === 1 ? "" : "s"}`,
+    pct: deploy.progress.pct, stageNo: deploy.progress.stage + 1, stages: DEPLOY_STAGES.length,
+    remainingSec: deploy.progress.remainingSec, href: DEPLOY_MODELS_PATH,
+  } : null;
+  const showAnalysis = !!(analysisJob && statusShown);
+  const showDeploy = !!(deployJob && deployShown);
+  // Hidden cards move to the top bar until their job finishes.
+  const tucked = [deployHidden && deployJob, analysisHidden && analysisJob].filter((j): j is JobView => !!j);
 
   return (
     <>
+      {tucked.length > 0 && (
+        <JobsIndicator jobs={tucked} />
+      )}
       <Button
         data-slot="notifications-bell"
         variant="ghost"
@@ -243,10 +289,10 @@ export function NotificationsBell({ className }: NotificationsBellProps) {
       {(showAnalysis || showDeploy) &&
         createPortal(
           <div data-slot="notifications-bell-job-stack" className="fixed bottom-6 right-6 z-[var(--z-toast)] flex w-[340px] max-w-[calc(100vw-3rem)] flex-col gap-2">
-            {showDeploy && deploy.run && deploy.progress && (
-              <DeployRunStatus name={deploy.run.modelName} cameras={deploy.run.cameras} progress={deploy.progress} runId={deploy.run.id} />
+            {showDeploy && deployJob && deploy.run && (
+              <JobStatusCard job={deployJob} onHide={() => deploy.run && hideDeploy(deploy.run.id)} />
             )}
-            {showAnalysis && run && progress && <AnalysisRunStatus name={run.name} progress={progress} runId={run.id} />}
+            {showAnalysis && analysisJob && run && <JobStatusCard job={analysisJob} onHide={() => hideAnalysis(run.id)} />}
           </div>,
           document.body
         )}

@@ -24,7 +24,6 @@ import {
   X,
   Plus,
   Rocket,
-  FileText,
   Cpu,
   MapPin,
   Video,
@@ -1634,11 +1633,9 @@ export function TaModelDeployment({
             <SegmentedControl type="single" value={tab} onValueChange={(v) => v && setTab(v as typeof tab)} aria-label="Model Deployment view"
               className="h-7 gap-0 rounded-md border border-border bg-background p-0.5">
               <SegmentedControlItem value="deploy" className="h-full gap-1.5 rounded px-2.5 font-semibold data-[state=off]:hover:bg-muted data-[state=on]:bg-primary-fill data-[state=on]:text-primary-foreground data-[state=on]:shadow-none data-[state=on]:hover:text-primary-foreground">
-                <Plus className="size-3.5" />
                 Deploy
               </SegmentedControlItem>
               <SegmentedControlItem value="history" className="h-full gap-1.5 rounded px-2.5 font-semibold data-[state=off]:hover:bg-muted data-[state=on]:bg-primary-fill data-[state=on]:text-primary-foreground data-[state=on]:shadow-none data-[state=on]:hover:text-primary-foreground">
-                <FileText className="size-3.5" />
                 Models
               </SegmentedControlItem>
             </SegmentedControl>

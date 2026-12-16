@@ -2037,11 +2037,9 @@ function RunAnalysisTabs({ value, onChange }: { value: "setup" | "history"; onCh
       className="h-7 gap-0 rounded-md border border-border bg-background p-0.5"
     >
       <SegmentedControlItem value="setup" className={item}>
-        <SlidersHorizontal className="size-3.5" />
         Set Up
       </SegmentedControlItem>
       <SegmentedControlItem value="history" className={item}>
-        <FileText className="size-3.5" />
         History
       </SegmentedControlItem>
     </SegmentedControl>

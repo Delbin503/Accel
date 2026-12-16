@@ -21,7 +21,6 @@ import {
   X,
   Plus,
   Rocket,
-  FileText,
   Cpu,
   MapPin,
   Video,
@@ -115,7 +114,7 @@ const MODEL_HEALTH_STYLES: Record<ModelHealth, { bg: string; text: string; dot: 
 /** Shown in place of a status while a fresh deploy is rolling out to its cameras. */
 function DeployingPill() {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-info/30 bg-info/15 px-2.5 py-0.5 text-2xs font-bold uppercase tracking-wider text-info">
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/15 px-2.5 py-0.5 text-2xs font-bold uppercase tracking-wider text-primary-ink">
       <LoaderCircle className="size-3 animate-spin" aria-hidden />
       Deploying
     </span>
@@ -1191,7 +1190,7 @@ function HistoryView({
                 onClick={() => setDrawerModelId(m.modelId)}
                 className={cn(
                   "items-stretch text-inherit", "group flex flex-col gap-3 rounded-xl border bg-card px-4 py-3.5 text-left transition-colors hover:border-primary/40",
-                  m.deploying ? "border-info/30" : m.health === "online" ? "border-success/30" : "border-border"
+                  m.deploying ? "border-primary/30" : m.health === "online" ? "border-success/30" : "border-border"
                 )}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -1740,11 +1739,9 @@ export function ReidModelDeployment({
             <SegmentedControl type="single" value={tab} onValueChange={(v) => v && setTab(v as typeof tab)} aria-label="Model Deployment view"
               className="h-7 gap-0 rounded-md border border-border bg-background p-0.5">
               <SegmentedControlItem value="deploy" className="h-full gap-1.5 rounded px-2.5 font-semibold data-[state=off]:hover:bg-muted data-[state=on]:bg-primary-fill data-[state=on]:text-primary-foreground data-[state=on]:shadow-none data-[state=on]:hover:text-primary-foreground">
-                <Plus className="size-3.5" />
                 Deploy
               </SegmentedControlItem>
               <SegmentedControlItem value="history" className="h-full gap-1.5 rounded px-2.5 font-semibold data-[state=off]:hover:bg-muted data-[state=on]:bg-primary-fill data-[state=on]:text-primary-foreground data-[state=on]:shadow-none data-[state=on]:hover:text-primary-foreground">
-                <FileText className="size-3.5" />
                 Models
               </SegmentedControlItem>
             </SegmentedControl>

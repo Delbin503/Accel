@@ -276,7 +276,7 @@ function SiteCameraList({ sites }: { sites: SiteCameras[] }) {
   const total = ranked.reduce((n, s) => n + s.online + s.offline, 0);
   const offline = ranked.reduce((n, s) => n + s.offline, 0);
   return (
-    <div data-slot="site-camera-list" className="flex min-w-0 flex-col">
+    <div data-slot="site-camera-list" className="flex h-full min-w-0 flex-col">
       <div data-slot="site-camera-list-header" className="mb-1.5 flex items-baseline justify-between gap-2 px-1">
         <span className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
           Sites · {ranked.length}
@@ -286,29 +286,29 @@ function SiteCameraList({ sites }: { sites: SiteCameras[] }) {
           {offline} offline
         </span>
       </div>
-      {/* Room for eight rows (8 × 28px + 7 × 2px gaps = 238px); there are at most five. */}
-      <ul data-slot="site-camera-list-rows" className="max-h-[238px] space-y-0.5 overflow-y-auto pr-1">
+      {/* At most five sites — the rows share the card's height, so it has no empty space below. */}
+      <ul data-slot="site-camera-list-rows" className="flex flex-1 flex-col gap-1">
         {ranked.map((s) => {
           const count = s.online + s.offline;
           return (
-            <li key={s.name}>
+            <li key={s.name} className="flex min-h-0 flex-1">
               <Tooltip>
                 <TooltipTrigger asChild>
                   <div
                     tabIndex={0}
-                    className="flex items-center gap-2 rounded-md px-2 py-1.5 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex flex-1 items-center gap-3 rounded-md px-3 py-2 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <TruncatedText text={s.name} className="w-32 flex-shrink-0 text-xs text-foreground" />
+                    <TruncatedText text={s.name} className="w-36 flex-shrink-0 text-base text-foreground" />
                     <span className="flex min-w-0 flex-1" aria-hidden>
                       <span
-                        className="flex h-2 overflow-hidden rounded-full bg-muted"
+                        className="flex h-2.5 overflow-hidden rounded-full bg-muted"
                         style={{ width: `${Math.max(6, (count / max) * 100)}%` }}
                       >
                         <span className="bg-success" style={{ width: `${(s.online / Math.max(1, count)) * 100}%` }} />
                         <span className="bg-severity-critical" style={{ width: `${(s.offline / Math.max(1, count)) * 100}%` }} />
                       </span>
                     </span>
-                    <span className="w-12 flex-shrink-0 text-right font-mono text-xs">
+                    <span className="w-12 flex-shrink-0 text-right font-mono text-sm">
                       <strong className="text-foreground">{s.online}</strong>
                       <span className="text-muted-foreground">/{count}</span>
                     </span>
