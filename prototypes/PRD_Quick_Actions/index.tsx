@@ -8,7 +8,6 @@ import { AppSidebar, SidebarProvider, SidebarTrigger } from "@/components/app/Ap
 import { ProtoBreadcrumb } from "../_shared/ProtoBreadcrumb";
 import { NotificationsBell } from "@/components/app/NotificationsBell";
 import { DownloadsIndicator } from "@/components/app/DownloadsIndicator";
-import { SystemStatusMenu } from "@/components/app/SystemStatusMenu";
 import { UserMenu } from "@/components/app/UserMenu";
 import { CommandPalette } from "@/components/app/CommandPalette";
 import {
@@ -69,7 +68,6 @@ function App() {
                       <GlobalSearchTrigger />
                     </div>
                     <QuickActionsTrigger />
-                    <SystemStatusMenu />
                     <DownloadsIndicator />
                     <NotificationsBell />
                     <div className="mx-1 h-5 w-px shrink-0 bg-border" />

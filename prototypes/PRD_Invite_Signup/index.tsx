@@ -8,7 +8,6 @@ import { AppSidebar, SidebarProvider, SidebarTrigger } from "@/components/app/Ap
 import { ProtoBreadcrumb } from "../_shared/ProtoBreadcrumb";
 import { ThemeToggle } from "@/components/app/ThemeToggle";
 import { NotificationsBell } from "@/components/app/NotificationsBell";
-import { SystemStatusMenu } from "@/components/app/SystemStatusMenu";
 import { UserMenu } from "@/components/app/UserMenu";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -103,7 +102,6 @@ function DashboardRoute({ profile }: { profile: AccountProfile | null }) {
             <SidebarTrigger className="text-muted-foreground hover:text-foreground md:hidden" aria-label="Toggle sidebar" />
             <ProtoBreadcrumb className="md:ml-2" />
             <div className="flex-1" />
-            <SystemStatusMenu />
             <NotificationsBell />
             <div className="mx-1 h-5 w-px shrink-0 bg-border" />
             <UserMenu />

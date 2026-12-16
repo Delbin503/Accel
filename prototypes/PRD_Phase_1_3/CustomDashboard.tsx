@@ -34,6 +34,7 @@ import { DateRangeBar } from "@accel/ui/components/shared/DateRangeBar";
 import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
 import { cn } from "@accel/ui/lib/utils";
 import { useCamerasStore } from "@/stores/useCamerasStore";
+import { useModelStatusStore } from "@/stores/useModelStatusStore";
 import type { CameraData } from "@/types/cameras";
 import { useSitesStore } from "@/stores/useSitesStore";
 import { MOCK_EVENTS } from "@/mocks/detectionFeed";
@@ -103,6 +104,8 @@ type SiteDetections = { site: string; critical: number; medium: number; low: num
    preferred colour (Sembawang yellow, Astra green, FedEx blue) when that colour
    is free. Ten colours, so ten sites never share one. */
 const MAX_CHART_SITES = 5;
+/* A workspace has at most five sites, so the per-site panels never list more. */
+const MAX_SITES = 5;
 const CHART_SITE_COLORS = [
   "var(--info)", "var(--warning)", "var(--success)", "var(--violet)", "var(--primary)",
   "var(--chart-4)", "var(--severity-critical)", "var(--chart-2)", "var(--chart-3)", "var(--muted-foreground)",
@@ -130,16 +133,12 @@ function chartColors(sites: string[], prev: Record<string, string> = {}) {
 
 const SEV_ORDER = ["critical", "medium", "low"] as const;
 
-/* PROTOTYPE-ONLY: extra sites for the Detections by Site panel — [site, critical, medium, low].
-   One detection each, so they rank below the three real sites (the sort keeps ties in order). */
+/* PROTOTYPE-ONLY: two extra sites for the Detections by Site panel — [site, critical, medium, low] —
+   so the three real sites make five, the most a workspace has. One detection each, so they
+   rank below the real sites (the sort keeps ties in order). */
 const DEMO_EXTRA_SITES: [string, number, number, number][] = [
-  ["Tuas Depot",             1, 0, 0],
-  ["Jurong Port",            0, 1, 0],
-  ["Woodlands Checkpoint",   0, 0, 1],
-  ["Pasir Panjang Terminal", 0, 1, 0],
-  ["Paya Lebar Base",        0, 0, 1],
-  ["Seletar Hub",            0, 1, 0],
-  ["Changi Cargo",           0, 0, 1],
+  ["Tuas Depot",  1, 0, 0],
+  ["Jurong Port", 0, 1, 0],
 ];
 
 /** Hover card for a site row: its alert count and the count at each severity. */
@@ -166,7 +165,7 @@ function SiteAlertsSummary({ site }: { site: SiteDetections }) {
 }
 
 /** Every site, ranked by detections, with its severity split. A row toggles the
-    site on the trend chart; the list shows eight sites and scrolls past that. */
+    site on the trend chart; at most five sites (MAX_SITES). */
 function SiteRankList({
   sites,
   colors,
@@ -196,13 +195,14 @@ function SiteRankList({
           </Label>
         </span>
       </div>
-      {/* Shows eight sites (8 × 28px rows + 7 × 2px gaps = 238px); more scroll. */}
-      <ul data-slot="site-rank-list-rows" className="max-h-[238px] space-y-0.5 overflow-y-auto pr-1">
+      {/* At most five sites: beside the chart the rows share its height, so the
+          list fills the column instead of leaving space under it. */}
+      <ul data-slot="site-rank-list-rows" className="flex flex-1 flex-col gap-1">
         {sites.map((s) => {
           const color = colors[s.site];
           const on = !!color;
           return (
-            <li key={s.site}>
+            <li key={s.site} className="flex min-h-0 flex-1">
               <Tooltip>
               <TooltipTrigger asChild>
               <ItemButton
@@ -210,18 +210,18 @@ function SiteRankList({
                 aria-pressed={on}
                 onClick={() => onToggle(s.site)}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted/60",
+                  "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left transition-colors hover:bg-muted/60",
                   on && "bg-muted/40",
                 )}
               >
                 <span
                   aria-hidden
-                  className={cn("size-2.5 flex-shrink-0 rounded-full", !on && "border-[1.5px] border-muted-foreground/50")}
+                  className={cn("size-3 flex-shrink-0 rounded-full", !on && "border-[1.5px] border-muted-foreground/50")}
                   style={on ? { background: color } : undefined}
                 />
                 <TruncatedText
                   text={s.site}
-                  className={cn("min-w-0 flex-1 text-xs", on ? "font-semibold text-foreground" : "text-muted-foreground")}
+                  className={cn("min-w-0 flex-1 text-base", on ? "font-semibold text-foreground" : "text-muted-foreground")}
                 />
                 <span className="flex w-16 flex-shrink-0 justify-end" aria-hidden>
                   <span
@@ -235,7 +235,7 @@ function SiteRankList({
                     )}
                   </span>
                 </span>
-                <span className="w-7 flex-shrink-0 text-right font-mono text-xs font-bold text-foreground">{s.total}</span>
+                <span className="w-7 flex-shrink-0 text-right font-mono text-sm font-bold text-foreground">{s.total}</span>
               </ItemButton>
               </TooltipTrigger>
               <TooltipContent side="left" align="center" className="w-48 p-0">
@@ -262,19 +262,14 @@ function SiteRankList({
 
 type SiteCameras = { name: string; online: number; offline: number };
 
-/* PROTOTYPE-ONLY: cameras for the seven demo sites (see DEMO_EXTRA_SITES) — [site, online, offline]. */
+/* PROTOTYPE-ONLY: cameras for the two demo sites (see DEMO_EXTRA_SITES) — [site, online, offline]. */
 const DEMO_EXTRA_SITE_CAMERAS: [string, number, number][] = [
   ["Tuas Depot", 3, 1],
   ["Jurong Port", 4, 0],
-  ["Woodlands Checkpoint", 2, 1],
-  ["Pasir Panjang Terminal", 5, 0],
-  ["Paya Lebar Base", 2, 0],
-  ["Seletar Hub", 3, 0],
-  ["Changi Cargo", 2, 0],
 ];
 
 /** Every site's cameras as an online/offline bar, sites with offline cameras
-    first. Shows eight sites and scrolls past that; hover a row for the counts. */
+    first. At most five sites (MAX_SITES); hover a row for the counts. */
 function SiteCameraList({ sites }: { sites: SiteCameras[] }) {
   const ranked = [...sites].sort((a, b) => b.offline - a.offline || b.online + b.offline - (a.online + a.offline));
   const max = Math.max(1, ...ranked.map((s) => s.online + s.offline));
@@ -291,7 +286,7 @@ function SiteCameraList({ sites }: { sites: SiteCameras[] }) {
           {offline} offline
         </span>
       </div>
-      {/* Eight sites (8 × 28px rows + 7 × 2px gaps = 238px); more scroll. */}
+      {/* Room for eight rows (8 × 28px + 7 × 2px gaps = 238px); there are at most five. */}
       <ul data-slot="site-camera-list-rows" className="max-h-[238px] space-y-0.5 overflow-y-auto pr-1">
         {ranked.map((s) => {
           const count = s.online + s.offline;
@@ -966,8 +961,8 @@ export function CustomDashboard({
       row[e.severity] += 1;
       row.total += 1;
     }
-    // PROTOTYPE-ONLY: the mock events cover three sites; seven more demo sites
-    // fill the panel to ten, scaled to the range so they stay in proportion.
+    // PROTOTYPE-ONLY: the mock events cover three sites; two demo sites make
+    // five, scaled to the range so they stay in proportion.
     const mult = Math.max(1, Math.round(filteredEvents.length / 5));
     if (filteredEvents.length > 0) {
       DEMO_EXTRA_SITES.forEach(([site, critical, medium, low]) => {
@@ -977,14 +972,14 @@ export function CustomDashboard({
         map.set(site, row);
       });
     }
-    return Array.from(map.values()).sort((a, b) => b.total - a.total);
+    return Array.from(map.values()).sort((a, b) => b.total - a.total).slice(0, MAX_SITES);
   }, [filteredEvents, scaleMany]);
 
   // Per-site trend — bucket labels adapt to the selected date range.
   const siteTrend = React.useMemo(() => {
     const buckets =
       dateRange === "today" || dateRange === "yesterday"
-        ? ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00"]
+        ? ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00", "24:00"]
         : dateRange === "month"
           ? ["Week 1", "Week 2", "Week 3", "Week 4"]
           : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -1090,7 +1085,7 @@ export function CustomDashboard({
     return zoneAreas.filter((z) => zoneSiteFilter.includes(z.siteKey));
   }, [zoneAreas, zoneSiteFilter]);
 
-  const camerasBySite = scaleMany
+  const camerasBySite = (scaleMany
     ? // PROTOTYPE-ONLY: synthetic 20-site dataset to preview the chart at scale.
       Array.from({ length: 20 }, (_, i) => {
         const total = 3 + ((i * 7) % 8);
@@ -1103,11 +1098,12 @@ export function CustomDashboard({
           online: cameras.filter((c) => c.siteId === s.id && c.status === "online").length,
           offline: cameras.filter((c) => c.siteId === s.id && c.status !== "online").length,
         })),
-        // PROTOTYPE-ONLY: seven demo sites so the panel shows ten, like Detections by Site.
+        // PROTOTYPE-ONLY: two demo sites so the panel shows five, like Detections by Site.
         ...(cameras.length > 0
           ? DEMO_EXTRA_SITE_CAMERAS.filter(([n]) => !sites.some((s) => s.name === n)).map(([name, online, offline]) => ({ name, online, offline }))
           : []),
-      ];
+      ]
+  ).slice(0, MAX_SITES);
 
   const recentEvents = [...filteredEvents]
     .sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`))
@@ -1121,6 +1117,10 @@ export function CustomDashboard({
   const sitesActive = scaleMany ? 20 : sites.filter((s) => s.status === "active").length;
   const nvrTotal = emptyMode ? 0 : MOCK_NVRS.length;
   const nvrOnline = emptyMode ? 0 : MOCK_NVRS.filter((n) => n.status === "online").length;
+  /* Deployed models: online while any camera runs them (the same counts Model Deployment publishes). */
+  const modelCounts = useModelStatusStore((s) => s.counts);
+  const modelsOnline = emptyMode ? 0 : modelCounts.active;
+  const modelsTotal = emptyMode ? 0 : modelCounts.active + modelCounts.offline;
 
   /* ── System health ───────────────────────────────────────────────────
      Read from the same hook as the top-bar status menu, so the pill and the
@@ -1152,12 +1152,12 @@ export function CustomDashboard({
     status: (
       /* Sized by container, not viewport: the edit drawer narrows the page
          without the window changing, and viewport breakpoints would crush it.
-         Side by side, the groups grow 3 : 2 from a basis equal to their inner
-         gaps (two and one gap-3), so all five cards come out the same width. */
+         Side by side, the groups grow 4 : 2 from a basis equal to their inner
+         gaps (three and one gap-3), so all six cards come out the same width. */
       <div data-slot="custom-dashboard-page-kpis" className="flex flex-col gap-4 @2xl:flex-row">
-        <div className="min-w-0 @2xl:flex-[3_3_24px]">
+        <div className="min-w-0 @2xl:flex-[4_4_36px]">
           <StripLabel live>Live status</StripLabel>
-          <div className="grid grid-cols-1 gap-3 @sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:grid-cols-4">
             <KpiCard label="Sites" value={sitesTotal} sub={`${sitesActive} active`} tone="primary"
               onClick={() => navigate("/site/overview")} />
             <KpiCard label="Cameras"
@@ -1166,6 +1166,10 @@ export function CustomDashboard({
             <KpiCard label="NVR Devices"
               value={<>{nvrOnline}<span className="text-md text-muted-foreground"> / {nvrTotal}</span></>}
               sub={`${nvrTotal - nvrOnline} offline`} tone="violet" onClick={() => navigate("/site/nvr")} />
+            {/* Opens Model Deployment on its Models tab. */}
+            <KpiCard label="Models"
+              value={<>{modelsOnline}<span className="text-md text-muted-foreground"> / {modelsTotal}</span></>}
+              sub={`${modelsTotal - modelsOnline} offline`} tone="info" onClick={() => navigate("/deployment?tab=models")} />
           </div>
         </div>
         <div className="hidden w-px self-stretch bg-border @2xl:block" />
@@ -1202,7 +1206,7 @@ export function CustomDashboard({
         ) : (
           <>
             {/* Option A: the trend chart beside every site, ranked. A row puts its
-                site on the chart (up to five); the list shows eight sites, then scrolls. */}
+                site on the chart; the list shows at most five sites. */}
             <div data-slot="site-detections" className="grid grid-cols-1 gap-4 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]">
               <div data-slot="site-detections-chart" className="h-[290px] min-w-0">
                 <LineChart
@@ -1402,7 +1406,7 @@ export function CustomDashboard({
           <Building2 className="size-3.5" />
           Sites
         </Button>}>
-          {/* A ranked list rather than a bar per site, so ten or twenty sites stay readable. */}
+          {/* A ranked list of the sites (at most five), most offline cameras first. */}
           <SiteCameraList sites={camerasBySite} />
       </Section>
     ),

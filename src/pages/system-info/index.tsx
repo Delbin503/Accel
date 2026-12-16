@@ -36,7 +36,7 @@ const INFO_GROUPS: InfoGroup[] = [
     icon: Info,
     items: [
       { label: "Product",       value: "Accel TRMS" },
-      { label: "Version",       value: "1.01.42-prod", mono: true, copy: true },
+      { label: "Version",       value: "1.3.3-prod", mono: true, copy: true },
       { label: "Build ID",      value: "build-2026.05.28.8a4f12c", mono: true, copy: true },
       { label: "Release Date",  value: "28 May 2026" },
       { label: "Environment",   value: "Production" },

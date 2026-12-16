@@ -1433,11 +1433,10 @@ export default function BillingPage() {
         <PageHeader.Content>
           <PageHeader.Title>Billing & License</PageHeader.Title>
         </PageHeader.Content>
+        <PageHeader.Actions>
+          <TabSwitcher value={tab} onChange={setTab} />
+        </PageHeader.Actions>
       </PageHeader>
-
-      <div>
-        <TabSwitcher value={tab} onChange={setTab} />
-      </div>
 
       {tab === "overview" && accountStatus === "cancelled" && (
         <div data-slot="billing-page-no-plan" className="flex flex-col gap-4">

@@ -66,6 +66,8 @@ import {
   ModalFooter,
 } from "@accel/ui/components/shared/Modal";
 import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
+import { ItemButton } from "@accel/ui/components/ui/item";
 import {
   Select,
   SelectContent,
@@ -1460,15 +1462,10 @@ function AnalysisFailedScreen({
 }) {
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">Run Analysis</h1>
-        </div>
-        <div className="flex flex-shrink-0 items-center gap-2 pt-1">
-          <Button variant="outline" size="sm" onClick={onShowHistory} className="gap-1.5">
-            <FileText className="size-3.5" />
-            History
-          </Button>
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <h1 className="text-xl font-bold text-foreground">Run Analysis</h1>
+        <div className="flex flex-shrink-0 items-center gap-2">
+          <RunAnalysisTabs value="setup" onChange={onShowHistory} />
           <Button variant="outline" size="sm" onClick={onBackToUpload} className="gap-1.5">
             <ArrowLeft className="size-3.5" />
             Edit Setup
@@ -2024,6 +2021,33 @@ function HistorySkeletonRA() {
   );
 }
 
+/* ── Set Up / History tabs (top right of the Run Analysis and History pages) ── */
+
+/** Switches between setting up a run and the past runs — same look as Model
+ *  Deployment's Deploy / Models switch. */
+function RunAnalysisTabs({ value, onChange }: { value: "setup" | "history"; onChange: (next: "setup" | "history") => void }) {
+  const item = "h-full gap-1.5 rounded px-2.5 font-semibold data-[state=off]:hover:bg-muted data-[state=on]:bg-primary-fill data-[state=on]:text-primary-foreground data-[state=on]:shadow-none data-[state=on]:hover:text-primary-foreground";
+  return (
+    <SegmentedControl
+      data-slot="run-analysis-tabs"
+      type="single"
+      value={value}
+      onValueChange={(v) => v && v !== value && onChange(v as "setup" | "history")}
+      aria-label="Run Analysis view"
+      className="h-7 gap-0 rounded-md border border-border bg-background p-0.5"
+    >
+      <SegmentedControlItem value="setup" className={item}>
+        <SlidersHorizontal className="size-3.5" />
+        Set Up
+      </SegmentedControlItem>
+      <SegmentedControlItem value="history" className={item}>
+        <FileText className="size-3.5" />
+        History
+      </SegmentedControlItem>
+    </SegmentedControl>
+  );
+}
+
 /* ── Run quota / token balance button (History-bar and Upload footer) ───── */
 
 function RunQuotaButton({
@@ -2054,7 +2078,7 @@ function RunQuotaButton({
       onClick={onOpenPurchase}
       title="View minutes & top up"
       className={cn(
-        "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors",
+        "flex h-7 items-center gap-2 rounded-md border px-2.5 text-sm font-semibold transition-colors",
         depleted
           ? "border-severity-critical/40 bg-severity-critical/10 text-severity-critical hover:bg-severity-critical/15"
           : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground",
@@ -2126,12 +2150,10 @@ function SelectStep({
   return (
     <div className="flex h-full flex-col gap-4">
 
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">Run Analysis</h1>
-        </div>
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <h1 className="text-xl font-bold text-foreground">Run Analysis</h1>
         {!isLoading && (
-          <div className="flex flex-shrink-0 items-center gap-2 pt-1">
+          <div className="flex flex-shrink-0 items-center gap-2">
             <RunQuotaButton
               freeSecondsRemaining={freeSecondsRemaining}
               freeTrialMinutes={freeTrialMinutes}
@@ -2139,10 +2161,7 @@ function SelectStep({
               totalTokensPurchased={totalTokensPurchased}
               onOpenPurchase={onOpenPurchase}
             />
-            <Button variant="outline" size="sm" onClick={onShowHistory} className="gap-1.5">
-              <FileText className="size-3.5" />
-              History
-            </Button>
+            <RunAnalysisTabs value="setup" onChange={onShowHistory} />
           </div>
         )}
       </div>
@@ -2361,11 +2380,9 @@ function UploadStep({
     <div className="flex h-[calc(100vh-6rem)] min-h-[520px] flex-col gap-5">
 
       {/* Top actions */}
-      <div className="flex flex-shrink-0 items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">Run Analysis</h1>
-        </div>
-        <div className="flex flex-shrink-0 items-center gap-2 pt-1">
+      <div className="flex min-h-8 flex-shrink-0 items-center justify-between gap-3">
+        <h1 className="text-xl font-bold text-foreground">Run Analysis</h1>
+        <div className="flex flex-shrink-0 items-center gap-2">
           <RunQuotaButton
             freeSecondsRemaining={freeSecondsRemaining}
             freeTrialMinutes={freeTrialMinutes}
@@ -2540,69 +2557,60 @@ export function RunConfirmModal({
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
       <ModalContent size="sm">
         <ModalHeader
-          title="Confirm analysis run"
-          description="Start the analysis against your uploaded footage. Free-trial minutes are used first, then token credits."
+          title="Run this analysis?"
+          description="Start the analysis against your uploaded footage. Free-trial minutes are used first, then tokens."
           icon={Sparkles}
         />
 
-        <ModalBody className="space-y-4">
-          {/* Hero — what this run costs */}
-          <div
-            className={cn(
-              "flex flex-col items-center gap-1 rounded-xl border py-5 text-center",
-              tokenCost > 0
-                ? "border-primary/25 bg-primary/[0.06]"
-                : "border-success/25 bg-success/[0.06]"
-            )}
-          >
-            <span className="text-2xs font-semibold uppercase tracking-[0.15em] text-muted-foreground">
-              Tokens to be consumed
-            </span>
-            {tokenCost > 0 ? (
-              <span className="flex items-center gap-2 font-mono text-3xl font-bold text-primary-ink">
-                <CoinIcon className="size-6" />
-                {tokenCost.toLocaleString()}
-              </span>
-            ) : (
-              <span className="flex items-center gap-2 text-2xl font-bold text-success">
-                <CheckCircle2 className="size-6" />
-                Free
-              </span>
-            )}
-            <span className="text-xs text-muted-foreground">
-              {tokenCost > 0
-                ? <>Balance after this run: <span className="font-semibold text-foreground">{(tokenBalance - tokenCost).toLocaleString()}</span> Tokens</>
-                : "Covered entirely by your free trial"}
-            </span>
-          </div>
+        <ModalBody className="space-y-3">
+          <p className="text-sm text-muted-foreground">Free-trial minutes are used first, then tokens.</p>
 
-          {/* Breakdown */}
-          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-            <div className="flex items-center justify-between px-3.5 py-2.5 text-sm">
-              <span className="text-muted-foreground">Clip length</span>
-              <span className="font-semibold text-foreground">{formatMinSec(clipSec)}</span>
+          {/* What the clip uses, then what the run costs */}
+          <div data-slot="confirm-run-cost" className="overflow-hidden rounded-lg border border-border">
+            <div className="divide-y divide-border">
+              <div className="flex items-center justify-between px-3.5 py-2.5 text-sm">
+                <span className="text-muted-foreground">Clip length</span>
+                <span className="font-semibold text-foreground">{formatMinSec(clipSec)}</span>
+              </div>
+              {freeCoverSec > 0 && (
+                <div className="flex items-center justify-between px-3.5 py-2.5 text-sm">
+                  <span className="text-muted-foreground">From free trial</span>
+                  <span className="font-semibold text-foreground">{formatMinSec(freeCoverSec)}</span>
+                </div>
+              )}
+              {paidMinutes > 0 && (
+                <div className="flex items-center justify-between px-3.5 py-2.5 text-sm">
+                  <span className="text-muted-foreground">Billed to tokens</span>
+                  <span className="font-semibold text-foreground">{paidMinutes} Min</span>
+                </div>
+              )}
             </div>
-            {freeCoverSec > 0 && (
-              <div className="flex items-center justify-between px-3.5 py-2.5 text-sm">
-                <span className="text-muted-foreground">From free trial</span>
-                <span className="font-semibold text-success">{formatMinSec(freeCoverSec)}</span>
-              </div>
-            )}
-            {paidMinutes > 0 && (
-              <div className="flex items-center justify-between px-3.5 py-2.5 text-sm">
-                <span className="text-muted-foreground">Billed to Tokens</span>
-                <span className="font-semibold text-foreground">
-                  {paidMinutes} Min · {tokenCost.toLocaleString()} Tokens
+            <div className="flex items-center justify-between border-t border-border bg-muted/30 px-3.5 py-3">
+              <span className="text-sm font-semibold text-foreground">Cost of this run</span>
+              {tokenCost > 0 ? (
+                <span className="text-right">
+                  <span className="flex items-center justify-end gap-1.5 font-mono text-lg font-bold text-primary-ink">
+                    <CoinIcon className="size-4" />
+                    {tokenCost.toLocaleString()} Tokens
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    Balance after: <span className="font-semibold text-foreground">{(tokenBalance - tokenCost).toLocaleString()}</span>
+                  </span>
                 </span>
-              </div>
-            )}
+              ) : (
+                <span className="flex items-center gap-1.5 text-lg font-bold text-success">
+                  <CheckCircle2 className="size-4" />
+                  Free
+                </span>
+              )}
+            </div>
           </div>
         </ModalBody>
 
         <ModalFooter>
           <Button size="sm" className="gap-1.5" onClick={onConfirm}>
             <Sparkles className="size-3.5" />
-            Proceed
+            Run Analysis
           </Button>
         </ModalFooter>
       </ModalContent>
@@ -3297,6 +3305,55 @@ function ModelRunSection({ modelRun, defaultOpen }: { modelRun: ModelRun; defaul
   );
 }
 
+/** "Update Analysis" — the result's actions in one menu, like Update NVR / Update Camera.
+ *  Approve and Reject go once a verdict is set (a banner confirms it); Export stays. */
+function UpdateAnalysisMenu({
+  verdictDecided, canApprove, onApprove, onReject, onExport,
+}: {
+  verdictDecided: boolean;
+  canApprove: boolean;
+  onApprove: () => void;
+  onReject: () => void;
+  onExport: () => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const item = (icon: React.ReactNode, label: string, handler: () => void, opts: { danger?: boolean; disabled?: boolean; title?: string } = {}) => (
+    <ItemButton variant="plain" disabled={opts.disabled} title={opts.title} onClick={() => { setOpen(false); handler(); }}
+      className={cn(
+        "gap-2.5 rounded-md px-3 py-2 text-base transition-colors",
+        opts.danger ? "text-severity-critical hover:bg-severity-critical/10" : "text-foreground hover:bg-muted"
+      )}>
+      {icon}
+      {label}
+    </ItemButton>
+  );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" className="gap-1.5 text-sm">
+          Update Analysis
+          <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent data-slot="analysis-result-update-menu" align="end" side="bottom" className="w-56 p-1.5">
+        {!verdictDecided && (
+          <>
+            <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Verdict</div>
+            {item(<CheckCircle2 className="size-3.5" />, "Approve for Deployment", onApprove, {
+              disabled: !canApprove,
+              title: canApprove ? undefined : "Every check failed — nothing to approve",
+            })}
+            {item(<XCircle className="size-3.5" />, "Reject", onReject, { danger: true })}
+            <div className="my-1.5 border-t border-border" />
+          </>
+        )}
+        <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Report</div>
+        {item(<Download className="size-3.5" />, "Export PDF", onExport)}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function ResultStep({
   modelRuns,
   vlmName,
@@ -3346,42 +3403,21 @@ function ResultStep({
             <ArrowLeft className="size-3.5" />
             Go Back
           </Button>
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={exportPdf}>
-            <Download className="size-3.5" />
-            Export PDF
-          </Button>
-          {/* Once decided, the buttons go; a toast at the top confirms the verdict. */}
-          {verdictDecided ? null : (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => onSetVerdict("rejected")}
-                className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10 hover:text-severity-critical"
-              >
-                <XCircle className="size-3.5" />
-                Reject
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => {
-                  if (rollup !== "passed") {
-                    const ok = window.confirm(
-                      `${failed} of ${modelRuns.length} check${modelRuns.length === 1 ? "" : "s"} failed. Approve for deployment anyway?`
-                    );
-                    if (!ok) return;
-                  }
-                  onSetVerdict("approved");
-                }}
-                disabled={!canApprove}
-                title={canApprove ? undefined : "Every check failed — nothing to approve"}
-                className="gap-1.5"
-              >
-                <CheckCircle2 className="size-3.5" />
-                Approve for Deployment
-              </Button>
-            </>
-          )}
+          <UpdateAnalysisMenu
+            verdictDecided={verdictDecided}
+            canApprove={canApprove}
+            onExport={exportPdf}
+            onReject={() => onSetVerdict("rejected")}
+            onApprove={() => {
+              if (rollup !== "passed") {
+                const ok = window.confirm(
+                  `${failed} of ${modelRuns.length} check${modelRuns.length === 1 ? "" : "s"} failed. Approve for deployment anyway?`
+                );
+                if (!ok) return;
+              }
+              onSetVerdict("approved");
+            }}
+          />
         </div>
       </div>
 
@@ -3856,16 +3892,9 @@ function HistoryTab({
   }
 
   const HistoryHeader = (
-    <div className="flex items-start justify-between gap-3">
-      <div>
-        <h1 className="text-xl font-bold text-foreground">Analysis History</h1>
-      </div>
-      <div className="flex flex-shrink-0 items-center gap-2 pt-1">
-        <Button variant="ghost" size="sm" onClick={onBackToAnalysis} className="gap-1.5 text-base">
-          <ArrowLeft className="size-3.5" />
-          Back to Run Analysis
-        </Button>
-      </div>
+    <div className="flex min-h-8 items-center justify-between gap-3">
+      <h1 className="text-xl font-bold text-foreground">Analysis History</h1>
+      <RunAnalysisTabs value="history" onChange={onBackToAnalysis} />
     </div>
   );
 

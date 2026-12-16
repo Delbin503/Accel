@@ -343,7 +343,7 @@ function SigmawaveFooter() {
         <p data-slot="app-sidebar-credits-label" className="text-2xs text-muted-foreground">Powered by</p>
         <img data-slot="app-sidebar-credits-logo" src={sigmawaveLogo} alt="Sigmawave" className="h-3 w-auto" />
       </div>
-      <p data-slot="app-sidebar-version" className="mt-1 text-2xs leading-relaxed text-muted-foreground">Version 1.01</p>
+      <p data-slot="app-sidebar-version" className="mt-1 text-2xs leading-relaxed text-muted-foreground">Version 1.3.3</p>
     </div>
   );
 }

@@ -1052,9 +1052,6 @@ export function AddStepModal({
         )}
 
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onCancel} disabled={uploading}>
-            Cancel
-          </Button>
           <Button size="sm" onClick={submit} disabled={uploading} className="gap-1.5">
             {uploading && <LoaderCircle className="size-3.5 animate-spin" />}
             {uploading ? "Uploading…" : "Confirm"}
@@ -1091,9 +1088,6 @@ export function DeleteModelModal({
           reference this model will need to be updated.
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onCancel}>
-            Cancel
-          </Button>
           <Button variant="destructive" size="sm" onClick={onConfirm} className="gap-1.5">
             <Trash2 className="size-3.5" />
             Delete Model

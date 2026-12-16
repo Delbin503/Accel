@@ -11,6 +11,7 @@
 
 import * as React from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { useDeployRunStore } from "@/stores/useDeployRunStore";
 import { toast } from "sonner";
 import {
   Search,
@@ -35,6 +36,7 @@ import {
   Fingerprint,
   Box,
   Radar,
+  LoaderCircle,
 } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@accel/ui/components/ui/tabs";
@@ -110,7 +112,18 @@ const MODEL_HEALTH_STYLES: Record<ModelHealth, { bg: string; text: string; dot: 
   offline: { bg: "bg-muted",      text: "text-muted-foreground", dot: "bg-muted-foreground", border: "border-border",     label: "Offline" },
 };
 
-function ModelHealthPill({ health }: { health: ModelHealth }) {
+/** Shown in place of a status while a fresh deploy is rolling out to its cameras. */
+function DeployingPill() {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-info/30 bg-info/15 px-2.5 py-0.5 text-2xs font-bold uppercase tracking-wider text-info">
+      <LoaderCircle className="size-3 animate-spin" aria-hidden />
+      Deploying
+    </span>
+  );
+}
+
+function ModelHealthPill({ health, deploying = false }: { health: ModelHealth; deploying?: boolean }) {
+  if (deploying) return <DeployingPill />;
   const s = MODEL_HEALTH_STYLES[health];
   return (
     <span
@@ -129,7 +142,8 @@ function computeModelHealth(deps: DeploymentData[]): ModelHealth {
   return deps.some((d) => d.status === "active") ? "online" : "offline";
 }
 
-function StatusPill({ status }: { status: DeploymentStatus }) {
+function StatusPill({ status, deploying = false }: { status: DeploymentStatus; deploying?: boolean }) {
+  if (deploying) return <DeployingPill />;
   const s = DEP_STATUS[status];
   return (
     <span
@@ -1043,14 +1057,20 @@ export interface ModelAggregate {
   totalEvents: number;
   health: ModelHealth;
   deployments: DeploymentData[];
+  /** Deployment ids still rolling out — their rows (and the model) show "Deploying". */
+  deployingIds?: ReadonlySet<string>;
+  /** True while any of the model's deployments is still rolling out. */
+  deploying?: boolean;
 }
 
 function HistoryView({
   deployments,
+  deployingIds,
   forcedState = "normal",
   onRetry,
 }: {
   deployments: DeploymentData[];
+  deployingIds?: ReadonlySet<string>;
   forcedState?: DeployForcedState;
   onRetry?: () => void;
 }) {
@@ -1085,9 +1105,13 @@ function HistoryView({
       else if (d.status === "failed") bucket.failed++;
       bucket.deployments.push(d);
     }
-    for (const b of map.values()) b.health = computeModelHealth(b.deployments);
+    for (const b of map.values()) {
+      b.health = computeModelHealth(b.deployments);
+      b.deployingIds = deployingIds;
+      b.deploying = !!deployingIds && b.deployments.some((d) => deployingIds.has(d.id));
+    }
     return Array.from(map.values());
-  }, [deployments]);
+  }, [deployments, deployingIds]);
 
   const filteredModels = React.useMemo(() => {
     return models.filter((m) => {
@@ -1167,7 +1191,7 @@ function HistoryView({
                 onClick={() => setDrawerModelId(m.modelId)}
                 className={cn(
                   "items-stretch text-inherit", "group flex flex-col gap-3 rounded-xl border bg-card px-4 py-3.5 text-left transition-colors hover:border-primary/40",
-                  m.health === "online" ? "border-success/30" : "border-border"
+                  m.deploying ? "border-info/30" : m.health === "online" ? "border-success/30" : "border-border"
                 )}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -1175,7 +1199,7 @@ function HistoryView({
                     <TruncatedText text={m.modelName} className="text-md font-bold text-foreground group-hover:text-primary-ink" />
                     <p className="font-mono text-2xs text-muted-foreground">{m.modelId}</p>
                   </div>
-                  <ModelHealthPill health={m.health} />
+                  <ModelHealthPill health={m.health} deploying={m.deploying} />
                 </div>
 
                 <p className="text-sm text-muted-foreground">
@@ -1353,7 +1377,7 @@ export function ModelDeploymentsDrawer({
         </div>
       ),
     },
-    { key: "status", header: "STATUS", cell: (d) => <StatusPill status={d.status} /> },
+    { key: "status", header: "STATUS", cell: (d) => <StatusPill status={d.status} deploying={!!model.deployingIds?.has(d.id)} /> },
     { key: "events", header: "EVENTS", className: "font-mono text-foreground", headClassName: "", cell: (d) => d.eventCount.toLocaleString() },
     {
       key: "deployed", header: "DEPLOYED", className: "text-xs text-muted-foreground", headClassName: "",
@@ -1379,7 +1403,7 @@ export function ModelDeploymentsDrawer({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="mb-1.5">
-                <ModelHealthPill health={model.health} />
+                <ModelHealthPill health={model.health} deploying={model.deploying} />
               </div>
               <h2 className="text-lg font-bold leading-snug text-foreground">{model.modelName}</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">
@@ -1649,24 +1673,56 @@ export function ReidModelDeployment({
   forcedState?: DeployForcedState;
   onRetry?: () => void;
 } = {}) {
-  const [tab, setTab] = React.useState<"deploy" | "history">("deploy");
+  /* `?tab=models` (the dashboard's Models card) opens on the Models tab. */
+  const { search } = useLocation();
+  const [tab, setTab] = React.useState<"deploy" | "history">(() =>
+    new URLSearchParams(search).get("tab") === "models" ? "history" : "deploy"
+  );
   const [deployments, setDeployments] = React.useState<DeploymentData[]>(() => {
     const reid = useReidModelsStore.getState().models.find((m) => m.category === REID_CATEGORY);
     const seeded = reid ? seedReidDeployments(useReidMapsStore.getState().maps, reid.id, reid.defaultConfidence) : [];
-    return [...seeded, ...MOCK_DEPLOYMENTS];
+    // Deploys made earlier this session (kept across modules), each replacing the camera's older record.
+    const session = useDeployRunStore.getState().records;
+    const replaced = new Set(session.map((d) => `${d.modelId}:${d.cameraId}`));
+    return [...session, ...[...seeded, ...MOCK_DEPLOYMENTS].filter((d) => !replaced.has(`${d.modelId}:${d.cameraId}`))];
   });
-  function handleCommit(newRecords: DeploymentData[]) {
+  /* Cameras a fresh deploy is still rolling out to (useDeployRunStore — the
+     same run as the bottom-right Deploying card): the Models tab and the
+     model's drawer show them as "Deploying" until it finishes. */
+  const deployRun = useDeployRunStore((s) => s.run);
+  const startDeploy = useDeployRunStore((s) => s.start);
+  const deployingIds = React.useMemo<ReadonlySet<string>>(
+    () => new Set(deployRun?.status === "running" ? deployRun.deploymentIds : []),
+    [deployRun]
+  );
+
+  function handleCommit(fresh: DeploymentData[]) {
+    // The id counter restarts on each page load, so skip ids this session's kept deploys already use.
+    const used = new Set(deployments.map((d) => d.id));
+    const newRecords = fresh.map((r) => {
+      let id = r.id;
+      while (used.has(id)) id = nextDeploymentId();
+      used.add(id);
+      return id === r.id ? r : { ...r, id };
+    });
     // A redeploy replaces a camera's earlier record for the same model.
     const replaced = new Set(newRecords.map((r) => `${r.modelId}:${r.cameraId}`));
     setDeployments((prev) => [...newRecords, ...prev.filter((d) => !replaced.has(`${d.modelId}:${d.cameraId}`))]);
     setTab("history");
-    // One record per camera — name the model and count the cameras.
-    const cams = `${newRecords.length} camera${newRecords.length === 1 ? "" : "s"}`;
-    toast.success(`${newRecords[0]?.modelName ?? "Model"} deployed to ${cams}`, {
-      description: newRecords.some((r) => r.zones.length > 0)
-        ? "Calibrated zones saved, and the map is live in Live Monitoring's Cameras & Tracking panel."
-        : "See it in Models.",
-    });
+    // Online cameras roll out now; offline ones stay Pending until they reconnect.
+    // The bottom-right card follows it, and says when it's done.
+    startDeploy(
+      {
+        id: newRecords[0]?.id ?? String(Date.now()),
+        modelName: newRecords[0]?.modelName ?? "Model",
+        cameras: newRecords.length,
+        deploymentIds: newRecords.filter((r) => r.status === "active").map((r) => r.id),
+        doneDescription: newRecords.some((r) => r.zones.length > 0)
+          ? "Map live in Live Monitoring"
+          : "",
+      },
+      newRecords
+    );
   }
 
   // Model status for the System Status menu: a model is Active while any of its cameras runs it.
@@ -1703,7 +1759,7 @@ export function ReidModelDeployment({
           onRetry={onRetry}
         />
       ) : (
-        <HistoryView deployments={deployments} forcedState={forcedState} onRetry={onRetry} />
+        <HistoryView deployments={deployments} deployingIds={deployingIds} forcedState={forcedState} onRetry={onRetry} />
       )}
     </div>
   );

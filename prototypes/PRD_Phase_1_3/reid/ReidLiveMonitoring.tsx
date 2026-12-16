@@ -8,6 +8,7 @@
 import * as React from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   Check,
   CheckSquare,
   ChevronDown,
@@ -526,20 +527,6 @@ function SidePanel({
 
 /* ── Synchronised grid (after Playback settings is opened) ───────────── */
 
-/** Live, or how far behind live the shared timeline is. */
-function SyncPositionBadge({ offsetSec, now }: { offsetSec: number; now: Date }) {
-  const live = offsetSec <= 0;
-  return (
-    <span data-slot="sync-position-badge" className={cn(
-      "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-2xs font-semibold",
-      live ? "border-severity-critical/40 bg-severity-critical/10 text-severity-critical" : "border-warning/30 bg-warning/10 text-warning"
-    )}>
-      <span className={cn("size-1.5 rounded-full", live ? "animate-pulse bg-severity-critical" : "bg-warning")} />
-      {live ? "LIVE" : `−${fmtOffset(offsetSec)} · ${timestampAt(now, offsetSec)}`}
-    </span>
-  );
-}
-
 function SyncGrid({
   cameras, pb, onPb, now, onToggleCheck,
 }: {
@@ -616,101 +603,111 @@ function SelectionBar({ count, onClear, onOpenPlayback }: { count: number; onCle
   );
 }
 
+/** The shared transport for synchronised playback — one quiet bar: the
+ *  timeline on top, then where it is (left), play controls (centre), and
+ *  speed / sound / Go live (right). Leaving playback is the header's Go Back. */
 function SyncPlaybackBar({
-  count, pb, onChange, now, onExit,
+  count, pb, onChange, now,
 }: {
   count: number;
   pb: PlaybackState;
   onChange: (next: Partial<PlaybackState>) => void;
   now: Date;
-  onExit: () => void;
 }) {
   const live = pb.offsetSec <= 0;
+  const cams = `${count} camera${count === 1 ? "" : "s"}`;
   return (
-    <FloatingBar className="rounded-xl border border-primary bg-card px-4 py-3 shadow-[0_16px_48px_hsl(var(--primary)/0.25)]">
-      {/* Shared timeline */}
-      <div data-slot="sync-playback-bar-timeline" className="flex items-center gap-3">
-        <span className="shrink-0 font-mono text-2xs text-muted-foreground">−06:00:00</span>
-        <div className="flex-1 rounded-md bg-media px-3 py-1.5">
-          <ScrubTrack offsetSec={pb.offsetSec} onChange={(v) => onChange({ offsetSec: v })} now={now} label="Synchronised playback position" />
+    <FloatingBar className="rounded-xl border border-border bg-card px-4 pb-3 pt-3 shadow-floating">
+      {/* Shared timeline — 6 hours back to now */}
+      <div data-slot="sync-playback-bar-timeline">
+        <ScrubTrack
+          offsetSec={pb.offsetSec}
+          onChange={(v) => onChange({ offsetSec: v })}
+          now={now}
+          label="Synchronised playback position"
+          className="[&_[data-slot=scrub-track-buffer]]:bg-muted [&_[data-slot=scrub-track-playhead]]:scale-100 [&_[data-slot=scrub-track-playhead]]:bg-primary [&_[data-slot=scrub-track-progress]]:bg-primary"
+        />
+        <div className="mt-0.5 flex justify-between font-mono text-3xs text-muted-foreground">
+          <span>−6h</span>
+          <span>Now</span>
         </div>
-        <span className="shrink-0 font-mono text-2xs text-muted-foreground">LIVE</span>
       </div>
 
-      <div data-slot="sync-playback-bar-controls" className="mt-2.5 flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2">
-          <div className="flex size-7 items-center justify-center rounded-lg bg-primary-fill text-primary-foreground">
-            <SlidersHorizontal className="size-3.5" />
-          </div>
-          <div className="leading-tight">
-            <p className="text-base font-semibold text-foreground">{count} camera{count > 1 ? "s" : ""} in sync</p>
-            <p className="font-mono text-2xs text-muted-foreground">
-              {live ? "At the live edge" : `−${fmtOffset(pb.offsetSec)} · ${timestampAt(now, pb.offsetSec)}`}
-            </p>
-          </div>
+      <div data-slot="sync-playback-bar-controls" className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+        {/* Where the shared timeline is */}
+        <div data-slot="sync-playback-bar-position" className="flex min-w-0 items-center gap-2">
+          {live ? (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-severity-critical/10 px-2 py-0.5 font-mono text-2xs font-semibold text-severity-critical">
+              <span className="size-1.5 animate-pulse rounded-full bg-severity-critical" />
+              LIVE
+            </span>
+          ) : (
+            <span className="shrink-0 rounded-md bg-warning/10 px-2 py-0.5 font-mono text-2xs font-semibold text-warning">
+              −{fmtOffset(pb.offsetSec)}
+            </span>
+          )}
+          <span className="truncate text-sm text-muted-foreground">
+            {live ? `${cams} in sync` : `${timestampAt(now, pb.offsetSec)} · ${cams}`}
+          </span>
         </div>
 
         {/* Transport */}
-        <div className="flex items-center gap-1">
+        <div data-slot="sync-playback-bar-transport" className="flex items-center gap-1">
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="outline" size="icon-sm" aria-label="Back 30 seconds"
+              <Button variant="ghost" size="icon-sm" aria-label="Back 30 seconds"
                 onClick={() => onChange({ offsetSec: Math.min(BUFFER_SEC, pb.offsetSec + 30) })}>
-                <RotateCcw className="size-3.5" />
+                <RotateCcw className="size-4" />
               </Button>
             </TooltipTrigger>
             <TooltipContent>Back 30s</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button size="icon-sm" aria-label={pb.playing ? "Pause all" : "Play all"}
+              <Button size="icon" className="rounded-full" aria-label={pb.playing ? "Pause all" : "Play all"}
                 onClick={() => onChange({ playing: !pb.playing })}>
-                {pb.playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+                {pb.playing ? <Pause className="size-4" /> : <Play className="size-4" />}
               </Button>
             </TooltipTrigger>
             <TooltipContent>{pb.playing ? "Pause all" : "Play all"}</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="outline" size="icon-sm" aria-label="Forward 30 seconds" disabled={live}
+              <Button variant="ghost" size="icon-sm" aria-label="Forward 30 seconds" disabled={live}
                 onClick={() => onChange({ offsetSec: Math.max(0, pb.offsetSec - 30) })}>
-                <RotateCw className="size-3.5" />
+                <RotateCw className="size-4" />
               </Button>
             </TooltipTrigger>
             <TooltipContent>Forward 30s</TooltipContent>
           </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="outline" size="icon-sm" aria-label={pb.muted ? "Unmute" : "Mute"}
-                onClick={() => onChange({ muted: !pb.muted })}>
-                {pb.muted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{pb.muted ? "Unmute" : "Mute"}</TooltipContent>
-          </Tooltip>
         </div>
 
-        {/* Speed — zoom stays per-tile, since each operator frames their own area. */}
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">Speed</span>
+        {/* Speed (zoom stays per tile), sound, back to live */}
+        <div data-slot="sync-playback-bar-options" className="flex items-center justify-end gap-1">
           <Select value={String(pb.speed)} onValueChange={(v) => onChange({ speed: Number(v) })}>
-            <SelectTrigger size="sm" className="w-20" aria-label="Playback speed"><SelectValue /></SelectTrigger>
+            <SelectTrigger size="sm" className="w-[4.5rem] border-transparent bg-transparent font-mono text-xs shadow-none hover:bg-muted dark:bg-transparent dark:hover:bg-muted" aria-label="Playback speed">
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               {SPEEDS.map((s) => <SelectItem key={s} value={String(s)}>{s}×</SelectItem>)}
             </SelectContent>
           </Select>
-        </div>
-
-        <div className="ml-auto flex items-center gap-1.5">
-          <Button variant="outline" size="sm" className="gap-1.5" disabled={live}
-            onClick={() => onChange({ offsetSec: 0, playing: true, speed: 1 })}>
-            <Radio className="size-3.5" />
-            Go live
-          </Button>
-          <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={onExit}>
-            <X className="size-3.5" />
-            Exit playback
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label={pb.muted ? "Unmute" : "Mute"}
+                onClick={() => onChange({ muted: !pb.muted })}>
+                {pb.muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{pb.muted ? "Unmute" : "Mute"}</TooltipContent>
+          </Tooltip>
+          {!live && (
+            <Button variant="outline" size="sm" className="ml-1 gap-1.5"
+              onClick={() => onChange({ offsetSec: 0, playing: true, speed: 1 })}>
+              <Radio className="size-3.5" />
+              Go live
+            </Button>
+          )}
         </div>
       </div>
     </FloatingBar>
@@ -1020,15 +1017,14 @@ export function ReidLiveMonitoring({
       <PageHeader>
         <PageHeader.Content>
           <PageHeader.Title>{inSync ? "Synchronised Playback" : "Live Monitoring"}</PageHeader.Title>
-          {inSync && (
-            <PageHeader.Description>
-              {checkedCameras.length} camera{checkedCameras.length === 1 ? "" : "s"} · scrubbing and speed apply to every camera at once.
-            </PageHeader.Description>
-          )}
         </PageHeader.Content>
         <PageHeader.Actions>
           {inSync ? (
-            <SyncPositionBadge offsetSec={syncPb.offsetSec} now={now} />
+            /* Leaves synchronised playback; the picked cameras stay picked. */
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setSyncMode(false)}>
+              <ArrowLeft className="size-3.5" />
+              Go Back
+            </Button>
           ) : (
           /* Opens the Cameras & Tracking panel on the right; the wall reflows around it. */
           <Button
@@ -1055,11 +1051,8 @@ export function ReidLiveMonitoring({
         </PageHeader.Actions>
       </PageHeader>
 
-      {/* Synchronised playback is about the cameras already picked, so the
-          filter bar and the wall summary step aside until it's exited. */}
-      {!inSync && (
-      <>
-      {/* Filter bar — sites · areas · grid view · search */}
+      {/* Filter bar — sites · areas · grid view · search. Stays in synchronised
+          playback too (the grid view is locked there); the summary steps aside. */}
       <div data-slot="reid-live-monitoring-page-filters" className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5">
         <MultiSiteSelector
           sites={sites.map((s) => ({ id: s.id, name: s.name }))}
@@ -1102,7 +1095,8 @@ export function ReidLiveMonitoring({
         )}
       </div>
 
-      {/* Summary — and the pager when a fixed grid can't fit every camera */}
+      {!inSync && (
+      /* Summary — and the pager when a fixed grid can't fit every camera */
       <div data-slot="reid-live-monitoring-page-summary" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         {mapView && shownMap ? (
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -1139,7 +1133,6 @@ export function ReidLiveMonitoring({
           </div>
         )}
       </div>
-      </>
       )}
 
       <div data-slot="reid-live-monitoring-page-content" className={cn("grid min-h-0 flex-1 grid-cols-1 gap-4", panelOpen && !inSync && "lg:grid-cols-[minmax(0,1fr)_340px]")}>
@@ -1239,7 +1232,6 @@ export function ReidLiveMonitoring({
           pb={syncPb}
           onChange={(next) => setSyncPb((c) => ({ ...c, ...next }))}
           now={now}
-          onExit={() => setSyncMode(false)}
         />
       ) : (
         <SelectionBar
