@@ -14,6 +14,7 @@ import type { Severity } from "@/types/detection";
 import { agoLabel, plainSummary, type LiveDetection } from "./liveDetections";
 import { Button } from "@accel/ui/components/ui/button";
 import { ItemButton } from "@accel/ui/components/ui/item";
+import { FilterDropdown } from "@accel/ui/components/shared/FilterDropdown";
 
 /* Live detections on the camera wall — the side panel's Detections tab and the
    card stack in the bottom corner. Both open the event in the Detection Feed. */
@@ -347,6 +348,15 @@ function UnattendedRow({ u, now, onShow }: { u: UnattendedWeapon; now: number; o
   );
 }
 
+/** The Detections tab's sections, for its "Show" filter. */
+type DetKind = "people" | "associations" | "unattended" | "detections";
+const DET_KIND_OPTIONS: { value: DetKind; label: string }[] = [
+  { value: "people", label: "People" },
+  { value: "associations", label: "Weapon association" },
+  { value: "unattended", label: "Weapon unattended" },
+  { value: "detections", label: "Live detections" },
+];
+
 export function DetectionsPanel({ detections, now, onOpen, onLocate, reid }: {
   detections: LiveDetection[];
   now: number;
@@ -363,11 +373,27 @@ export function DetectionsPanel({ detections, now, onOpen, onLocate, reid }: {
   const shownPeople = allPeople ? people : people.slice(0, PEOPLE_PREVIEW);
   const searching = people.filter((p) => p.status === "searching").length;
   const withinReach = reid?.unattended.filter((u) => u.status === "within-reach").length ?? 0;
+  /* Which sections to show — none picked means all of them. */
+  const [shownKinds, setShownKinds] = React.useState<string[]>([]);
+  const show = (kind: DetKind) => !reid || shownKinds.length === 0 || shownKinds.includes(kind);
 
   return (
+    <>
+    {reid && (
+      <div data-slot="detections-panel-filter" className="flex-shrink-0 border-b border-border px-3 py-2.5">
+        <FilterDropdown
+          label="Show all"
+          options={DET_KIND_OPTIONS}
+          selected={shownKinds}
+          onChange={setShownKinds}
+          className="py-1.5 text-sm"
+        />
+      </div>
+    )}
     <div data-slot="detections-panel-list" className="flex-1 space-y-5 overflow-y-auto px-3 py-3">
       {reid && (
         <>
+          {show("people") && (
           <DetSection
             slot="detections-people"
             label="People"
@@ -394,7 +420,9 @@ export function DetectionsPanel({ detections, now, onOpen, onLocate, reid }: {
               </>
             )}
           </DetSection>
+          )}
 
+          {show("associations") && (
           <DetSection
             slot="detections-associations"
             label="Weapon association"
@@ -407,7 +435,9 @@ export function DetectionsPanel({ detections, now, onOpen, onLocate, reid }: {
               reid.associations.map((a) => <AssociationRow key={a.trackId} a={a} onShow={() => reid.onShowWeapon(a.trackId)} />)
             )}
           </DetSection>
+          )}
 
+          {show("unattended") && (
           <DetSection
             slot="detections-unattended"
             label="Weapon unattended"
@@ -424,9 +454,11 @@ export function DetectionsPanel({ detections, now, onOpen, onLocate, reid }: {
               reid.unattended.map((u) => <UnattendedRow key={u.id} u={u} now={now} onShow={() => reid.onShowUnattended(u)} />)
             )}
           </DetSection>
+          )}
         </>
       )}
 
+      {show("detections") && (
       <DetSection
         slot="detections-events"
         label="Live detections"
@@ -483,7 +515,9 @@ export function DetectionsPanel({ detections, now, onOpen, onLocate, reid }: {
           ))
         )}
       </DetSection>
+      )}
     </div>
+    </>
   );
 }
 

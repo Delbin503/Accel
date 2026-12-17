@@ -509,56 +509,8 @@ export function TrackingPanel({
 
   return (
     <div data-slot="tracking-panel" className="flex min-h-0 flex-1 flex-col">
-      {/* Weapon and person tracks scroll together; the map below always stays in view. */}
-      <div data-slot="tracking-panel-tracks" className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-3">
-        <DetSection
-          slot="tracking-panel-weapons"
-          label="Active weapon tracks"
-          count={states.length}
-          open={weaponsOpen}
-          onOpenChange={setWeaponsOpen}
-        >
-          {ordered.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
-              No weapons are being tracked on any Re-ID map.
-            </p>
-          ) : (
-            ordered.map((st) => (
-              <TrackRow
-                key={st.track.id}
-                st={st}
-                map={maps.find((m) => m.id === st.mapId)}
-                pinned={st.track.id === pinnedId}
-                onPin={() => onPin(st.track.id)}
-              />
-            ))
-          )}
-        </DetSection>
-
-        {onPinPerson && (
-          <DetSection
-            slot="tracking-panel-people"
-            label="Active person tracks"
-            count={people.length}
-            open={peopleOpen}
-            onOpenChange={setPeopleOpen}
-          >
-            {people.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
-                Nobody is being tracked right now.
-              </p>
-            ) : (
-              [...people]
-                .sort((a, b) => Number(b.id === pinnedPersonId) - Number(a.id === pinnedPersonId) || a.trainee.no - b.trainee.no)
-                .map((p) => (
-                  <PersonTrackRow key={p.id} p={p} now={now} pinned={p.id === pinnedPersonId} onPin={() => onPinPerson(p.id)} />
-                ))
-            )}
-          </DetSection>
-        )}
-      </div>
-
-      <div data-slot="tracking-panel-list" className="flex-shrink-0 space-y-2 border-t border-border px-3 py-3">
+      {/* The mini map comes first and always stays in view. */}
+      <div data-slot="tracking-panel-list" className="flex-shrink-0 space-y-2 border-b border-border px-3 py-3">
         <div className="flex items-center gap-1.5">
           <Select value={shownMap?.id ?? ""} onValueChange={onPickMap}>
             <SelectTrigger className="h-8 min-w-0 flex-1 text-xs" aria-label="Re-ID map">
@@ -611,6 +563,55 @@ export function TrackingPanel({
             <MapPinned className="size-4" />
             {heroCameraId ? `${heroCameraId} isn't on a Re-ID map.` : "No Re-ID map yet."} Pick a map above to view one.
           </div>
+        )}
+      </div>
+
+      {/* Weapon and person tracks scroll together under the map. */}
+      <div data-slot="tracking-panel-tracks" className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
+        <DetSection
+          slot="tracking-panel-weapons"
+          label="Active weapon tracks"
+          count={states.length}
+          open={weaponsOpen}
+          onOpenChange={setWeaponsOpen}
+        >
+          {ordered.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
+              No weapons are being tracked on any Re-ID map.
+            </p>
+          ) : (
+            ordered.map((st) => (
+              <TrackRow
+                key={st.track.id}
+                st={st}
+                map={maps.find((m) => m.id === st.mapId)}
+                pinned={st.track.id === pinnedId}
+                onPin={() => onPin(st.track.id)}
+              />
+            ))
+          )}
+        </DetSection>
+
+        {onPinPerson && (
+          <DetSection
+            slot="tracking-panel-people"
+            label="Active person tracks"
+            count={people.length}
+            open={peopleOpen}
+            onOpenChange={setPeopleOpen}
+          >
+            {people.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
+                Nobody is being tracked right now.
+              </p>
+            ) : (
+              [...people]
+                .sort((a, b) => Number(b.id === pinnedPersonId) - Number(a.id === pinnedPersonId) || a.trainee.no - b.trainee.no)
+                .map((p) => (
+                  <PersonTrackRow key={p.id} p={p} now={now} pinned={p.id === pinnedPersonId} onPin={() => onPinPerson(p.id)} />
+                ))
+            )}
+          </DetSection>
         )}
       </div>
     </div>
