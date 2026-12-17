@@ -56,10 +56,11 @@ import {
 import { ScrubTrack, ZoomSurface } from "@accel/ui/components/shared/PlaybackControls";
 import { CameraFrameLayer, CameraPlayerModal, OfflineFrameLayer, TilePlayerBar } from "../cameraPlayer";
 import { FloatingBar } from "@accel/ui/components/shared/FloatingBar";
-import { mapForCamera, mapLabel, useReidMapsStore } from "./reidMaps";
+import { mapForCamera, useReidMapsStore } from "./reidMaps";
 import { allTrackStates, type TrackState } from "./weaponTracks";
 import { MapExpandModal, TrackingPanel, WeaponBadges } from "./ReidTracking";
-import { DetectionCardStack, DetectionsPanel } from "./ReidDetections";
+import { DetectionCardStack, DetectionsPanel, type ReidDetections } from "./ReidDetections";
+import { reidPeople, unattendedWeapons, weaponAssociations } from "./reidPeople";
 import { feedDrawerPath, useLiveDetectionsStore, type LiveDetection } from "./liveDetections";
 import { useAlertPopupsStore } from "@/stores/useAlertPopupsStore";
 import { ItemButton } from "@accel/ui/components/ui/item";
@@ -895,18 +896,33 @@ export function ReidLiveMonitoring({
   }, []);
 
   const focusState = trackStates.find((x) => x.track.id === focusId) ?? null;
-  /* While a weapon is highlighted, the camera it's in is the active one — it moves as the weapon does. */
-  const activeCameraId = focusState ? focusState.cameraId ?? focusState.lastCameraId : pickedCameraId;
+  /* Re-ID people (Trainee 01…), and the one followed from the Detections or Tracking tab. */
+  const people = tracking ? reidPeople(maps, trackStates, now.getTime() / 1000) : [];
+  const [focusPersonId, setFocusPersonId] = React.useState<string | null>(null);
+  const focusPerson = people.find((p) => p.id === focusPersonId) ?? null;
+  /** An unattended weapon opened from the Detections tab — its camera is the picked one. */
+  const [floorWeapon, setFloorWeapon] = React.useState<{ id: string; cameraId: string } | null>(null);
+  /* While a weapon or person is followed, the camera they're in is the active one — it moves as they do. */
+  const activeCameraId = focusState
+    ? focusState.cameraId ?? focusState.lastCameraId
+    : focusPerson
+      ? focusPerson.cameraId
+      : pickedCameraId;
   const tracksOn = (mapId: string) => trackStates.filter((x) => x.mapId === mapId).length;
   const activeMap = activeCameraId ? mapForCamera(maps, activeCameraId) : null;
   const busiestMap = [...maps].sort((a, b) => tracksOn(b.id) - tracksOn(a.id))[0] ?? null;
   const shownMap =
     (focusState && maps.find((m) => m.id === focusState.mapId)) ||
+    (focusPerson && activeMap) ||
     (manualMapId && maps.find((m) => m.id === manualMapId)) ||
     activeMap ||
     busiestMap;
-  const mapReason = focusState
+  const mapReason = focusPerson
+    ? `Following ${focusPerson.trainee.label} — the camera they're in is outlined on the wall`
+    : focusState
     ? `Highlighting ${focusState.track.id} — the camera it's in is outlined on the wall`
+    : floorWeapon && floorWeapon.cameraId === pickedCameraId
+      ? `${floorWeapon.id} is lying unattended at ${floorWeapon.cameraId} — its camera is outlined on the wall`
     : manualMapId && shownMap
       ? "Picked from the list — resets when you pick a camera or a weapon"
       : activeMap
@@ -915,6 +931,8 @@ export function ReidLiveMonitoring({
 
   /** A weapon tag, track row or map dot highlights that weapon; picking it again clears it. */
   function focusWeapon(trackId: string) {
+    setFocusPersonId(null);
+    setFloorWeapon(null);
     if (trackId === focusId) {
       setFocusId(null);
       return;
@@ -925,10 +943,65 @@ export function ReidLiveMonitoring({
     setPanelTab("tracking");
   }
 
+  /** Scrolls a weapon or person row into view once the Tracking tab has rendered it. */
+  function revealTrackRow(key: string) {
+    window.setTimeout(() => {
+      document.querySelector(`[data-track-key="${key}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 60);
+  }
+
+  /** Follows a trainee: their camera is outlined and their map shown. Picking them again in the list lets go. */
+  function focusOnPerson(personId: string, toggle: boolean) {
+    if (toggle && personId === focusPersonId) {
+      setFocusPersonId(null);
+      setFocusId(null);
+      return;
+    }
+    const person = people.find((p) => p.id === personId);
+    setFocusPersonId(personId);
+    // An armed trainee's weapon is highlighted with them.
+    setFocusId(person?.weaponTrackId ?? null);
+    setManualMapId(null);
+    setFloorWeapon(null);
+    setPanelOpen(true);
+    setPanelTab("tracking");
+    revealTrackRow(`person:${personId}`);
+  }
+
+  /* The Detections tab's Re-ID sections. Clicking a card shows that item in the Tracking tab. */
+  const reidDetections: ReidDetections | undefined = tracking
+    ? {
+        people,
+        associations: weaponAssociations(trackStates),
+        unattended: unattendedWeapons(maps, now.getTime() / 1000),
+        onShowPerson: (id) => focusOnPerson(id, false),
+        // Always follows the weapon — it never un-highlights one already followed.
+        onShowWeapon: (id) => {
+          if (id !== focusId || focusPersonId) {
+            setFocusPersonId(null);
+            setFloorWeapon(null);
+            setFocusId(id);
+            setManualMapId(null);
+          }
+          setPanelOpen(true);
+          setPanelTab("tracking");
+          revealTrackRow(`weapon:${id}`);
+        },
+        onShowUnattended: (u) => {
+          pickCamera(u.cameraId);
+          setFloorWeapon({ id: u.id, cameraId: u.cameraId });
+          setPanelOpen(true);
+          setPanelTab("tracking");
+        },
+      }
+    : undefined;
+
   /** Picking a camera by hand takes over from a highlighted weapon and a hand-picked map. */
   function pickCamera(id: string) {
     setPickedCameraId(id);
     setFocusId(null);
+    setFocusPersonId(null);
+    setFloorWeapon(null);
     setManualMapId(null);
     revealOnWall(id);
   }
@@ -1095,23 +1168,11 @@ export function ReidLiveMonitoring({
         )}
       </div>
 
-      {!inSync && (
+      {!inSync && !(mapView && shownMap && pageCount <= 1) && (
       /* Summary — and the pager when a fixed grid can't fit every camera */
       <div data-slot="reid-live-monitoring-page-summary" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        {mapView && shownMap ? (
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="inline-flex items-center gap-1 rounded-md border border-severity-critical/30 bg-severity-critical/10 px-1.5 py-0.5 text-2xs font-semibold text-severity-critical">
-              <Crosshair className="size-3" /> Map view
-            </span>
-            <span>
-              <strong className="text-foreground">{mapLabel(shownMap)}</strong> · {wallCameras.length} camera
-              {wallCameras.length === 1 ? "" : "s"} on this map · {onlineCount} online
-            </span>
-            <Button variant="link" type="button" onClick={() => setPanelTab(homeTab)} className="h-auto p-0 border-0 text-xs font-semibold text-primary-ink hover:underline">
-              Show all cameras
-            </Button>
-          </span>
-        ) : (
+        {/* In map view the wall shows the Tracking tab's map, so there's no summary line — only the pager, if any. */}
+        {mapView && shownMap ? null : (
           <span>
             <strong className="text-foreground">{siteLabel}</strong> · {filteredCameras.length} cameras total · {onlineCount} online
             {inSync && <> · <strong className="text-primary-ink">{checkedCameras.length} in synchronised playback</strong></>}
@@ -1182,8 +1243,12 @@ export function ReidLiveMonitoring({
                 heroCameraId={activeCameraId ?? ""}
                 pinnedId={focusId}
                 onPin={focusWeapon}
-                onPickMap={(id) => { setManualMapId(id); setFocusId(null); }}
+                onPickMap={(id) => { setManualMapId(id); setFocusId(null); setFocusPersonId(null); setFloorWeapon(null); }}
                 onExpand={() => setMapOpen(true)}
+                people={people}
+                now={now.getTime()}
+                pinnedPersonId={focusPersonId}
+                onPinPerson={(id) => focusOnPerson(id, true)}
               />
             }
             detectionCount={detections.length}
@@ -1193,6 +1258,7 @@ export function ReidLiveMonitoring({
                 now={now.getTime()}
                 onOpen={openDetection}
                 onLocate={pickCamera}
+                reid={reidDetections}
               />
             }
             checkedIds={checkedIds}

@@ -1,3 +1,4 @@
+import * as React from "react";
 import { Crosshair, Maximize2, MapPinned, Pin, PinOff } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
@@ -6,6 +7,9 @@ import { cn } from "@accel/ui/lib/utils";
 import { mapLabel, type ReidMap } from "./reidMaps";
 import { TRAIL_SEC, trackMapFrame, trackWhere, type TrackState } from "./weaponTracks";
 import { ItemButton } from "@accel/ui/components/ui/item";
+import { DetSection, TraineeTag } from "./ReidDetections";
+import { activityLine } from "./personActivity";
+import type { ReidPerson } from "./reidPeople";
 
 /* Re-ID tracking — the Live Monitoring pieces.
 
@@ -392,6 +396,7 @@ export function WeaponBadges({
 export function TrackRow({ st, map, pinned, onPin }: { st: TrackState; map: ReidMap | undefined; pinned: boolean; onPin: () => void }) {
   return (
     <ItemButton variant="plain" data-slot="track-row"
+      data-track-key={`weapon:${st.track.id}`}
       type="button"
       onClick={onPin}
       className={cn(
@@ -417,6 +422,39 @@ export function TrackRow({ st, map, pinned, onPin }: { st: TrackState; map: Reid
   );
 }
 
+/** A trainee in the Tracking tab's person list: their tag, what they're doing, and the weapon they carry. */
+export function PersonTrackRow({ p, now, pinned, onPin }: { p: ReidPerson; now: number; pinned: boolean; onPin: () => void }) {
+  const line = activityLine(p, now);
+  return (
+    <ItemButton variant="plain" data-slot="person-track-row"
+      data-track-key={`person:${p.id}`}
+      type="button"
+      onClick={onPin}
+      className={cn(
+        "text-inherit", "flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors",
+        pinned ? "border-primary/50 bg-primary/10" : "border-border bg-background hover:border-primary/40"
+      )}
+    >
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <TraineeTag trainee={p.trainee} size="sm" />
+          {p.weaponTrackId && (
+            <span className="inline-flex items-center gap-0.5 font-mono text-2xs font-semibold text-warning">
+              <Crosshair className="size-3" />{p.weaponTrackId}
+            </span>
+          )}
+        </div>
+        <p className="mt-1 truncate text-2xs text-muted-foreground">
+          {line.sentence} · {line.when}
+        </p>
+      </div>
+      <span className={cn("flex size-6 flex-shrink-0 items-center justify-center rounded", pinned ? "text-primary-ink" : "text-muted-foreground")} aria-hidden>
+        {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+      </span>
+    </ItemButton>
+  );
+}
+
 export function TrackingPanel({
   maps,
   states,
@@ -427,6 +465,10 @@ export function TrackingPanel({
   onPin,
   onPickMap,
   onExpand,
+  people = [],
+  now = 0,
+  pinnedPersonId = null,
+  onPinPerson,
 }: {
   maps: ReidMap[];
   states: TrackState[];
@@ -437,7 +479,21 @@ export function TrackingPanel({
   onPin: (trackId: string) => void;
   onPickMap: (mapId: string) => void;
   onExpand: () => void;
+  /** Re-ID people, listed under the weapons as Active person tracks. */
+  people?: ReidPerson[];
+  now?: number;
+  pinnedPersonId?: string | null;
+  onPinPerson?: (personId: string) => void;
 }) {
+  /* Both lists fold. Picking a weapon or person from elsewhere opens its list so its row can be seen. */
+  const [weaponsOpen, setWeaponsOpen] = React.useState(true);
+  const [peopleOpen, setPeopleOpen] = React.useState(true);
+  const [seenPins, setSeenPins] = React.useState({ weapon: pinnedId, person: pinnedPersonId });
+  if (seenPins.weapon !== pinnedId || seenPins.person !== pinnedPersonId) {
+    setSeenPins({ weapon: pinnedId, person: pinnedPersonId });
+    if (pinnedId && pinnedId !== seenPins.weapon) setWeaponsOpen(true);
+    if (pinnedPersonId && pinnedPersonId !== seenPins.person) setPeopleOpen(true);
+  }
   const byMap = (id: string) => states.filter((s) => s.mapId === id);
   const onShown = shownMap ? byMap(shownMap.id) : [];
   // The mini map draws only the weapon in focus: the pinned one, else what's in the main camera.
@@ -453,28 +509,56 @@ export function TrackingPanel({
 
   return (
     <div data-slot="tracking-panel" className="flex min-h-0 flex-1 flex-col">
-      <div data-slot="tracking-panel-header" className="flex-shrink-0 space-y-1.5 px-3 pb-2">
-        <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">
-          Active weapon tracks · {states.length}
-        </p>
-        {ordered.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
-            No weapons are being tracked on any Re-ID map.
-          </p>
-        ) : (
-          ordered.map((st) => (
-            <TrackRow
-              key={st.track.id}
-              st={st}
-              map={maps.find((m) => m.id === st.mapId)}
-              pinned={st.track.id === pinnedId}
-              onPin={() => onPin(st.track.id)}
-            />
-          ))
+      {/* Weapon and person tracks scroll together; the map below always stays in view. */}
+      <div data-slot="tracking-panel-tracks" className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-3">
+        <DetSection
+          slot="tracking-panel-weapons"
+          label="Active weapon tracks"
+          count={states.length}
+          open={weaponsOpen}
+          onOpenChange={setWeaponsOpen}
+        >
+          {ordered.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
+              No weapons are being tracked on any Re-ID map.
+            </p>
+          ) : (
+            ordered.map((st) => (
+              <TrackRow
+                key={st.track.id}
+                st={st}
+                map={maps.find((m) => m.id === st.mapId)}
+                pinned={st.track.id === pinnedId}
+                onPin={() => onPin(st.track.id)}
+              />
+            ))
+          )}
+        </DetSection>
+
+        {onPinPerson && (
+          <DetSection
+            slot="tracking-panel-people"
+            label="Active person tracks"
+            count={people.length}
+            open={peopleOpen}
+            onOpenChange={setPeopleOpen}
+          >
+            {people.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
+                Nobody is being tracked right now.
+              </p>
+            ) : (
+              [...people]
+                .sort((a, b) => Number(b.id === pinnedPersonId) - Number(a.id === pinnedPersonId) || a.trainee.no - b.trainee.no)
+                .map((p) => (
+                  <PersonTrackRow key={p.id} p={p} now={now} pinned={p.id === pinnedPersonId} onPin={() => onPinPerson(p.id)} />
+                ))
+            )}
+          </DetSection>
         )}
       </div>
 
-      <div data-slot="tracking-panel-list" className="flex-1 space-y-2 overflow-y-auto border-t border-border px-3 py-3">
+      <div data-slot="tracking-panel-list" className="flex-shrink-0 space-y-2 border-t border-border px-3 py-3">
         <div className="flex items-center gap-1.5">
           <Select value={shownMap?.id ?? ""} onValueChange={onPickMap}>
             <SelectTrigger className="h-8 min-w-0 flex-1 text-xs" aria-label="Re-ID map">
