@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   Mail,
   PenTool,
+  ScanSearch,
   Server,
   Smartphone,
   Target,
@@ -59,6 +60,7 @@ const PHASE_13_CARDS: ModuleDef[] = [
   { name: "Onboarding (On Premise)", slug: "PRD_Onboarding_OnPremise" },
   { name: "Invite Signup", slug: "PRD_Invite_Signup" },
   { name: "Email Templates", slug: "PRD_Email_Templates" },
+  { name: "RE-ID Update", slug: "PRD_Reid_Update" },
 ];
 /* Reviewed on their own, outside the Phase 1.3 set. */
 const STANDALONE_PROTOTYPES: ModuleDef[] = [
@@ -131,6 +133,7 @@ const ICONS: Record<string, LucideIcon> = {
   PRD_Interactive_Demo: CirclePlay,
   PRD_Quick_Actions: Zap,
   PRD_Email_Templates: Mail,
+  PRD_Reid_Update: ScanSearch,
   PRD_Training_Assessment: PenTool,
   PRD_Detection_Intelligence: BrainCircuit,
   PRD_Mobile: Smartphone,

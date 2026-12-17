@@ -787,6 +787,7 @@ export function ReidLiveMonitoring({
   tracking = true,
   camerasTab = false,
   detectionHref = feedDrawerPath,
+  reidUpdate = false,
 }: {
   /** Reports how many cameras are selected, so a host page can keep clear of the selection bar. */
   onSelectionChange?: (count: number) => void;
@@ -804,6 +805,12 @@ export function ReidLiveMonitoring({
   camerasTab?: boolean;
   /** Where a detection's details open. Defaults to the Re-ID module's Detection Feed. */
   detectionHref?: (eventId: string) => string;
+  /**
+   * The Re-ID update (its own "RE-ID Update" prototype): People (Trainee 01…),
+   * Weapon association and Weapon unattended in the Detections tab, and Active
+   * person tracks in the Tracking tab. Off, Phase 1.3.3 keeps weapon tracking only.
+   */
+  reidUpdate?: boolean;
 } = {}) {
   const navigate = useNavigate();
   const allCameras = useCamerasStore((s) => s.cameras);
@@ -897,7 +904,7 @@ export function ReidLiveMonitoring({
 
   const focusState = trackStates.find((x) => x.track.id === focusId) ?? null;
   /* Re-ID people (Trainee 01…), and the one followed from the Detections or Tracking tab. */
-  const people = tracking ? reidPeople(maps, trackStates, now.getTime() / 1000) : [];
+  const people = tracking && reidUpdate ? reidPeople(maps, trackStates, now.getTime() / 1000) : [];
   const [focusPersonId, setFocusPersonId] = React.useState<string | null>(null);
   const focusPerson = people.find((p) => p.id === focusPersonId) ?? null;
   /** An unattended weapon opened from the Detections tab — its camera is the picked one. */
@@ -969,7 +976,7 @@ export function ReidLiveMonitoring({
   }
 
   /* The Detections tab's Re-ID sections. Clicking a card shows that item in the Tracking tab. */
-  const reidDetections: ReidDetections | undefined = tracking
+  const reidDetections: ReidDetections | undefined = tracking && reidUpdate
     ? {
         people,
         associations: weaponAssociations(trackStates),
@@ -1248,7 +1255,7 @@ export function ReidLiveMonitoring({
                 people={people}
                 now={now.getTime()}
                 pinnedPersonId={focusPersonId}
-                onPinPerson={(id) => focusOnPerson(id, true)}
+                onPinPerson={reidUpdate ? (id) => focusOnPerson(id, true) : undefined}
               />
             }
             detectionCount={detections.length}
