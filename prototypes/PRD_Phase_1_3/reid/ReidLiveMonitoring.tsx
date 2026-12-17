@@ -56,7 +56,8 @@ import { CameraFrameLayer, CameraPlayerModal, OfflineFrameLayer, TilePlayerBar }
 import { FloatingBar } from "@accel/ui/components/shared/FloatingBar";
 import { mapForCamera, useReidMapsStore } from "./reidMaps";
 import { allTrackStates, type TrackState } from "./weaponTracks";
-import { MapExpandModal, TrackingPanel, WeaponBadges } from "./ReidTracking";
+import { TrackingPanel, WeaponBadges } from "./ReidTracking";
+import { ReidMapModal } from "./ReidMapPanel";
 import { DetectionCardStack, DetectionsPanel, type ReidDetections } from "./ReidDetections";
 import { reidPeople, unattendedWeapons, weaponAssociations } from "./reidPeople";
 import { feedDrawerPath, useLiveDetectionsStore, type LiveDetection } from "./liveDetections";
@@ -439,7 +440,7 @@ function SidePanel({
         )}
 
         {tab === "tracking" ? (
-          <div className="flex min-h-0 flex-1 flex-col pt-3">{trackingPanel}</div>
+          <div className="flex min-h-0 flex-1 flex-col">{trackingPanel}</div>
         ) : tab === "detections" ? (
           detectionsPanel
         ) : (
@@ -891,6 +892,8 @@ export function ReidLiveMonitoring({
   /** A map picked from the Tracking tab's list. */
   const [manualMapId, setManualMapId] = React.useState<string | null>(null);
   const [mapOpen, setMapOpen] = React.useState(false);
+  /* Weapons selected in the enlarged map — it opens with the followed weapon selected. */
+  const [mapSelectedIds, setMapSelectedIds] = React.useState<string[]>([]);
   const mapsRef = React.useRef(maps);
   React.useEffect(() => {
     mapsRef.current = maps;
@@ -1219,7 +1222,7 @@ export function ReidLiveMonitoring({
                 pinnedId={focusId}
                 onPin={focusWeapon}
                 onPickMap={(id) => { setManualMapId(id); setFocusId(null); setFocusPersonId(null); }}
-                onExpand={() => setMapOpen(true)}
+                onExpand={() => { setMapSelectedIds(focusId ? [focusId] : []); setMapOpen(true); }}
                 people={people}
                 now={now.getTime()}
                 pinnedPersonId={focusPersonId}
@@ -1256,15 +1259,27 @@ export function ReidLiveMonitoring({
         onShowAll={() => { clearCards(); setPanelOpen(true); setPanelTab("detections"); }}
       />
 
-      <MapExpandModal
+      {/* The same enlarged map as the dashboard's Re-ID Map card. */}
+      <ReidMapModal
         open={mapOpen && !!shownMap}
-        map={shownMap}
+        onOpenChange={setMapOpen}
+        map={shownMap ?? null}
+        maps={maps}
         states={trackStates}
-        heroCameraId={activeCameraId ?? ""}
-        pinnedId={focusId}
-        onPin={focusWeapon}
-        hint="Click a weapon on the map or in the list to highlight it — the camera it's in is outlined on the wall."
-        onClose={() => setMapOpen(false)}
+        now={now.getTime() / 1000}
+        selectedIds={mapSelectedIds}
+        onSelectedIdsChange={setMapSelectedIds}
+        onWatch={(ids) => {
+          // Already on Live Monitoring: follow the (first) weapon — its camera is outlined on the wall.
+          if (ids[0]) {
+            setFocusPersonId(null);
+            setFocusId(ids[0]);
+            setManualMapId(null);
+          }
+          setMapOpen(false);
+        }}
+        people={reidUpdate ? people : undefined}
+        onWatchPerson={(id) => { setMapOpen(false); focusOnPerson(id, false); }}
       />
 
       {inSync ? (

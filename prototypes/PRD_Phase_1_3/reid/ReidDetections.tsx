@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ArrowUpRight, ChevronDown, ChevronRight, Crosshair, Link2, LocateFixed, Radar, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChevronDown, LocateFixed, Radar, X } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@accel/ui/components/ui/collapsible";
 import type { ReidPerson, Trainee, UnattendedWeapon, WeaponAssociation } from "./reidPeople";
 import { activityLine, fmtSec } from "./personActivity";
@@ -85,130 +85,43 @@ export function DetSection({ slot, label, count, aside, defaultOpen = true, open
 }
 
 /** Cameras shown before the older ones fold into "+N earlier". */
-const CHAIN_LIMIT = 4;
+const PATH_LIMIT = 4;
 
-/** A person's camera continuity as wrapping chips, oldest first; a long chain folds its oldest cameras. */
-function CameraChain({ cameras, current, next, here = "primary" }: {
+/* Cards in the Re-ID sections follow the enlarged Re-ID map's weapon cards:
+   id + status badge, who / what, then where it has been → where it's heading.
+   Clicking a card shows that item in the Tracking tab. */
+const CARD = "text-inherit flex w-full flex-col items-stretch gap-0 rounded-lg border border-border bg-background px-2.5 py-2 text-left transition-colors hover:border-primary/40";
+
+/** The camera path as one line — oldest first, the current camera in bold, then where it's heading. */
+function CameraPath({ cameras, current, next, note }: {
   cameras: string[];
-  /** The camera lit at the end of the chain; null lights none (e.g. a weapon between cameras). */
+  /** The camera it's in now; null when it's between cameras. */
   current: string | null;
-  /** Where it's heading — drawn faint and dashed after the chain. */
   next?: string | null;
-  /** The lit chip's colour: primary for where someone is now, critical for where a weapon lies. */
-  here?: "primary" | "critical";
+  /** A short fact after the path, e.g. "5 s in view". */
+  note?: string;
 }) {
-  const [expanded, setExpanded] = React.useState(false);
-  const folded = !expanded && cameras.length > CHAIN_LIMIT;
-  const hidden = folded ? cameras.length - (CHAIN_LIMIT - 1) : 0;
-  const shown = folded ? cameras.slice(hidden) : cameras;
-  const chip = "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-2xs";
+  const hidden = cameras.length > PATH_LIMIT ? cameras.length - PATH_LIMIT : 0;
+  const shown = cameras.slice(hidden);
   return (
-    <div data-slot="camera-chain" className="flex flex-wrap items-center gap-1">
-      {folded && (
-        <>
-          <ItemButton variant="plain"
-            type="button"
-            onClick={() => setExpanded(true)}
-            aria-label={`Show ${hidden} earlier cameras`}
-            className={cn(chip, "pointer-events-auto relative w-auto border-dashed border-border text-muted-foreground hover:border-primary/40 hover:text-foreground")}
-          >
-            +{hidden} earlier
-          </ItemButton>
-          <ChevronRight className="size-3 shrink-0 text-muted-foreground/60" aria-hidden />
-        </>
-      )}
-      {shown.map((c, i) => {
-        const now = c === current && i === shown.length - 1;
-        return (
-          <React.Fragment key={`${c}-${i}`}>
-            {i > 0 && <ChevronRight className="size-3 shrink-0 text-muted-foreground/60" aria-hidden />}
-            <span
-              className={cn(
-                chip,
-                !now ? "border-border bg-card text-foreground"
-                  : here === "critical" ? "border-severity-critical/40 bg-severity-critical/10 font-semibold text-severity-critical"
-                    : "border-primary/40 bg-primary/10 font-semibold text-primary-ink"
-              )}
-            >
-              {now && <span className={cn("size-1.5 animate-pulse rounded-full", here === "critical" ? "bg-severity-critical" : "bg-primary")} aria-hidden />}
-              {c}
-            </span>
-          </React.Fragment>
-        );
-      })}
+    <span data-slot="camera-path" className="flex min-w-0 flex-wrap items-center gap-x-1 text-2xs text-muted-foreground">
+      {hidden > 0 && <span className="shrink-0">+{hidden} earlier ·</span>}
+      {shown.map((c, i) => (
+        <React.Fragment key={`${c}-${i}`}>
+          {i > 0 && <ArrowRight className="size-3 shrink-0" aria-hidden />}
+          <span className={cn("shrink-0", c === current && i === shown.length - 1 && "font-semibold text-foreground")}>{c}</span>
+        </React.Fragment>
+      ))}
       {next && (
         <>
-          <ChevronRight className="size-3 shrink-0 text-muted-foreground/60" aria-hidden />
-          <span className={cn(chip, "border-dashed border-border text-muted-foreground")}>
-            <span className="font-sans text-3xs uppercase tracking-wider">Next</span>
-            {next}
-          </span>
+          <ArrowRight className="size-3 shrink-0" aria-label="heading to" />
+          <span className="shrink-0">{next}</span>
         </>
       )}
-      {expanded && cameras.length > CHAIN_LIMIT && (
-        <Button variant="link" size="xs" type="button" onClick={() => setExpanded(false)} className="pointer-events-auto relative h-auto px-1 text-2xs text-primary-ink">
-          Fold
-        </Button>
-      )}
-    </div>
+      {note && <span className="shrink-0">· {note}</span>}
+    </span>
   );
 }
-
-/**
- * A card that opens its item in the Tracking tab. The whole card is one button
- * laid underneath the content, so controls inside (the camera fold) still work.
- */
-function ClickCard({ slot, label, edge, className, onClick, children }: {
-  slot: string;
-  /** The status colour of the stripe down the left edge, as on the Live detections cards. */
-  edge: string;
-  /** Read by screen readers — what clicking the card does. */
-  label: string;
-  className?: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      data-slot={slot}
-      className={cn(
-        ROW, "group/card relative overflow-hidden pl-3.5 transition-colors hover:border-primary/40",
-        "before:absolute before:inset-y-0 before:left-0 before:w-1",
-        edge,
-        className
-      )}
-    >
-      <ItemButton variant="plain"
-        type="button"
-        onClick={onClick}
-        aria-label={label}
-        className="absolute inset-0 rounded-lg focus-visible:ring-2 focus-visible:ring-ring"
-      />
-      <div className="pointer-events-none relative">{children}</div>
-    </div>
-  );
-}
-
-const ROW = "rounded-lg border border-border bg-background px-2.5 py-2";
-
-/** The shaded block under a card that holds its camera chain, with a heading and an optional note on the right. */
-function CameraBlock({ label, aside, children }: { label: string; aside?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div data-slot="camera-block" className="mt-2 space-y-1.5 rounded-md bg-muted/40 px-2 py-1.5">
-      <p className="flex items-center gap-1 text-3xs font-semibold uppercase tracking-widest text-muted-foreground">
-        <Link2 className="size-3 shrink-0" />
-        <span className="truncate">{label}</span>
-        {aside && <span className="ml-auto shrink-0 font-mono text-2xs font-normal normal-case tracking-normal">{aside}</span>}
-      </p>
-      {children}
-    </div>
-  );
-}
-
-const linkedLabel = (cameras: string[], many: string, one: string) => {
-  const n = new Set(cameras).size;
-  return n > 1 ? `${many} ${n} cameras` : one;
-};
 
 /* Each trainee keeps one colour everywhere. The palette has eight categorical
    hues; trainees 9–16 reuse them with a dashed border instead of a solid one. */
@@ -245,106 +158,65 @@ export function TraineeTag({ trainee, size = "md" }: { trainee: Trainee; size?: 
 
 function PersonRow({ p, now, onShow }: { p: ReidPerson; now: number; onShow: () => void }) {
   const line = activityLine(p, now);
-  const Icon = line.icon;
   return (
-    <ClickCard
-      slot="person-row"
-      label={`Show ${p.trainee.label} in Tracking`}
-      edge={p.status === "locked" ? "before:bg-success" : "before:bg-warning"}
-      onClick={onShow}
-    >
-      <div className="flex items-center gap-2">
-        <TraineeTag trainee={p.trainee} />
-        <span className="ml-auto" />
+    <ItemButton variant="plain" type="button" data-slot="person-row" onClick={onShow} aria-label={`Show ${p.trainee.label} in Tracking`} className={CARD}>
+      <span className="flex flex-wrap items-center gap-1.5">
+        <TraineeTag trainee={p.trainee} size="sm" />
         {p.status === "locked"
           ? <StatusBadge tone="success">Locked</StatusBadge>
           : <StatusBadge tone="warning">Searching</StatusBadge>}
-      </div>
-
-      <div
-        data-slot="person-row-status"
-        className={cn(
-          "mt-2 flex items-center gap-2 rounded-md border px-2 py-1.5 text-sm",
-          line.tone === "info" ? "border-info/30 bg-info/10" : line.tone === "warning" ? "border-warning/30 bg-warning/10" : "border-border bg-card"
-        )}
-      >
-        <Icon className={cn("size-4 shrink-0", line.tone === "info" ? "text-info" : line.tone === "warning" ? "text-warning" : "text-muted-foreground")} />
-        <span className="min-w-0 flex-1 truncate font-medium text-foreground" title={line.sentence}>{line.sentence}</span>
-        <span className="shrink-0 font-mono text-2xs text-muted-foreground">{line.when}</span>
-      </div>
-      {p.weaponTrackId && (
-        <p className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground">
-          <Crosshair className="size-3.5 shrink-0 text-warning" />
-          Carrying weapon <span className="font-mono font-semibold text-warning">{p.weaponTrackId}</span>
-        </p>
-      )}
-
-      <CameraBlock label={linkedLabel(p.cameras, "Linked across", "Seen on 1 camera")}>
-        <CameraChain cameras={p.cameras} current={p.cameraId} />
-      </CameraBlock>
-    </ClickCard>
+        {p.weaponTrackId && <span className="ml-auto shrink-0 font-mono text-2xs font-semibold text-muted-foreground">{p.weaponTrackId}</span>}
+      </span>
+      <span className="mt-0.5 block truncate text-xs text-foreground" title={line.sentence}>{line.sentence} · {line.when}</span>
+      <CameraPath cameras={p.cameras} current={p.cameraId} />
+    </ItemButton>
   );
 }
 
 function AssociationRow({ a, onShow }: { a: WeaponAssociation; onShow: () => void }) {
   return (
-    <ClickCard
-      slot="association-row"
-      label={`Show ${a.trackId} in Tracking`}
-      edge={a.inView ? "before:bg-warning" : "before:bg-muted-foreground"}
-      onClick={onShow}
-    >
-      <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
-          <span className="font-mono">{a.trackId}</span>
-          <span className="font-normal text-muted-foreground"> · {a.weapon ?? "Unregistered"}</span>
-        </p>
+    <ItemButton variant="plain" type="button" data-slot="association-row" onClick={onShow} aria-label={`Show ${a.trackId} in Tracking`} className={CARD}>
+      <span className="flex flex-wrap items-center gap-1.5">
+        <span className="font-mono text-sm font-semibold text-foreground">{a.trackId}</span>
         {a.inView
           ? <StatusBadge tone="warning">In view</StatusBadge>
           : <StatusBadge tone="neutral">Out of view</StatusBadge>}
-      </div>
-      <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <span className="shrink-0">Held by</span>
+        <span className="ml-auto shrink-0 font-mono text-2xs text-muted-foreground">{a.confidence}% match</span>
+      </span>
+      <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-foreground">
+        <span className="truncate">{a.weapon ?? "Unregistered"} · held by</span>
         <TraineeTag trainee={a.trainee} size="sm" />
-        <span className="ml-auto shrink-0 font-mono text-2xs">{a.confidence}% match</span>
-      </div>
-      <CameraBlock
-        label={linkedLabel(a.cameras, "Carried across", "Seen on 1 camera")}
-        aside={a.inView ? `${fmtSec(a.sinceSec)} in view` : `left ${fmtSec(a.sinceSec)} ago`}
-      >
-        <CameraChain cameras={a.cameras} current={a.inView ? a.at : null} next={a.to} />
-      </CameraBlock>
-    </ClickCard>
+      </span>
+      <CameraPath
+        cameras={a.cameras}
+        current={a.inView ? a.at : null}
+        next={a.to}
+        note={a.inView ? `${fmtSec(a.sinceSec)} in view` : `left ${fmtSec(a.sinceSec)} ago`}
+      />
+    </ItemButton>
   );
 }
 
 function UnattendedRow({ u, now, onShow }: { u: UnattendedWeapon; now: number; onShow: () => void }) {
   const reach = u.status === "within-reach";
   return (
-    <ClickCard
-      slot="unattended-row"
-      label={`Show ${u.id} in Tracking`}
-      edge={reach ? "before:bg-severity-critical" : "before:bg-severity-high"}
-      onClick={onShow}
-    >
-      <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
-          <span className="font-mono">{u.id}</span>
-          <span className="font-normal text-muted-foreground"> · {u.weapon ?? "Unregistered"}</span>
-        </p>
+    <ItemButton variant="plain" type="button" data-slot="unattended-row" onClick={onShow} aria-label={`Show ${u.id} in Tracking`} className={CARD}>
+      <span className="flex flex-wrap items-center gap-1.5">
+        <span className="font-mono text-sm font-semibold text-foreground">{u.id}</span>
         <StatusBadge tone={reach ? "critical" : "high"}>{reach ? "Within reach" : "Unattended"}</StatusBadge>
-      </div>
-      <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <span className="shrink-0">Last carried by</span>
-        {u.lastCarrier ? <TraineeTag trainee={u.lastCarrier} size="sm" /> : <span className="truncate text-foreground">Unidentified</span>}
-      </div>
-      <CameraBlock
-        label={linkedLabel(u.lastKnown, "Carried across", "Seen on 1 camera")}
-        aside={`${fmtSec(Math.max(0, (now - u.detectedAt) / 1000))} on floor`}
-      >
-        <CameraChain cameras={u.lastKnown} current={u.cameraId} here="critical" />
-      </CameraBlock>
-    </ClickCard>
+      </span>
+      <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-foreground">
+        {u.lastCarrier ? (
+          <>
+            <span className="truncate">{u.weapon ?? "Unregistered"} · last carried by</span>
+            <TraineeTag trainee={u.lastCarrier} size="sm" />
+          </>
+        ) : (
+          <span className="truncate">{u.weapon ?? "Unregistered"} · carrier unidentified</span>
+        )}
+      </span>
+      <CameraPath cameras={u.lastKnown} current={u.cameraId} note={`${fmtSec(Math.max(0, (now - u.detectedAt) / 1000))} on floor`} />
+    </ItemButton>
   );
 }
 
@@ -380,7 +252,7 @@ export function DetectionsPanel({ detections, now, onOpen, onLocate, reid }: {
   return (
     <>
     {reid && (
-      <div data-slot="detections-panel-filter" className="flex-shrink-0 border-b border-border px-3 py-2.5">
+      <div data-slot="detections-panel-filter" className="flex-shrink-0 border-b border-border px-3 py-3">
         <FilterDropdown
           label="Show all"
           options={DET_KIND_OPTIONS}

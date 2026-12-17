@@ -1,11 +1,11 @@
 import * as React from "react";
-import { Crosshair, Maximize2, MapPinned, Pin, PinOff } from "lucide-react";
+import { ArrowRight, Crosshair, Maximize2, MapPinned, Pin, PinOff } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
-import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from "@accel/ui/components/shared/Modal";
 import { cn } from "@accel/ui/lib/utils";
 import { mapLabel, type ReidMap } from "./reidMaps";
-import { TRAIL_SEC, trackMapFrame, trackWhere, type TrackState } from "./weaponTracks";
+import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
+import { TRAIL_SEC, nextCamera, trackMapFrame, trackWhere, type TrackState } from "./weaponTracks";
 import { ItemButton } from "@accel/ui/components/ui/item";
 import { DetSection, TraineeTag } from "./ReidDetections";
 import { activityLine } from "./personActivity";
@@ -14,11 +14,11 @@ import type { ReidPerson } from "./reidPeople";
 /* Re-ID tracking — the Live Monitoring pieces.
 
    · TrackingPanel   the rail tab: active tracks, a map picker, the mini map
-   · MapExpandModal  the enlarged map — every weapon on it, with trails
    · WeaponBadges    the W-xx chips on camera tiles
 
    The mini map only draws the weapon in focus (the pinned one, or whatever's
-   in the main camera); the enlarged view is where every weapon shows. */
+   in the main camera); the enlarged view (ReidMapModal, shared with the
+   dashboard's Re-ID Map card) is where every weapon shows. */
 
 /* ── Map drawing ──────────────────────────────────────────────────────── */
 
@@ -393,64 +393,86 @@ export function WeaponBadges({
 
 /* ── Rail panel ───────────────────────────────────────────────────────── */
 
+/* Track cards follow the enlarged Re-ID map's weapon cards: id + status badge,
+   who / what, then where it is → where it's heading. Clicking a card follows it. */
+const CARD = "text-inherit flex w-full items-start gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors";
+
+function PinMark({ pinned }: { pinned: boolean }) {
+  return (
+    <span className={cn("flex size-6 flex-shrink-0 items-center justify-center rounded", pinned ? "text-foreground" : "text-muted-foreground")} aria-hidden>
+      {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+    </span>
+  );
+}
+
 export function TrackRow({ st, map, pinned, onPin }: { st: TrackState; map: ReidMap | undefined; pinned: boolean; onPin: () => void }) {
+  const threat = !st.track.weapon;
+  const next = nextCamera(st);
   return (
     <ItemButton variant="plain" data-slot="track-row"
       data-track-key={`weapon:${st.track.id}`}
       type="button"
       onClick={onPin}
+      aria-pressed={pinned}
       className={cn(
-        "text-inherit", "flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors",
-        pinned ? "border-severity-critical/50 bg-severity-critical/10" : "border-border bg-background hover:border-primary/40"
+        CARD,
+        pinned
+          ? threat ? "border-severity-critical/50 bg-severity-critical/10" : "border-foreground/30 bg-muted"
+          : "border-border bg-background hover:border-primary/40"
       )}
     >
-      <Crosshair className={cn("size-4 flex-shrink-0", pinned ? "text-severity-critical" : st.cameraId ? "text-warning" : "text-muted-foreground")} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-foreground">
-          <span className="font-mono">{st.track.id}</span>
-          <span className="font-normal text-muted-foreground"> · {st.track.weapon ?? "Unregistered"}</span>
-        </p>
-        <p className="truncate text-2xs text-muted-foreground">
-          {trackWhere(st)}
-          {map ? ` · ${map.name}` : ""}
-        </p>
-      </div>
-      <span className={cn("flex size-6 flex-shrink-0 items-center justify-center rounded", pinned ? "text-severity-critical" : "text-muted-foreground")} aria-hidden>
-        {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span className="font-mono text-sm font-semibold text-foreground">{st.track.id}</span>
+          {threat
+            ? <StatusBadge tone="critical">Unregistered</StatusBadge>
+            : <StatusBadge tone="neutral" dot={false}>Registered</StatusBadge>}
+        </span>
+        <span className="mt-0.5 block truncate text-xs text-foreground">
+          {threat ? "Carried by an unidentified person" : `${st.track.weapon}${st.track.holder ? ` · ${st.track.holder}` : ""}`}
+        </span>
+        <span className="flex min-w-0 items-center gap-1 text-2xs text-muted-foreground">
+          <span className="truncate">{trackWhere(st)}</span>
+          {next && (
+            <>
+              <ArrowRight className="size-3 shrink-0" aria-label="heading to" />
+              <span className="shrink-0">{next}</span>
+            </>
+          )}
+          {map && <span className="shrink-0">· {map.name.replace(/ map$/i, "")}</span>}
+        </span>
       </span>
+      <PinMark pinned={pinned} />
     </ItemButton>
   );
 }
 
-/** A trainee in the Tracking tab's person list: their tag, what they're doing, and the weapon they carry. */
-export function PersonTrackRow({ p, now, pinned, onPin }: { p: ReidPerson; now: number; pinned: boolean; onPin: () => void }) {
+/** A trainee in the Tracking tab's person list — same card as a weapon: tag + status, the weapon they carry, what they're doing. */
+export function PersonTrackRow({ p, weapon, now, pinned, onPin }: { p: ReidPerson; weapon?: TrackState; now: number; pinned: boolean; onPin: () => void }) {
   const line = activityLine(p, now);
   return (
     <ItemButton variant="plain" data-slot="person-track-row"
       data-track-key={`person:${p.id}`}
       type="button"
       onClick={onPin}
-      className={cn(
-        "text-inherit", "flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors",
-        pinned ? "border-primary/50 bg-primary/10" : "border-border bg-background hover:border-primary/40"
-      )}
+      aria-pressed={pinned}
+      className={cn(CARD, pinned ? "border-foreground/30 bg-muted" : "border-border bg-background hover:border-primary/40")}
     >
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-1.5">
           <TraineeTag trainee={p.trainee} size="sm" />
-          {p.weaponTrackId && (
-            <span className="inline-flex items-center gap-0.5 font-mono text-2xs font-semibold text-warning">
-              <Crosshair className="size-3" />{p.weaponTrackId}
-            </span>
-          )}
-        </div>
-        <p className="mt-1 truncate text-2xs text-muted-foreground">
-          {line.sentence} · {line.when}
-        </p>
-      </div>
-      <span className={cn("flex size-6 flex-shrink-0 items-center justify-center rounded", pinned ? "text-primary-ink" : "text-muted-foreground")} aria-hidden>
-        {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+          {p.status === "locked"
+            ? <StatusBadge tone="success">Locked</StatusBadge>
+            : <StatusBadge tone="warning">Searching</StatusBadge>}
+        </span>
+        <span className="mt-0.5 block truncate text-xs text-foreground">
+          {p.weaponTrackId
+            ? <>Carrying <span className="font-mono font-semibold">{p.weaponTrackId}</span>{weapon ? ` · ${weapon.track.weapon ?? "unregistered"}` : ""}</>
+            : "No weapon"}
+        </span>
+        <span className="block truncate text-2xs text-muted-foreground">{line.sentence} · {line.when}</span>
       </span>
+      <PinMark pinned={pinned} />
     </ItemButton>
   );
 }
@@ -605,75 +627,12 @@ export function TrackingPanel({
               [...people]
                 .sort((a, b) => Number(b.id === pinnedPersonId) - Number(a.id === pinnedPersonId) || a.trainee.no - b.trainee.no)
                 .map((p) => (
-                  <PersonTrackRow key={p.id} p={p} now={now} pinned={p.id === pinnedPersonId} onPin={() => onPinPerson(p.id)} />
+                  <PersonTrackRow key={p.id} p={p} weapon={states.find((st) => st.track.id === p.weaponTrackId)} now={now} pinned={p.id === pinnedPersonId} onPin={() => onPinPerson(p.id)} />
                 ))
             )}
           </DetSection>
         )}
       </div>
     </div>
-  );
-}
-
-/* ── Enlarged map ─────────────────────────────────────────────────────── */
-
-export function MapExpandModal({
-  open,
-  map,
-  states,
-  heroCameraId,
-  pinnedId,
-  onPin,
-  hint = "Click a weapon on the map or in the list to follow it — the main camera switches to wherever it is.",
-  persons,
-  onClose,
-}: {
-  open: boolean;
-  map: ReidMap | null;
-  states: TrackState[];
-  heroCameraId: string;
-  pinnedId: string | null;
-  onPin: (trackId: string) => void;
-  /** What clicking a weapon does on the host page. */
-  hint?: string;
-  /** People in each camera's zone, drawn on the map when given. */
-  persons?: Record<string, number>;
-  onClose: () => void;
-}) {
-  if (!map) return null;
-  const onMap = states.filter((s) => s.mapId === map.id);
-  return (
-    <Modal open={open} onOpenChange={(v) => !v && onClose()}>
-      <ModalContent size="full">
-        <ModalHeader
-          icon={MapPinned}
-          title={mapLabel(map)}
-          description={`${map.modelName} · ${map.cameraIds.length} cameras · ${onMap.length} weapon${onMap.length === 1 ? "" : "s"} on this map, trails for the last ${TRAIL_SEC} s`}
-        />
-        <ModalBody>
-          <div data-slot="map-expand-modal-content" className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_280px]">
-            <div data-slot="map-expand-modal-map" className="overflow-hidden rounded-lg border border-border">
-              <TrackMap map={map} states={onMap} focusId={pinnedId} highlightCameraId={heroCameraId} size="full" persons={persons} onPick={onPin} />
-            </div>
-            <div data-slot="map-expand-modal-list" className="space-y-2">
-              <p className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground">Weapons on this map</p>
-              {onMap.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
-                  No weapons on this map right now.
-                </p>
-              ) : (
-                onMap.map((st) => (
-                  <TrackRow key={st.track.id} st={st} map={map} pinned={st.track.id === pinnedId} onPin={() => onPin(st.track.id)} />
-                ))
-              )}
-              <p className="pt-1 text-2xs text-muted-foreground">{hint}</p>
-            </div>
-          </div>
-        </ModalBody>
-        <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
   );
 }
