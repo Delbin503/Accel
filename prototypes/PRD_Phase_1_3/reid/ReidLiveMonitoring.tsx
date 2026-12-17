@@ -14,14 +14,12 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Crosshair,
   LayoutGrid,
   MapPin,
   PanelRightClose,
   PanelRightOpen,
   Pause,
   Play,
-  Radar,
   Radio,
   RotateCcw,
   RotateCw,
@@ -418,8 +416,8 @@ function SidePanel({
               className="h-auto rounded-none border-0 border-b-2 border-transparent -mb-px gap-1.5 py-2.5 font-semibold text-muted-foreground hover:text-foreground after:hidden data-[state=active]:border-primary data-[state=active]:text-foreground dark:group-data-[variant=line]/tabs-list:data-[state=active]:border-primary text-xs"
             >
               {t === "cameras" && "Cameras"}
-              {t === "tracking" && <><Crosshair className="size-3.5" /> Tracking</>}
-              {t === "detections" && <><Radar className="size-3.5" /> Detections</>}
+              {t === "tracking" && "Tracking"}
+              {t === "detections" && "Detections"}
               {t === "tracking" && trackCount > 0 && (
                 <span className="rounded-full bg-severity-critical/15 px-1.5 text-3xs font-bold text-severity-critical">{trackCount}</span>
               )}
@@ -433,7 +431,7 @@ function SidePanel({
         ) : (
           /* One tab is not a choice — it is just the panel's heading. */
           <div className="flex flex-shrink-0 items-center gap-1.5 border-b border-border px-3 py-2.5 text-xs font-semibold text-foreground">
-            <Radar className="size-3.5 text-muted-foreground" /> Detections
+            Detections
             {detectionCount > 0 && (
               <span className="rounded-full bg-warning/15 px-1.5 text-3xs font-bold text-warning">{detectionCount}</span>
             )}
@@ -1084,13 +1082,11 @@ export function ReidLiveMonitoring({
 
   /* Clearing the selection drops straight back out of playback mode. */
   const inSync = syncMode && checkedCameras.length > 0;
-  const onlineCount = wallCameras.filter((c) => c.status === "online").length;
 
   React.useEffect(() => {
     onSelectionChange?.(checkedIds.length);
   }, [checkedIds.length, onSelectionChange]);
   const panelName = tracking ? (camerasTab ? "Cameras & Tracking" : "Tracking & Detections") : camerasTab ? "Cameras & Detections" : "Detections";
-  const siteLabel = siteFilter.length === 1 ? sites.find((s) => s.id === siteFilter[0])?.name ?? "" : "All sites";
 
   return (
     <div data-slot="reid-live-monitoring-page" className={cn("flex flex-col gap-4 lg:h-full", checkedIds.length > 0 && (inSync ? "pb-44" : "pb-24"))}>
@@ -1175,31 +1171,22 @@ export function ReidLiveMonitoring({
         )}
       </div>
 
-      {!inSync && !(mapView && shownMap && pageCount <= 1) && (
-      /* Summary — and the pager when a fixed grid can't fit every camera */
+      {!inSync && pageCount > 1 && (
+      /* The pager, when a fixed grid can't fit every camera. (No summary line — the filters above say what's shown.) */
       <div data-slot="reid-live-monitoring-page-summary" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        {/* In map view the wall shows the Tracking tab's map, so there's no summary line — only the pager, if any. */}
-        {mapView && shownMap ? null : (
-          <span>
-            <strong className="text-foreground">{siteLabel}</strong> · {filteredCameras.length} cameras total · {onlineCount} online
-            {inSync && <> · <strong className="text-primary-ink">{checkedCameras.length} in synchronised playback</strong></>}
+        <div className="ml-auto flex items-center gap-1.5">
+          <span className="text-xs">
+            Cameras {shownFrom}–{shownTo} of {wallCameras.length}
           </span>
-        )}
-        {!inSync && pageCount > 1 && (
-          <div className="ml-auto flex items-center gap-1.5">
-            <span className="text-xs">
-              Cameras {shownFrom}–{shownTo} of {wallCameras.length}
-            </span>
-            <Button variant="ghost" size="icon-sm" onClick={() => setPage(Math.max(1, currentPage - 1))} disabled={currentPage === 1} aria-label="Previous page"
-              className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40">
-              <ChevronLeft className="size-3.5" />
-            </Button>
-            <Button variant="ghost" size="icon-sm" onClick={() => setPage(Math.min(pageCount, currentPage + 1))} disabled={currentPage === pageCount} aria-label="Next page"
-              className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40">
-              <ChevronRight className="size-3.5" />
-            </Button>
-          </div>
-        )}
+          <Button variant="ghost" size="icon-sm" onClick={() => setPage(Math.max(1, currentPage - 1))} disabled={currentPage === 1} aria-label="Previous page"
+            className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40">
+            <ChevronLeft className="size-3.5" />
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={() => setPage(Math.min(pageCount, currentPage + 1))} disabled={currentPage === pageCount} aria-label="Next page"
+            className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40">
+            <ChevronRight className="size-3.5" />
+          </Button>
+        </div>
       </div>
       )}
 
