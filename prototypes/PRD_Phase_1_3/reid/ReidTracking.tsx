@@ -459,7 +459,6 @@ export function TrackingPanel({
   maps,
   states,
   shownMap,
-  reason,
   heroCameraId,
   pinnedId,
   onPin,
@@ -473,7 +472,6 @@ export function TrackingPanel({
   maps: ReidMap[];
   states: TrackState[];
   shownMap: ReidMap | null;
-  reason: string;
   heroCameraId: string;
   pinnedId: string | null;
   onPin: (trackId: string) => void;
@@ -536,7 +534,6 @@ export function TrackingPanel({
             <Maximize2 className="size-3.5" />
           </Button>
         </div>
-        <p className="text-2xs text-muted-foreground">{reason}</p>
 
         {shownMap ? (
           <>
@@ -552,7 +549,7 @@ export function TrackingPanel({
               <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-severity-critical" /> last {TRAIL_SEC} s</span>
               <span className="flex items-center gap-1"><span className="size-2.5 rounded-sm border border-media-foreground/95 bg-media-raised" /> camera in view</span>
               {hiddenCount > 0 && (
-                <Button variant="link" type="button" onClick={onExpand} className="h-auto p-0 border-0 ml-auto font-semibold text-primary-ink hover:underline">
+                <Button variant="link" type="button" onClick={onExpand} className="h-auto p-0 border-0 ml-auto text-2xs font-semibold text-primary-ink hover:underline">
                   +{hiddenCount} more on this map
                 </Button>
               )}
