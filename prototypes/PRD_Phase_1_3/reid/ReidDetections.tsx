@@ -51,7 +51,8 @@ const PEOPLE_PREVIEW = 4;
 export function DetSection({ slot, label, count, aside, defaultOpen = true, open: openProp, onOpenChange, children }: {
   slot: string;
   label: string;
-  count: number;
+  /** Shown after the label; leave out for a section that isn't a list. */
+  count?: number;
   aside?: React.ReactNode;
   defaultOpen?: boolean;
   /** Pass to control it from outside — e.g. to open it when one of its rows is picked elsewhere. */
@@ -73,7 +74,7 @@ export function DetSection({ slot, label, count, aside, defaultOpen = true, open
             type="button"
             className="flex min-w-0 flex-1 items-center gap-1.5 rounded text-left text-2xs font-semibold uppercase tracking-widest text-muted-foreground hover:text-foreground"
           >
-            <span className="truncate">{label} · {count}</span>
+            <span className="truncate">{label}{count !== undefined && ` · ${count}`}</span>
             <ChevronDown className={cn("size-3.5 shrink-0 transition-transform duration-[var(--duration-fast)]", !open && "-rotate-90")} />
           </ItemButton>
         </CollapsibleTrigger>

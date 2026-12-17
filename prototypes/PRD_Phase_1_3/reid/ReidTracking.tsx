@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ArrowRight, Crosshair, Maximize2, MapPinned, Pin, PinOff } from "lucide-react";
+import { ArrowRight, ChevronDown, Crosshair, MapPinned, Pin, PinOff } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
 import { cn } from "@accel/ui/lib/utils";
@@ -7,6 +7,7 @@ import { mapLabel, type ReidMap } from "./reidMaps";
 import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
 import { TRAIL_SEC, nextCamera, trackMapFrame, trackWhere, type TrackState } from "./weaponTracks";
 import { ItemButton } from "@accel/ui/components/ui/item";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@accel/ui/components/ui/collapsible";
 import { DetSection, TraineeTag } from "./ReidDetections";
 import { activityLine } from "./personActivity";
 import type { ReidPerson } from "./reidPeople";
@@ -84,6 +85,15 @@ function placeLabels(
   return out;
 }
 
+/** A trainee followed on the map: drawn on the weapon they carry, else in their camera's view. */
+export interface TrackedPerson {
+  id: string;
+  /** "Trainee 06". */
+  label: string;
+  cameraId: string | null;
+  weaponTrackId: string | null;
+}
+
 export function TrackMap({
   map,
   states,
@@ -92,6 +102,7 @@ export function TrackMap({
   highlightCameraId,
   size,
   persons,
+  tracked,
   onPick,
 }: {
   map: ReidMap;
@@ -106,6 +117,8 @@ export function TrackMap({
   size: "mini" | "full";
   /** People in each camera's zone; drawn in the zone when given. */
   persons?: Record<string, number>;
+  /** Trainees to follow on this floor. */
+  tracked?: TrackedPerson[];
   onPick?: (trackId: string) => void;
 }) {
   const frame = trackMapFrame(map, size);
@@ -116,9 +129,24 @@ export function TrackMap({
   const selected = new Set(focusIds ?? (focusId ? [focusId] : []));
   const isSel = (st: TrackState) => selected.has(st.track.id);
   const focusedList = states.filter(isSel);
-  const anySel = focusedList.length > 0;
-  /* The zones to light up: the given camera, else every selected weapon's camera. */
-  const litCameras = new Set(highlightCameraId ? [highlightCameraId] : focusedList.flatMap((st) => (st.cameraId ? [st.cameraId] : [])));
+  /* Followed trainees on this floor: on the weapon they carry, else spread out inside their camera's view. */
+  const people = (tracked ?? []).flatMap((p, i): { p: TrackedPerson; st: TrackState | undefined; x: number; y: number }[] => {
+    const st = p.weaponTrackId ? states.find((s) => s.track.id === p.weaponTrackId) : undefined;
+    if (st) return [{ p, st, x: st.pos.x, y: st.pos.y }];
+    const z = p.cameraId && map.cameraIds.includes(p.cameraId) ? zones[p.cameraId] : undefined;
+    if (!z || z.length < 3) return [];
+    const cx = z.reduce((s, m) => s + m.x, 0) / z.length;
+    const cy = z.reduce((s, m) => s + m.y, 0) / z.length;
+    const v = z[i % z.length];
+    return [{ p, st: undefined, x: cx + (v.x - cx) * 0.3, y: cy + (v.y - cy) * 0.3 }];
+  });
+  const carried = new Set(people.flatMap((t) => (t.st ? [t.st.track.id] : [])));
+  const anySel = focusedList.length > 0 || people.length > 0;
+  /* The zones to light up: the given camera, else every selected weapon's and followed trainee's camera. */
+  const litCameras = new Set(highlightCameraId ? [highlightCameraId] : [
+    ...focusedList.flatMap((st) => (st.cameraId ? [st.cameraId] : [])),
+    ...people.flatMap((t) => (t.p.cameraId ? [t.p.cameraId] : [])),
+  ]);
 
   /* Metre grid over the whole drawing, a stronger line every 5 m. */
   const gx0 = Math.floor(minX - offX / scale);
@@ -171,20 +199,32 @@ export function TrackMap({
   const chipText = (st: TrackState) => (isSel(st) && st.cameraId ? `${st.track.id} · ${st.cameraId}` : st.track.id);
   const dotR = (st: TrackState) => (isSel(st) ? (full ? 8 : 5) : full ? 6 : 4);
   const order = [...states].sort((a, b) => Number(isSel(b)) - Number(isSel(a)) || Number(!b.track.weapon) - Number(!a.track.weapon));
+  const personText = (t: (typeof people)[number]) => (t.p.cameraId ? `${t.p.label} · ${t.p.cameraId}` : t.p.label);
+  const personR = full ? 13 : 8;
   const labels = placeLabels(
-    order.map((st) => ({
+    [
+      ...people.map((t) => ({
+        id: `p:${t.p.id}`,
+        x: px(t.x),
+        y: py(t.y),
+        w: personText(t).length * fs * 0.62 + (full ? 14 : 8),
+        h: fs + (full ? 8 : 5),
+        r: personR,
+      })),
+      ...order.map((st) => ({
       id: st.track.id,
       x: px(st.pos.x),
       y: py(st.pos.y),
       w: chipText(st).length * fs * 0.62 + (full ? 14 : 8),
       h: fs + (full ? 8 : 5),
       r: dotR(st),
-    })),
+      })),
+    ],
     obstacles,
     W,
     H
   );
-  const faded = (st: TrackState) => anySel && !isSel(st);
+  const faded = (st: TrackState) => anySel && !isSel(st) && !carried.has(st.track.id);
   /* Unregistered weapons are the threat — red; registered ones are grey. */
   const tone = (st: TrackState) =>
     st.track.weapon
@@ -318,6 +358,31 @@ export function TrackMap({
             )}
             <circle r={r} strokeWidth={isSel(st) ? (full ? 2.5 : 1.5) : 1.5}
               className={cn(c.fill, isSel(st) ? "stroke-media-foreground/95" : "stroke-media")} />
+          </g>
+        );
+      })}
+      {/* Followed trainees: a blue ring on the weapon they carry, or a blue dot where they stand. */}
+      {people.map((t) => (
+        <g key={`pd-${t.p.id}`} data-slot="track-map-person" style={{ transform: `translate(${px(t.x)}px, ${py(t.y)}px)`, transition: "transform 500ms linear" }}>
+          <circle r={personR * 1.5} className="animate-pulse fill-info/20 stroke-none" />
+          {t.st
+            ? <circle r={personR} fill="none" strokeWidth={full ? 2.5 : 1.5} className="stroke-info" />
+            : <circle r={full ? 7 : 4} strokeWidth={full ? 2.5 : 1.5} className="fill-info stroke-media-foreground/95" />}
+        </g>
+      ))}
+      {people.map((t) => {
+        const box = labels[`p:${t.p.id}`];
+        const x = px(t.x);
+        const y = py(t.y);
+        const lx = Math.max(box.x, Math.min(x, box.x + box.w));
+        const ly = Math.max(box.y, Math.min(y, box.y + box.h));
+        return (
+          <g key={`pl-${t.p.id}`}>
+            {box.far && <line x1={x} y1={y} x2={lx} y2={ly} strokeWidth={1} className="stroke-info" />}
+            <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={full ? 5 : 3} strokeWidth={1} className="fill-info stroke-media-foreground/95" />
+            <text x={box.x + box.w / 2} y={box.y + box.h / 2} textAnchor="middle" dominantBaseline="central" fontSize={fs} fontWeight={700} className="fill-media">
+              {personText(t)}
+            </text>
           </g>
         );
       })}
@@ -508,6 +573,7 @@ export function TrackingPanel({
   /* Both lists fold. Picking a weapon or person from elsewhere opens its list so its row can be seen. */
   const [weaponsOpen, setWeaponsOpen] = React.useState(true);
   const [peopleOpen, setPeopleOpen] = React.useState(true);
+  const [mapOpen, setMapOpen] = React.useState(true);
   const [seenPins, setSeenPins] = React.useState({ weapon: pinnedId, person: pinnedPersonId });
   if (seenPins.weapon !== pinnedId || seenPins.person !== pinnedPersonId) {
     setSeenPins({ weapon: pinnedId, person: pinnedPersonId });
@@ -530,8 +596,19 @@ export function TrackingPanel({
   return (
     <div data-slot="tracking-panel" className="flex min-h-0 flex-1 flex-col">
       {/* The mini map comes first and always stays in view. */}
-      <div data-slot="tracking-panel-list" className="flex-shrink-0 space-y-2 border-b border-border px-3 py-3">
-        <div className="flex items-center gap-1.5">
+      <div data-slot="tracking-panel-list" className="flex-shrink-0 border-b border-border px-3 py-3">
+        {/* The heading and the map picker share one row; the chevron folds the map below. */}
+        <Collapsible data-slot="tracking-panel-map" open={mapOpen} onOpenChange={setMapOpen} className="space-y-2">
+        <div className="flex items-center gap-2">
+          <CollapsibleTrigger asChild>
+            <ItemButton variant="plain"
+              type="button"
+              className="flex w-auto shrink-0 items-center gap-1.5 rounded text-left text-2xs font-semibold uppercase tracking-widest text-muted-foreground hover:text-foreground"
+            >
+              Re-ID map
+              <ChevronDown className={cn("size-3.5 shrink-0 transition-transform duration-[var(--duration-fast)]", !mapOpen && "-rotate-90")} />
+            </ItemButton>
+          </CollapsibleTrigger>
           <Select value={shownMap?.id ?? ""} onValueChange={onPickMap}>
             <SelectTrigger className="h-8 min-w-0 flex-1 text-xs" aria-label="Re-ID map">
               <SelectValue placeholder="Pick a map" />
@@ -552,11 +629,9 @@ export function TrackingPanel({
               })}
             </SelectContent>
           </Select>
-          <Button variant="outline" size="icon" className="size-8" onClick={onExpand} disabled={!shownMap} aria-label="Enlarge map">
-            <Maximize2 className="size-3.5" />
-          </Button>
         </div>
 
+        <CollapsibleContent className="space-y-2">
         {shownMap ? (
           <>
             {/* A plain item, not an icon Button — icon sizes shrink any svg inside to icon size. */}
@@ -583,6 +658,8 @@ export function TrackingPanel({
             {heroCameraId ? `${heroCameraId} isn't on a Re-ID map.` : "No Re-ID map yet."} Pick a map above to view one.
           </div>
         )}
+        </CollapsibleContent>
+        </Collapsible>
       </div>
 
       {/* Weapon and person tracks scroll together under the map. */}

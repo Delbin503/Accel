@@ -1,7 +1,7 @@
 import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
 import { cn } from "@accel/ui/lib/utils";
 import type { ReidMap } from "./reidMaps";
-import { TrackMap } from "./ReidTracking";
+import { TrackMap, type TrackedPerson } from "./ReidTracking";
 import type { TrackState } from "./weaponTracks";
 
 /* Multi-floor Re-ID maps — a building is several floor maps (one per floor),
@@ -12,6 +12,7 @@ export function BuildingView({
   floors,
   states,
   persons,
+  tracked,
   selectedIds,
   onToggle,
   activeId,
@@ -22,6 +23,8 @@ export function BuildingView({
   /** Weapons on every floor. */
   states: TrackState[];
   persons: Record<string, number>;
+  /** Trainees followed on the map. */
+  tracked?: TrackedPerson[];
   selectedIds: string[];
   onToggle: (trackId: string) => void;
   /** The floor on the map. */
@@ -55,7 +58,7 @@ export function BuildingView({
         })}
       </SegmentedControl>
       <div className="overflow-hidden rounded-lg border border-border">
-        <TrackMap map={active} states={on(active)} focusId={null} focusIds={selectedIds} size="full" persons={persons} onPick={onToggle} />
+        <TrackMap map={active} states={on(active)} focusId={null} focusIds={selectedIds} size="full" persons={persons} tracked={tracked} onPick={onToggle} />
       </div>
     </div>
   );

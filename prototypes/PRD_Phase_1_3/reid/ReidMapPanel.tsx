@@ -15,7 +15,7 @@ import { useIncidentCasesStore } from "@/stores/useIncidentCasesStore";
 import { carriedCaseId, carryCase } from "../../_shared/handoffCases";
 import { floorsOf, mapLabel, useReidMapsStore, type ReidMap } from "./reidMaps";
 import { BuildingView } from "./ReidBuildingView";
-import { TrackMap } from "./ReidTracking";
+import { TrackMap, type TrackedPerson } from "./ReidTracking";
 import { TRAIL_SEC, allTrackStates, nextCamera, personCounts, trackWhere, type TrackState } from "./weaponTracks";
 import { currentPrototype } from "../../_shared/protoRoutes";
 import { Tabs, TabsList, TabsTrigger } from "@accel/ui/components/ui/tabs";
@@ -229,6 +229,13 @@ export function ReidMapModal({ open, onOpenChange, map, maps, states, now, selec
 }) {
   const [floorId, setFloorId] = React.useState<string | null>(null);
   const [sideTab, setSideTab] = React.useState<"weapons" | "people">("weapons");
+  /* Trainees followed on the map — a fresh start each time the modal opens. */
+  const [personIds, setPersonIds] = React.useState<string[]>([]);
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setPersonIds([]);
+  }
   const raiseCase = useRaiseCase(maps, map);
   if (!map) return null;
 
@@ -259,8 +266,16 @@ export function ReidMapModal({ open, onOpenChange, map, maps, states, now, selec
     .filter((p) => (multi ? floors.some((f) => f.id === p.mapId) : p.mapId === map.id))
     .sort((a, b) => a.trainee.no - b.trainee.no);
   const showPeople = !!people && sideTab === "people";
+  const followed = scopePeople.filter((p) => personIds.includes(p.id));
+  const tracked: TrackedPerson[] = followed.map((p) => ({ id: p.id, label: p.trainee.label, cameraId: p.cameraId, weaponTrackId: p.weaponTrackId }));
+  /* Following a trainee shows their floor, so they appear on the map at once. */
+  const togglePerson = (p: ReidPerson) => {
+    const on = personIds.includes(p.id);
+    setPersonIds(on ? personIds.filter((x) => x !== p.id) : [...personIds, p.id]);
+    if (!on && multi) setFloorId(p.mapId);
+  };
   const personList = (list: ReidPerson[]) => (
-    <PersonList people={list} states={states} now={now * 1000} selectedIds={selectedIds} onToggle={toggle} onWatch={(id) => onWatchPerson?.(id)} />
+    <PersonList people={list} states={states} now={now * 1000} selectedIds={personIds} onToggle={togglePerson} onWatch={(id) => onWatchPerson?.(id)} />
   );
 
   return (
@@ -281,6 +296,7 @@ export function ReidMapModal({ open, onOpenChange, map, maps, states, now, selec
                   floors={floors}
                   states={inBuilding}
                   persons={buildingPersons}
+                  tracked={tracked}
                   selectedIds={selectedIds}
                   onToggle={toggle}
                   activeId={activeFloorId}
@@ -288,7 +304,7 @@ export function ReidMapModal({ open, onOpenChange, map, maps, states, now, selec
                 />
               ) : (
                 <div className="overflow-hidden rounded-lg border border-border">
-                  <TrackMap map={map} states={onMap} focusId={null} focusIds={selectedIds} size="full" persons={persons} onPick={toggle} />
+                  <TrackMap map={map} states={onMap} focusId={null} focusIds={selectedIds} size="full" persons={persons} tracked={tracked} onPick={toggle} />
                 </div>
               )}
               <MapLegend full />
@@ -510,8 +526,9 @@ function PersonList({ people, states, now, selectedIds, onToggle, onWatch }: {
   states: TrackState[];
   /** Milliseconds. */
   now: number;
+  /** The trainees followed on the map. */
   selectedIds: string[];
-  onToggle: (trackId: string) => void;
+  onToggle: (person: ReidPerson) => void;
   onWatch: (personId: string) => void;
 }) {
   if (people.length === 0) {
@@ -522,19 +539,17 @@ function PersonList({ people, states, now, selectedIds, onToggle, onWatch }: {
       {people.map((p) => {
         const id = `person-${p.id}`;
         const weapon = p.weaponTrackId ? states.find((s) => s.track.id === p.weaponTrackId) : undefined;
-        const on = !!p.weaponTrackId && selectedIds.includes(p.weaponTrackId);
+        const on = selectedIds.includes(p.id);
         const line = activityLine(p, now);
         return (
           <li key={p.id}
             className={cn(
               "flex items-start gap-2.5 rounded-lg border px-2.5 py-2 transition-colors",
-              on ? "border-foreground/30 bg-muted" : "border-border bg-card hover:border-primary/40"
+              on ? "border-info/50 bg-info/10" : "border-border bg-card hover:border-primary/40"
             )}
           >
-            {p.weaponTrackId
-              ? <Checkbox id={id} checked={on} onCheckedChange={() => onToggle(p.weaponTrackId as string)} className="mt-0.5" aria-label={`Select ${p.trainee.label}'s weapon`} />
-              : <span className="size-4 shrink-0" aria-hidden />}
-            <label htmlFor={p.weaponTrackId ? id : undefined} className="min-w-0 flex-1 cursor-pointer">
+            <Checkbox id={id} checked={on} onCheckedChange={() => onToggle(p)} className="mt-0.5" aria-label={`Follow ${p.trainee.label} on the map`} />
+            <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
               <span className="flex flex-wrap items-center gap-1.5">
                 <TraineeTag trainee={p.trainee} size="sm" />
                 {p.status === "locked"
