@@ -90,6 +90,33 @@ export const MOCK_MODELS: ModelData[] = [
     createdAt: "2026-05-15T11:00:00",
     createdAtDisplay: "15 May 2026, 11:00",
   },
+  {
+    // One step failed its model-file check, so this model shows as Error and is
+    // disabled in Model Deployment and Run Analysis until the step is fixed.
+    id: "Mdl_005",
+    name: "Weapon Handover Check",
+    description: "Verifies each weapon handover at the armoury counter, from issue to the receiver signing the log.",
+    tags: ["Object Detection", "Behaviour", "Compliance"],
+    iconKey: "crosshair",
+    steps: [
+      ms("h1", 1, "Model_14", "Detect a weapon passed between two people", "handover_detect.onnx", "handover_detect.manifest.json"),
+      {
+        ...ms("h2", 2, "Model_14", "Read the serial plate on the weapon", "serial_plate_ocr.onnx", "serial_plate_ocr.manifest.json"),
+        fileStatus: "failed",
+        fileError:
+          "The model's output layer “detections” doesn't match its manifest, which expects “boxes” and “scores”. Re-export the model with the manifest's output names and upload it again.",
+      },
+      ms("h3", 3, "Model_14", "Confirm the receiver signs the issue log", "signature_verify.pt", "signature_verify.manifest.json"),
+    ],
+    sequenceIds: ["h1", "h2", "h3"],
+    attachedRuleIds: ["Rul_001"],
+    extractedRules: [],
+    modelFile: "weapon_handover.onnx",
+    manifestFile: "weapon_handover.manifest.json",
+    defaultConfidence: 85,
+    createdAt: "2026-05-22T16:20:00",
+    createdAtDisplay: "22 May 2026, 16:20",
+  },
 ];
 
 export const MODEL_TAGS = [

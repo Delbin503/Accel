@@ -78,6 +78,7 @@ import type {
   AreaSummary,
 } from "@/types/deployments";
 import { ItemButton } from "@accel/ui/components/ui/item";
+import { isModelUsable } from "@/lib/modelHealth";
 import { DataTable, type DataTableColumn } from "@accel/ui/components/shared/DataTable";
 
 /* ── Model icon map (subset, shared with Model Management) ───────────────── */
@@ -610,7 +611,8 @@ export function DeployWizard({
 
   /* — Derived data — */
 
-  const availableModels = models.filter(isDeployable);
+  // A model with a step that failed its model check (Error) isn't offered at all.
+  const availableModels = models.filter((m) => isDeployable(m) && isModelUsable(m));
 
   const allSites = React.useMemo(() => getSiteSummaries(), []);
   const allAreas = React.useMemo(() => (siteId ? getAreaSummaries(siteId) : []), [siteId]);
@@ -645,7 +647,7 @@ export function DeployWizard({
   const selectedAreas = allAreas.filter((a) => areaIds.includes(a.areaId));
   const selectedCameras = MOCK_CAMERAS.filter((c) => cameraIds.includes(c.id));
 
-  const canDeploy = !!selectedModel && !!selectedSite && areaIds.length > 0 && cameraIds.length > 0;
+  const canDeploy = !!selectedModel && isModelUsable(selectedModel) && !!selectedSite && areaIds.length > 0 && cameraIds.length > 0;
 
   /* — Handlers (resetting downstream selection on upstream change) — */
 

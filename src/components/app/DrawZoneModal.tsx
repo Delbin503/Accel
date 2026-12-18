@@ -12,6 +12,7 @@ import { Input } from "@accel/ui/components/ui/input";
 import { ItemButton } from "@accel/ui/components/ui/item";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@accel/ui/components/ui/select";
 import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
+import { Tabs, TabsList, TabsTrigger } from "@accel/ui/components/ui/tabs";
 import { cn } from "@accel/ui/lib/utils";
 import type { BoundaryZone } from "@/types/cameras";
 
@@ -36,6 +37,9 @@ export function DrawZoneModal({
   skipAction,
   cameraPicker,
   applyToAll,
+  live = true,
+  settings,
+  showBack = true,
 }: {
   open: boolean;
   cameraName: string;
@@ -51,7 +55,15 @@ export function DrawZoneModal({
   /** Overrides the default instructional blurb. */
   subtitle?: React.ReactNode;
   /** Renders a footer with a confirming action (e.g. "Next" in the deploy wizard). */
-  primaryAction?: { label: string; onClick: () => void; disabled?: boolean };
+  primaryAction?: {
+    label: string;
+    onClick: () => void;
+    disabled?: boolean;
+    /** Trailing chevron, for a "next step" action. Defaults to true. */
+    chevron?: boolean;
+  };
+  /** Shows the footer's Back button (closes the modal). Defaults to true. */
+  showBack?: boolean;
   /** Optional bypass shown in the footer while no zones have been drawn. */
   skipAction?: { label: string; onClick: () => void };
   /** Switches which camera's zones are being edited. Hidden for a single camera. */
@@ -62,7 +74,13 @@ export function DrawZoneModal({
   };
   /** Copies the active camera's zones onto every other selected camera. */
   applyToAll?: { onClick: () => void; disabled?: boolean };
+  /** Shows the LIVE tag on the frame. Off for recorded footage (Run Analysis). */
+  live?: boolean;
+  /** Adds a Settings tab beside Zones in the side panel, showing this content
+      (e.g. Run Analysis's rule-to-zone bindings). */
+  settings?: React.ReactNode;
 }) {
+  const [panelTab, setPanelTab] = React.useState<"zones" | "settings">("zones");
   const findInitialZone = () =>
     open && initialEditingZoneId ? existingZones.find((z) => z.id === initialEditingZoneId) : null;
   const [label, setLabel] = React.useState("");
@@ -95,6 +113,7 @@ export function DrawZoneModal({
       setEditingZoneId(initialZone?.id ?? null);
       setEditingLabel(initialZone?.label ?? "");
       setEditOrigBox(initialZone?.box ?? null);
+      if (prevReset.open !== open) setPanelTab("zones");
     }
   }
 
@@ -270,9 +289,11 @@ export function DrawZoneModal({
               >
                 <div data-slot="draw-zone-modal-canvas-scanlines" className="pointer-events-none absolute inset-0 opacity-[0.04]"
                   style={{ backgroundImage: "repeating-linear-gradient(0deg, rgba(255,255,255,0.5) 0 1px, transparent 1px 3px)" }} />
-                <span data-slot="draw-zone-modal-canvas-live" className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-md bg-severity-critical/95 px-2 py-0.5 text-2xs font-bold uppercase tracking-widest text-status-foreground">
-                  LIVE
-                </span>
+                {live && (
+                  <span data-slot="draw-zone-modal-canvas-live" className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-md bg-severity-critical/95 px-2 py-0.5 text-2xs font-bold uppercase tracking-widest text-status-foreground">
+                    LIVE
+                  </span>
+                )}
                 <span data-slot="draw-zone-modal-canvas-camera" className="pointer-events-none absolute right-3 top-3 rounded bg-scrim/60 px-2 py-0.5 font-mono text-2xs text-media-foreground/85 backdrop-blur-sm">{cameraName}</span>
 
                 {/* Empty-state hint */}
@@ -398,13 +419,32 @@ export function DrawZoneModal({
             {/* Zones panel — exactly as tall as the camera view; its list scrolls */}
             <div data-slot="draw-zone-modal-panel" className="relative min-h-0">
             <div data-slot="draw-zone-modal-panel-card" className="absolute inset-0 flex flex-col overflow-hidden rounded-lg border border-border bg-card">
-              <div data-slot="draw-zone-modal-panel-header" className="flex items-center gap-2 border-b border-border px-4 py-2.5">
-                <span data-slot="draw-zone-modal-panel-title" className="text-md font-semibold text-foreground">Zones</span>
-                <span data-slot="draw-zone-modal-panel-count" className="rounded-full bg-muted px-1.5 py-px text-2xs font-semibold text-muted-foreground">
-                  {existingZones.length}
-                </span>
-              </div>
+              {settings ? (
+                <Tabs data-slot="draw-zone-modal-panel-tabs" value={panelTab} onValueChange={(v) => setPanelTab(v as "zones" | "settings")} className="flex-shrink-0 gap-0">
+                  <TabsList variant="line" aria-label="Zones or settings" className="w-full items-stretch gap-0 rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-auto">
+                    <TabsTrigger value="zones" className={PANEL_TAB}>
+                      Zones
+                      <span data-slot="draw-zone-modal-panel-count" className="rounded-full bg-muted px-1.5 py-px text-2xs font-semibold text-muted-foreground">
+                        {existingZones.length}
+                      </span>
+                    </TabsTrigger>
+                    <TabsTrigger value="settings" className={PANEL_TAB}>Settings</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              ) : (
+                <div data-slot="draw-zone-modal-panel-header" className="flex items-center gap-2 border-b border-border px-4 py-2.5">
+                  <span data-slot="draw-zone-modal-panel-title" className="text-md font-semibold text-foreground">Zones</span>
+                  <span data-slot="draw-zone-modal-panel-count" className="rounded-full bg-muted px-1.5 py-px text-2xs font-semibold text-muted-foreground">
+                    {existingZones.length}
+                  </span>
+                </div>
+              )}
 
+              {settings && panelTab === "settings" ? (
+                <div data-slot="draw-zone-modal-settings" className="min-h-0 flex-1 overflow-y-auto">
+                  {settings}
+                </div>
+              ) : (
               <>
                   {/* Copy this camera's zones to the rest of the selection */}
                   {applyToAll && multiCamera && cameraPicker && (
@@ -476,6 +516,7 @@ export function DrawZoneModal({
                     )}
                   </div>
               </>
+              )}
             </div>
             </div>
           </div>
@@ -488,9 +529,11 @@ export function DrawZoneModal({
               {existingZones.length === 1 ? "" : "s"} on <span data-slot="draw-zone-modal-footer-camera" className="text-foreground">{cameraName}</span>
             </p>
             <div data-slot="draw-zone-modal-footer-actions" className="flex items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={onClose}>
-                Back
-              </Button>
+              {showBack && (
+                <Button variant="ghost" size="sm" onClick={onClose}>
+                  Back
+                </Button>
+              )}
               {/* Only offered while nothing is drawn — once zones exist, skipping
                   would silently throw them away. */}
               {skipAction && existingZones.length === 0 && (
@@ -505,7 +548,7 @@ export function DrawZoneModal({
                 className="gap-1.5"
               >
                 {primaryAction.label}
-                <ChevronRight className="size-3.5" />
+                {primaryAction.chevron !== false && <ChevronRight className="size-3.5" />}
               </Button>
             </div>
           </ModalFooter>
@@ -514,3 +557,7 @@ export function DrawZoneModal({
     </Modal>
   );
 }
+
+/* Side-panel tab: underline style, matching the Re-ID map's side tabs. */
+const PANEL_TAB =
+  "h-auto -mb-px gap-1.5 rounded-none border-0 border-b-2 border-transparent py-2.5 text-sm font-semibold text-muted-foreground after:hidden hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-foreground dark:group-data-[variant=line]/tabs-list:data-[state=active]:border-primary";

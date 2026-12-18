@@ -43,6 +43,7 @@ const SEED_CATEGORY: Record<string, ModelCategory> = {
   Mdl_001: "Human Detection",
   Mdl_002: "Weapon Detection",
   Mdl_003: "PPE Detection",
+  Mdl_005: "Weapon Detection",
 };
 
 const REID_MODEL: ModelData = {

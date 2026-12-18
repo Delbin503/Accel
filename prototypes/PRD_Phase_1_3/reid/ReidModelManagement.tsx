@@ -52,7 +52,9 @@ import {
   Radar,
   LoaderCircle,
   FileCheck2,
+  CircleAlert,
 } from "lucide-react";
+import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
 import { Progress } from "@accel/ui/components/ui/progress";
 import { Button } from "@accel/ui/components/ui/button";
 import { Input } from "@accel/ui/components/ui/input";
@@ -76,7 +78,10 @@ import {
   type ModelCategory, type ModelData, type ModelStep,
 } from "./reidModels";
 import { MOCK_RULES } from "@/mocks/rulesLibrary";
-import type { ExtractedRule } from "@/types/modelManagement";
+import type { ExtractedRule, ModelFileStatus } from "@/types/modelManagement";
+import {
+  MODEL_CHECK_MS, failedSteps, modelHealth, stepFileStatus, verifyModelFile, type ModelHealth,
+} from "@/lib/modelHealth";
 import type { RuleData, RuleSeverity, ConditionRow } from "@/types/rules";
 import type { RuleConfig } from "@/types/ruleTemplates";
 import { newClassParams, newConfig } from "@/lib/ruleTemplates";
@@ -457,7 +462,12 @@ function ModelCard({
                 selected ? "text-primary-ink" : "text-foreground"
               )}
             />
-            <p className="font-mono text-xs text-muted-foreground">{model.id}</p>
+            <div className="mt-1.5 flex items-center gap-1.5">
+              <span className="inline-block rounded border border-border bg-muted px-1.5 py-px font-mono text-2xs text-muted-foreground">
+                {model.id}
+              </span>
+              <ModelHealthBadge health={modelHealth(model)} />
+            </div>
           </div>
         </div>
         <div className="flex flex-shrink-0 items-center gap-1">
@@ -768,6 +778,33 @@ const DEFAULT_BATCH_SIZE = 8;
 const BATCH_SIZE_MIN = 1;
 const BATCH_SIZE_MAX = 64;
 
+/* The step's model-check result at the top of Edit Step — the error, when it failed. */
+function StepCheckNotice({ step }: { step: Pick<ModelStep, "fileStatus" | "fileError"> }) {
+  const status = stepFileStatus(step);
+  if (status === "failed") {
+    return (
+      <div data-slot="step-check-notice" role="alert"
+        className="flex items-start gap-2.5 rounded-lg border border-severity-critical/30 bg-severity-critical/10 px-3 py-2.5">
+        <CircleAlert className="mt-px size-4 flex-shrink-0 text-severity-critical" />
+        <div className="min-w-0 space-y-1">
+          <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            Model check failed <StepStatusBadge status="failed" />
+          </p>
+          <p className="text-sm text-foreground">{step.fileError ?? "The model files couldn't be loaded."}</p>
+          <p className="text-xs text-muted-foreground">Upload a fixed model file, then Confirm to check it again.</p>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div data-slot="step-check-notice"
+      className="flex items-center gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+      <StepStatusBadge status={status} />
+      {status === "checking" ? "Checking the model files…" : "The model files load and are ready to use."}
+    </div>
+  );
+}
+
 export function AddStepModal({
   initial,
   reid = false,
@@ -917,6 +954,7 @@ export function AddStepModal({
           </ModalBody>
         ) : (
         <ModalBody className="space-y-3">
+          {initial && <StepCheckNotice step={initial} />}
           <div>
             <label className="mb-1.5 block text-base font-semibold text-foreground">
               Action Label
@@ -1308,7 +1346,72 @@ function IconAction({
   );
 }
 
+/* ── Model-file check status ─────────────────────────────────────────────────
+   A step's files are checked after upload: Checking → Ready or Failed. A model
+   shows Error when any step in its sequence failed (src/lib/modelHealth). */
+
+/* Model status reads in sentence case beside the model id chip (same as Run Analysis). */
+const MODEL_STATUS_TYPE = "px-2 font-semibold normal-case tracking-normal";
+
+function CheckingBadge({ className }: { className?: string }) {
+  return (
+    <StatusBadge tone="info" dot={false} className={className}>
+      <LoaderCircle className="size-3 animate-spin" />
+      Checking
+    </StatusBadge>
+  );
+}
+
+function StepStatusBadge({ status }: { status: ModelFileStatus }) {
+  if (status === "checking") return <CheckingBadge />;
+  return status === "ready" ? (
+    <StatusBadge tone="success">Ready</StatusBadge>
+  ) : (
+    <StatusBadge tone="critical">Failed</StatusBadge>
+  );
+}
+
+function ModelHealthBadge({ health }: { health: ModelHealth }) {
+  if (health === "checking") return <CheckingBadge className={MODEL_STATUS_TYPE} />;
+  return health === "ready" ? (
+    <StatusBadge tone="success" className={MODEL_STATUS_TYPE}>Ready</StatusBadge>
+  ) : (
+    <StatusBadge tone="critical" className={MODEL_STATUS_TYPE}>Error</StatusBadge>
+  );
+}
+
+/* Shown on a model with failed steps: names them and says what it blocks. */
+function ModelErrorBanner({ steps, onOpen }: { steps: ModelStep[]; onOpen: (stepId: string) => void }) {
+  return (
+    <div data-slot="model-error-banner" role="alert"
+      className="flex items-start gap-2.5 rounded-lg border border-severity-critical/30 bg-severity-critical/10 px-3 py-2.5">
+      <CircleAlert className="mt-px size-4 flex-shrink-0 text-severity-critical" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-foreground">
+          {steps.length} step{steps.length === 1 ? "" : "s"} failed the model check
+        </p>
+        <p className="text-xs text-muted-foreground">
+          This model is disabled in Model Deployment and Run Analysis until the
+          {steps.length === 1 ? " step is" : " steps are"} fixed.
+        </p>
+      </div>
+      <Button variant="outline" size="xs" onClick={() => onOpen(steps[0].id)} className="flex-shrink-0">
+        View error
+      </Button>
+    </div>
+  );
+}
+
 /* ── Sequence item (numbered, drag-to-reorder) ───────────────────────────── */
+
+function stepFilesLine(step: ModelStep): string {
+  return [
+    step.modelFile,
+    `batch ${step.batchSize}`,
+    step.detectorFile && `detector ${step.detectorFile}`,
+    step.perceptionFiles?.length && `${step.perceptionFiles.length} perception`,
+  ].filter(Boolean).join(" · ");
+}
 
 function SequenceItem({
   step,
@@ -1317,6 +1420,7 @@ function SequenceItem({
   isDragging,
   isOver,
   onRemoveFromSequence,
+  onEdit,
   onDragStart,
   onDragOver,
   onDrop,
@@ -1328,6 +1432,8 @@ function SequenceItem({
   isDragging: boolean;
   isOver: boolean;
   onRemoveFromSequence: () => void;
+  /** Opens the step in the Edit Step modal (shows the check error when it failed). */
+  onEdit: () => void;
   onDragStart: () => void;
   onDragOver: (e: React.DragEvent) => void;
   onDrop: (e: React.DragEvent) => void;
@@ -1342,7 +1448,13 @@ function SequenceItem({
       onDragEnd={onDragEnd}
       className={cn(
         "group flex items-center gap-2.5 rounded-lg border bg-muted/30 px-3 py-2.5 transition-all",
-        isDragging ? "opacity-40" : isOver ? "border-primary/60 bg-primary/5" : "border-border",
+        isDragging
+          ? "opacity-40"
+          : isOver
+            ? "border-primary/60 bg-primary/5"
+            : stepFileStatus(step) === "failed"
+              ? "border-severity-critical/40"
+              : "border-border",
         editable && "cursor-grab active:cursor-grabbing"
       )}
     >
@@ -1354,25 +1466,41 @@ function SequenceItem({
       </span>
       <div className="min-w-0 flex-1">
         <TruncatedText text={step.actionLabel} className="text-sm font-semibold text-foreground" />
-        <p className="font-mono text-xs text-muted-foreground">
-          {step.modelFile} · batch {step.batchSize}
-        </p>
-        {(step.detectorFile || step.perceptionFiles?.length) && (
-          <p className="truncate font-mono text-xs text-muted-foreground">
-            {[step.detectorFile && `detector ${step.detectorFile}`, step.perceptionFiles?.length && `${step.perceptionFiles.length} perception`].filter(Boolean).join(" · ")}
-          </p>
-        )}
+        {/* All of the step's files on one line; the full list is in the tooltip. */}
+        <TruncatedText
+          text={stepFilesLine(step)}
+          className="font-mono text-xs text-muted-foreground"
+        />
       </div>
-      <FileTypeBadge fileName={step.modelFile} />
-      {editable && (
-        <Button variant="ghost" size="icon-xs"
-          onClick={onRemoveFromSequence}
-          className="border-0 ml-1 flex size-6 flex-shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-severity-critical/10 hover:text-severity-critical group-hover:opacity-100"
-          title="Remove from sequence (moves to Customize)"
+      {/* The model-check status sits at the right edge. The edit / remove
+          controls take no room until the card is hovered (or focused by
+          keyboard), then slide the status left to make space. */}
+      <div data-slot="sequence-item-end" className="flex flex-shrink-0 items-center">
+        <StepStatusBadge status={stepFileStatus(step)} />
+        <div
+          data-slot="sequence-item-actions"
+          className="flex w-0 items-center gap-0.5 overflow-hidden group-focus-within:ml-1.5 group-focus-within:w-auto group-focus-within:overflow-visible group-hover:ml-1.5 group-hover:w-auto"
         >
-          <X className="size-3" />
-        </Button>
-      )}
+          <Button variant="ghost" size="icon-xs"
+            onClick={onEdit}
+            aria-label={`Edit step ${index + 1}`}
+            title={stepFileStatus(step) === "failed" ? "Edit step · see why the check failed" : "Edit step"}
+            className="size-6 flex-shrink-0 text-muted-foreground hover:bg-primary/10 hover:text-primary-ink"
+          >
+            <Pencil className="size-3" />
+          </Button>
+          {editable && (
+            <Button variant="ghost" size="icon-xs"
+              onClick={onRemoveFromSequence}
+              aria-label={`Remove step ${index + 1} from sequence`}
+              className="size-6 flex-shrink-0 text-muted-foreground hover:bg-severity-critical/10 hover:text-severity-critical"
+              title="Remove from sequence (moves to Customize)"
+            >
+              <X className="size-3" />
+            </Button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -1806,6 +1934,64 @@ type DragPayload =
 
 /* ── Model detail panel ──────────────────────────────────────────────────── */
 
+/* A list box that grows with its items up to `max` of them, then scrolls —
+   so three steps take three rows of height, not a fixed block of white space.
+   The items are the children of the inner [data-capped-list] element, or of
+   the box itself when there is none. */
+function CappedScroll({
+  max = 10,
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & { max?: number }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  // Runs after every render: the list element and its items change as steps
+  // and rules are added, removed or reordered.
+  React.useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const list = box.querySelector<HTMLElement>("[data-capped-list]") ?? box;
+    const measure = () => {
+      const items = list.children;
+      if (items.length <= max) {
+        box.style.maxHeight = "";
+        return;
+      }
+      const last = items[max - 1].getBoundingClientRect();
+      const cs = getComputedStyle(box);
+      const height =
+        last.bottom - box.getBoundingClientRect().top + box.scrollTop +
+        parseFloat(cs.paddingBottom) + parseFloat(cs.borderBottomWidth);
+      box.style.maxHeight = `${Math.ceil(height)}px`;
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(list);
+    return () => ro.disconnect();
+  });
+  return (
+    <div data-slot="capped-scroll" ref={ref} className={cn("overflow-y-auto", className)} {...props}>
+      {children}
+    </div>
+  );
+}
+
+/** Ends a step's simulated model check; other steps pass through unchanged. */
+function resolveCheck(st: ModelStep): ModelStep {
+  if (st.fileStatus !== "checking") return st;
+  const r = verifyModelFile(st);
+  return { ...st, fileStatus: r.fileStatus, fileError: r.fileError };
+}
+
+function filesChanged(a: Omit<ModelStep, "id" | "order">, b: Omit<ModelStep, "id" | "order">): boolean {
+  return (
+    a.modelFile !== b.modelFile ||
+    a.manifestFile !== b.manifestFile ||
+    (a.detectorFile ?? "") !== (b.detectorFile ?? "") ||
+    (a.perceptionFiles ?? []).join("|") !== (b.perceptionFiles ?? []).join("|")
+  );
+}
+
 function ModelDetailPanel({
   model,
   allRules,
@@ -1863,6 +2049,23 @@ function ModelDetailPanel({
   React.useEffect(() => {
     onEditingChange?.(isEditing);
   }, [isEditing, onEditingChange]);
+
+  // Simulated model check: steps uploaded in this panel read "Checking" for
+  // MODEL_CHECK_MS, then Ready or Failed. (The page resolves saved ones too.)
+  const checkingKey = draft.steps.filter((s) => s.fileStatus === "checking").map((s) => s.id).join(",");
+  React.useEffect(() => {
+    if (!checkingKey) return;
+    const t = window.setTimeout(() => {
+      setDraft((d) => ({ ...d, steps: d.steps.map(resolveCheck) }));
+    }, MODEL_CHECK_MS);
+    return () => window.clearTimeout(t);
+  }, [checkingKey]);
+
+  // View mode opens a step in edit mode, so a fix is saved with Save Changes.
+  function openStep(stepId: string) {
+    setIsEditing(true);
+    setEditStepId(stepId);
+  }
 
   function patchDraft(p: Partial<EditDraft>) {
     setDraft((d) => ({ ...d, ...p }));
@@ -2006,6 +2209,7 @@ function ModelDetailPanel({
                 <span className="rounded border border-border bg-muted px-1.5 py-px font-mono text-xs text-muted-foreground">
                   {model.id}
                 </span>
+                <ModelHealthBadge health={modelHealth(draft)} />
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -2133,11 +2337,16 @@ function ModelDetailPanel({
                 Each step triggers an AI model in order ·{" "}
                 <span className="font-mono text-foreground">{sequenceSteps.length}</span> in sequence
               </p>
-              <div
+              {failedSteps(draft).length > 0 && (
+                <div className="mb-3">
+                  <ModelErrorBanner steps={failedSteps(draft)} onOpen={(id) => setEditStepId(id)} />
+                </div>
+              )}
+              <CappedScroll
                 onDragOver={handleSeqContainerDragOver}
                 onDrop={handleSeqContainerDrop}
                 className={cn(
-                  "h-[460px] overflow-y-auto rounded-xl border-2 border-dashed pr-1 transition-all",
+                  "rounded-xl border-2 border-dashed pr-1 transition-all",
                   activeDrag
                     ? "border-primary/40 bg-primary/[0.03]"
                     : sequenceSteps.length === 0
@@ -2146,7 +2355,7 @@ function ModelDetailPanel({
                 )}
               >
                 {sequenceSteps.length === 0 ? (
-                  <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
+                  <div className="flex h-40 flex-col items-center justify-center gap-2 text-muted-foreground">
                     <Hash className="size-7 opacity-20" />
                     <p className="text-center text-sm">
                       {draft.steps.length === 0
@@ -2155,7 +2364,7 @@ function ModelDetailPanel({
                     </p>
                   </div>
                 ) : (
-                  <div className="space-y-2">
+                  <div data-capped-list className="space-y-2">
                     {sequenceSteps.map((step, idx) => (
                       <SequenceItem
                         key={step.id}
@@ -2169,6 +2378,7 @@ function ModelDetailPanel({
                             sequenceIds: draft.sequenceIds.filter((id) => id !== step.id),
                           })
                         }
+                        onEdit={() => setEditStepId(step.id)}
                         onDragStart={() => handleSeqDragStart(idx)}
                         onDragOver={(e) => handleSeqItemDragOver(e, idx)}
                         onDrop={(e) => handleSeqItemDrop(e, idx)}
@@ -2177,7 +2387,7 @@ function ModelDetailPanel({
                     ))}
                   </div>
                 )}
-              </div>
+              </CappedScroll>
             </div>
 
             <div className="mx-5 border-t border-border" />
@@ -2221,16 +2431,16 @@ function ModelDetailPanel({
                     count={draft.extractedRules.length + attachedRules.length}
                     description="Model-extracted + library rules"
                   />
-                  <div className="h-[460px] overflow-y-auto pr-1">
+                  <CappedScroll className="pr-1">
                     {draft.extractedRules.length + attachedRules.length === 0 ? (
-                      <div className="flex h-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-muted-foreground">
+                      <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-muted-foreground">
                         <BookOpen className="size-7 opacity-20" />
                         <p className="text-center text-sm">
                           Extract from the model, or add rules from the library.
                         </p>
                       </div>
                     ) : (
-                      <div className="space-y-2">
+                      <div data-capped-list className="space-y-2">
                         {draft.extractedRules.map((rule) => (
                           <ExtractedRuleCard
                             key={rule.id}
@@ -2285,7 +2495,7 @@ function ModelDetailPanel({
                         ))}
                       </div>
                     )}
-                  </div>
+                  </CappedScroll>
                 </div>
               </div>
             </div>
@@ -2293,6 +2503,11 @@ function ModelDetailPanel({
         ) : (
           /* ── VIEW MODE — single combined section ── */
           <div data-slot="model-detail-panel-configuration" className="px-5 pb-6 pt-4">
+            {failedSteps(draft).length > 0 && (
+              <div className="mb-4">
+                <ModelErrorBanner steps={failedSteps(draft)} onOpen={openStep} />
+              </div>
+            )}
             <div className="mb-4">
               <p className="text-base font-bold text-foreground">Model Configuration</p>
               <p className="text-xs text-muted-foreground">
@@ -2311,12 +2526,12 @@ function ModelDetailPanel({
                   description="Each step triggers an AI model in order"
                 />
                 {sequenceSteps.length === 0 ? (
-                  <div className="flex h-[460px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-muted-foreground">
+                  <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-muted-foreground">
                     <Hash className="size-7 opacity-20" />
                     <p className="text-center text-sm">No sequence defined</p>
                   </div>
                 ) : (
-                  <div className="h-[460px] space-y-2 overflow-y-auto pr-1">
+                  <CappedScroll className="space-y-2 pr-1">
                     {sequenceSteps.map((step, idx) => (
                       <SequenceItem
                         key={step.id}
@@ -2326,13 +2541,14 @@ function ModelDetailPanel({
                         isDragging={false}
                         isOver={false}
                         onRemoveFromSequence={() => {}}
+                        onEdit={() => openStep(step.id)}
                         onDragStart={() => {}}
                         onDragOver={() => {}}
                         onDrop={() => {}}
                         onDragEnd={() => {}}
                       />
                     ))}
-                  </div>
+                  </CappedScroll>
                 )}
               </div>
 
@@ -2344,12 +2560,12 @@ function ModelDetailPanel({
                   description="Model-extracted + library rules"
                 />
                 {draft.extractedRules.length + attachedRules.length === 0 ? (
-                  <div className="flex h-[460px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-muted-foreground">
+                  <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-muted-foreground">
                     <BookOpen className="size-7 opacity-20" />
                     <p className="text-center text-sm">No rules attached</p>
                   </div>
                 ) : (
-                  <div className="h-[460px] space-y-2 overflow-y-auto pr-1">
+                  <CappedScroll className="space-y-2 pr-1">
                     {draft.extractedRules.map((rule) => (
                       <ExtractedRuleCard key={rule.id} rule={rule} editable={false} onEdit={() => {}} onRemove={() => {}} />
                     ))}
@@ -2362,7 +2578,7 @@ function ModelDetailPanel({
                         onDetach={() => {}}
                       />
                     ))}
-                  </div>
+                  </CappedScroll>
                 )}
               </div>
             </div>
@@ -2404,10 +2620,17 @@ function ModelDetailPanel({
           onCancel={() => { setShowAddStep(false); setEditStepId(null); }}
           onConfirm={(s) => {
             if (editStepId) {
-              patchDraft({ steps: draft.steps.map((st) => (st.id === editStepId ? { ...st, ...s } : st)) });
+              patchDraft({
+                steps: draft.steps.map((st) => {
+                  if (st.id !== editStepId) return st;
+                  // New files — or a step that failed — are checked again.
+                  const recheck = stepFileStatus(st) === "failed" || filesChanged(st, s);
+                  return recheck ? { ...st, ...s, fileStatus: "checking", fileError: undefined } : { ...st, ...s };
+                }),
+              });
               setEditStepId(null);
             } else {
-              const newStep: ModelStep = { ...s, id: genId(), order: draft.steps.length + 1 };
+              const newStep: ModelStep = { ...s, id: genId(), order: draft.steps.length + 1, fileStatus: "checking" };
               // No pool any more — a new step joins the end of the sequence.
               patchDraft({ steps: [...draft.steps, newStep], sequenceIds: [...draft.sequenceIds, newStep.id] });
               setShowAddStep(false);
@@ -2471,6 +2694,18 @@ export function ReidModelManagement({
   const isEmptyState = forcedState === "empty";
   const models = isEmptyState ? emptyModels : storedModels;
   const setModels: (next: React.SetStateAction<ModelData[]>) => void = isEmptyState ? setEmptyModels : setStoredModels;
+
+  // A model saved while a step was still checking finishes the check here.
+  const checkingKey = models
+    .flatMap((m) => m.steps.filter((st) => st.fileStatus === "checking").map((st) => `${m.id}:${st.id}`))
+    .join(",");
+  React.useEffect(() => {
+    if (!checkingKey) return;
+    const t = window.setTimeout(() => {
+      setModels((prev) => prev.map((m) => ({ ...m, steps: m.steps.map(resolveCheck) })));
+    }, MODEL_CHECK_MS);
+    return () => window.clearTimeout(t);
+  }, [checkingKey, setModels]);
   const [categoryFilter, setCategoryFilter] = React.useState<ModelCategory | "all">("all");
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();

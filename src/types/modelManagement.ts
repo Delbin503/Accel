@@ -1,5 +1,12 @@
 import type { RuleSeverity } from "@/types/rules";
 
+/**
+ * Result of the check run on a step's model files after upload:
+ * "checking" while it runs, "ready" when the files load, "failed" when they don't
+ * (wrong format, corrupted weights, a manifest that doesn't match).
+ */
+export type ModelFileStatus = "checking" | "ready" | "failed";
+
 export interface ModelStep {
   id: string;
   order: number;
@@ -13,6 +20,10 @@ export interface ModelStep {
   perceptionFiles?: string[];
   /** Frames per inference batch for this step. */
   batchSize: number;
+  /** Model-file check result. Unset means the files were checked and are ready. */
+  fileStatus?: ModelFileStatus;
+  /** Why the check failed — shown when the step is opened. Set only when fileStatus is "failed". */
+  fileError?: string;
 }
 
 /**

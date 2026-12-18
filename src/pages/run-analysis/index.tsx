@@ -54,7 +54,12 @@ import {
   Radar,
   CreditCard,
   Minus,
+  MousePointerSquareDashed,
 } from "lucide-react";
+import { DrawZoneModal } from "@/components/app/DrawZoneModal";
+import { FilterDropdown } from "@accel/ui/components/shared/FilterDropdown";
+import { EVENT_TEMPLATES } from "@/mocks/ruleTemplates";
+import type { BoundaryZone } from "@/types/cameras";
 import { formatDuration } from "@accel/ui/lib/formatters";
 import { Button } from "@accel/ui/components/ui/button";
 import { Input } from "@accel/ui/components/ui/input";
@@ -78,6 +83,8 @@ import {
 import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
 import { CoinIcon } from "@/components/app/CoinIcon";
 import { cn } from "@accel/ui/lib/utils";
+import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
+import { isModelUsable, modelErrorSummary } from "@/lib/modelHealth";
 import { MOCK_MODELS } from "@/mocks/modelManagement";
 import { MOCK_RULES } from "@/mocks/rulesLibrary";
 import { MOCK_VLMS, MOCK_PAST_ANALYSES, buildFindings } from "@/mocks/runAnalysis";
@@ -349,6 +356,8 @@ function ModelSummaryRow({ model }: { model: ModelData }) {
 
 /* ── Model card (for chooser grid) ───────────────────────────────────────── */
 
+const CARD_STATUS_TYPE = "px-2 font-semibold normal-case tracking-normal";
+
 function ModelChooserCard({
   model,
   selected,
@@ -365,30 +374,38 @@ function ModelChooserCard({
   onClick: () => void;
 }) {
   const Icon = ICON_MAP[model.iconKey] ?? Shield;
+  // A model with a step that failed its model check can't be run.
+  const unusable = !isModelUsable(model);
   return (
     <button
       onClick={onClick}
-      disabled={disabled}
+      disabled={disabled || unusable}
       aria-pressed={selected}
       className={cn(
         "relative w-full rounded-xl border p-4 text-left transition-all",
-        selected
+        unusable
+          ? "cursor-not-allowed border-border bg-muted/20"
+          : selected
           ? "border-primary/60 bg-primary/[0.04]"
           : disabled
             ? "cursor-not-allowed border-border bg-card opacity-40"
             : "border-border bg-card hover:border-primary/25 hover:bg-muted/30"
       )}
     >
-      {/* Selection affordance — a checkbox, since a run now takes several models. */}
+      {/* Selection affordance — a checkbox, since a run now takes several models.
+          A disabled (error) model shows it greyed out: it can't be picked. */}
       <span
+        aria-hidden
         className={cn(
           "absolute right-3 top-3 flex size-5 items-center justify-center rounded-md border text-2xs font-bold transition-colors",
-          selected
+          unusable
+            ? "border-border bg-muted text-transparent"
+            : selected
             ? "border-primary bg-primary text-primary-foreground"
             : "border-muted-foreground/30 text-transparent"
         )}
       >
-        {selected ? order + 1 : ""}
+        {selected && !unusable ? order + 1 : ""}
       </span>
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="flex items-start gap-2.5">
@@ -412,7 +429,13 @@ function ModelChooserCard({
               <span className="inline-block rounded border border-border bg-muted px-1.5 py-px font-mono text-2xs text-muted-foreground">
                 {model.id}
               </span>
-              <ModelSummaryRow model={model} />
+              {/* Model-check status sits next to the id, set in the same type as
+                  the card's other chips (sentence case, semibold). */}
+              {unusable ? (
+                <StatusBadge tone="critical" title={modelErrorSummary(model)} className={CARD_STATUS_TYPE}>Disabled</StatusBadge>
+              ) : (
+                <StatusBadge tone="success" className={CARD_STATUS_TYPE}>Ready</StatusBadge>
+              )}
             </div>
           </div>
         </div>
@@ -2301,6 +2324,136 @@ function SelectStep({
 
 /* ─── Step 2 ─────────────────────────────────────────────────────────────── */
 
+/* ── Detection zones for the clip + which rule events each zone applies to ──
+   Opens the same zone-drawing modal as Model Deployment, over the uploaded
+   footage. Its Settings tab binds each rule event (Object Detected, Enters
+   Zone…) to the zones it applies to; none picked means the whole frame. */
+
+type ZoneBindings = Record<string, string[]>;
+
+function ZoneBindingSettings({
+  zones,
+  bindings,
+  setBindings,
+}: {
+  zones: BoundaryZone[];
+  bindings: ZoneBindings;
+  setBindings: React.Dispatch<React.SetStateAction<ZoneBindings>>;
+}) {
+  if (zones.length === 0) {
+    return (
+      <p className="px-4 py-6 text-center text-sm italic text-muted-foreground">
+        Draw a zone first, then choose which rules it applies to.
+      </p>
+    );
+  }
+  const options = zones.map((z) => ({ value: z.id, label: z.label }));
+  return (
+    <div data-slot="zone-bindings">
+      <p className="border-b border-border px-4 py-2.5 text-xs text-muted-foreground">
+        Pick the zones each rule watches. A rule with none watches the whole frame.
+      </p>
+      <ul className="divide-y divide-border/60">
+        {EVENT_TEMPLATES.map((ev) => (
+          <li key={ev.id} className="flex items-center gap-3 px-4 py-2">
+            <span className="min-w-0 flex-1 text-sm text-foreground">{ev.name}</span>
+            <FilterDropdown
+              label="Whole frame"
+              options={options}
+              selected={bindings[ev.id] ?? []}
+              onChange={(next) => setBindings((b) => ({ ...b, [ev.id]: next }))}
+              className="w-32 flex-shrink-0 px-2.5 py-1.5 text-sm"
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function DetectionZoneField({
+  footageName,
+  zones,
+  setZones,
+  bindings,
+  setBindings,
+}: {
+  footageName: string;
+  zones: BoundaryZone[];
+  setZones: React.Dispatch<React.SetStateAction<BoundaryZone[]>>;
+  bindings: ZoneBindings;
+  setBindings: React.Dispatch<React.SetStateAction<ZoneBindings>>;
+}) {
+  const [drawOpen, setDrawOpen] = React.useState(false);
+  // Edits in the modal stay a draft until Save Changes; closing it discards them.
+  const [draftZones, setDraftZones] = React.useState<BoundaryZone[]>(zones);
+  const [draftBindings, setDraftBindings] = React.useState<ZoneBindings>(bindings);
+
+  function open() {
+    setDraftZones(zones);
+    setDraftBindings(bindings);
+    setDrawOpen(true);
+  }
+
+  return (
+    <div data-slot="detection-zone-field">
+      <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        Set Detection Zone
+      </p>
+      <ItemButton
+        variant="plain"
+        onClick={open}
+        className="flex w-full items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-3 text-left hover:bg-muted/30"
+      >
+        <span className="flex size-8 flex-shrink-0 items-center justify-center rounded-lg border border-border bg-muted">
+          <MousePointerSquareDashed className="size-4 text-muted-foreground" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-foreground">Detection zones</span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {zones.length === 0 ? "Whole frame · draw zones to focus" : zones.map((z) => z.label).join(", ")}
+          </span>
+        </span>
+        <span className="flex-shrink-0 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-2xs font-semibold text-primary-ink">
+          {zones.length} Zone{zones.length === 1 ? "" : "s"}
+        </span>
+        <ChevronRight className="size-4 flex-shrink-0 text-muted-foreground" />
+      </ItemButton>
+
+      <DrawZoneModal
+        open={drawOpen}
+        cameraName={footageName}
+        title="Set Detection Zones"
+        subtitle="Draw the areas the selected models should watch in this clip. Add as many zones as you need."
+        existingZones={draftZones}
+        live={false}
+        settings={<ZoneBindingSettings zones={draftZones} bindings={draftBindings} setBindings={setDraftBindings} />}
+        onClose={() => setDrawOpen(false)}
+        onSave={(label, box) =>
+          setDraftZones((z) => [...z, { id: `zone-${z.length + 1}-${Math.random().toString(36).slice(2, 5)}`, label, box }])
+        }
+        onUpdateZone={(zoneId, label) => setDraftZones((z) => z.map((x) => (x.id === zoneId ? { ...x, label } : x)))}
+        onRemoveZone={(zoneId) => {
+          setDraftZones((z) => z.filter((x) => x.id !== zoneId));
+          // A removed zone drops out of every binding.
+          setDraftBindings((b) => Object.fromEntries(Object.entries(b).map(([k, ids]) => [k, ids.filter((id) => id !== zoneId)])));
+        }}
+        onUpdateZoneBox={(zoneId, box) => setDraftZones((z) => z.map((x) => (x.id === zoneId ? { ...x, box } : x)))}
+        showBack={false}
+        primaryAction={{
+          label: "Save Changes",
+          chevron: false,
+          onClick: () => {
+            setZones(draftZones);
+            setBindings(draftBindings);
+            setDrawOpen(false);
+          },
+        }}
+      />
+    </div>
+  );
+}
+
 function UploadStep({
   selectedModels,
   analysisName,
@@ -2333,6 +2486,8 @@ function UploadStep({
   onOpenPurchase: () => void;
 }) {
   const [errors, setErrors] = React.useState<{ name?: string; file?: string; vlm?: string }>({});
+  const [zones, setZones] = React.useState<BoundaryZone[]>([]);
+  const [zoneBindings, setZoneBindings] = React.useState<ZoneBindings>({});
   const depleted = freeSecondsRemaining <= 0 && tokenBalance <= 0;
 
   // Billing for the uploaded clip: free-trial seconds first, then tokens.
@@ -2440,6 +2595,14 @@ function UploadStep({
                 {errors.file && <p className="mt-1 text-xs text-severity-critical">{errors.file}</p>}
               </div>
             </div>
+
+            <DetectionZoneField
+              footageName={uploadedFile?.name ?? "Uploaded footage"}
+              zones={zones}
+              setZones={setZones}
+              bindings={zoneBindings}
+              setBindings={setZoneBindings}
+            />
           </div>
 
           {/* ── Column 2: Select VLM Model — sits before the selected model column ── */}

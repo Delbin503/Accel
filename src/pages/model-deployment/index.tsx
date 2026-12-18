@@ -40,6 +40,7 @@ import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
 import { ConfirmDialog } from "@accel/ui/components/shared/ConfirmDialog";
 import { cn } from "@accel/ui/lib/utils";
 import { MOCK_MODELS } from "@/mocks/modelManagement";
+import { isModelUsable } from "@/lib/modelHealth";
 import { MOCK_CAMERAS } from "@/mocks/cameras";
 import {
   MOCK_DEPLOYMENTS,
@@ -570,7 +571,7 @@ export function DeployWizard({
 
   /* — Derived data — */
 
-  const availableModels = MOCK_MODELS.filter((m) => m.sequenceIds.length > 0 && m.attachedRuleIds.length > 0);
+  const availableModels = MOCK_MODELS.filter((m) => m.sequenceIds.length > 0 && m.attachedRuleIds.length > 0 && isModelUsable(m));
 
   const allSites = React.useMemo(() => getSiteSummaries(), []);
   const allAreas = React.useMemo(() => (siteId ? getAreaSummaries(siteId) : []), [siteId]);
