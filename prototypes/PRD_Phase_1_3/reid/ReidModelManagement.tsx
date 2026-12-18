@@ -169,26 +169,18 @@ function IconPicker({ current, onChange }: { current: string; onChange: (key: st
 
 /* ── Severity badge ──────────────────────────────────────────────────────── */
 
-const SEV_BADGE: Record<RuleSeverity, { bg: string; text: string; dot: string; label: string }> = {
-  low:      { bg: "bg-info/15",         text: "text-info",         dot: "bg-info",         label: "Low" },
-  medium:   { bg: "bg-warning/15",      text: "text-warning",      dot: "bg-warning",      label: "Medium" },
-  critical: { bg: "bg-severity-critical/15", text: "text-severity-critical", dot: "bg-severity-critical", label: "Critical" },
+/* Rule badges use the same pill as the model's Ready status (StatusBadge, sentence case). */
+const RULE_BADGE_TYPE = "px-2 font-semibold normal-case tracking-normal";
+
+const SEV_BADGE: Record<RuleSeverity, { tone: "info" | "warning" | "critical"; label: string }> = {
+  low: { tone: "info", label: "Low" },
+  medium: { tone: "warning", label: "Medium" },
+  critical: { tone: "critical", label: "Critical" },
 };
 
 function SeverityBadge({ severity }: { severity: RuleSeverity }) {
   const s = SEV_BADGE[severity];
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wider",
-        s.bg,
-        s.text
-      )}
-    >
-      <span className={cn("size-1.5 flex-shrink-0 rounded-full", s.dot)} />
-      {s.label}
-    </span>
-  );
+  return <StatusBadge tone={s.tone} className={RULE_BADGE_TYPE}>{s.label}</StatusBadge>;
 }
 
 /* ── File type badge ─────────────────────────────────────────────────────── */
@@ -1528,18 +1520,10 @@ function SourceBadge({
 }) {
   const isModel = source === "model";
   return (
-    <span
-      title={title}
-      className={cn(
-        "inline-flex max-w-[180px] items-center gap-1 rounded border px-1.5 py-px text-2xs font-bold uppercase tracking-wider",
-        isModel
-          ? "border-violet/30 bg-violet/10 text-violet"
-          : "border-info/30 bg-info/10 text-info"
-      )}
-    >
-      {isModel ? <Cpu className="size-2.5 shrink-0" /> : <BookOpen className="size-2.5 shrink-0" />}
+    <StatusBadge tone={isModel ? "violet" : "info"} dot={false} title={title} className={cn(RULE_BADGE_TYPE, "max-w-[180px] gap-1")}>
+      {isModel ? <Cpu className="size-3 shrink-0" /> : <BookOpen className="size-3 shrink-0" />}
       <span className="truncate">{isModel ? sourceLabel ?? "Model" : "Library"}</span>
-    </span>
+    </StatusBadge>
   );
 }
 
@@ -1550,10 +1534,10 @@ function SourceBadge({
 function ClassCountChip({ count }: { count: number }) {
   if (count === 0) return null;
   return (
-    <span className="inline-flex items-center gap-1 rounded border border-border bg-muted px-1.5 py-px text-2xs font-semibold text-muted-foreground">
-      <Layers className="size-2.5" />
+    <StatusBadge tone="neutral" dot={false} className={cn(RULE_BADGE_TYPE, "gap-1")}>
+      <Layers className="size-3 shrink-0" />
       {count} class{count === 1 ? "" : "es"}
-    </span>
+    </StatusBadge>
   );
 }
 
@@ -1578,9 +1562,10 @@ function AttachedRuleCard({
           <IconAction icon={X} title="Detach rule" onClick={onDetach} tone="danger" />
         </HoverActions>
       )}
-      <div className="mb-1.5 pr-12">
-        <span className="block text-sm font-semibold text-foreground">{rule.name}</span>
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+      {/* Name on the left, its badges in the right corner on the same line. */}
+      <div data-slot="attached-rule-card-head" className="mb-1.5 flex items-start gap-2">
+        <span className="min-w-0 flex-1 break-words pt-px text-sm font-semibold text-foreground">{rule.name}</span>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           <SourceBadge source="library" />
           <ClassCountChip count={rule.config?.objectClasses.length ?? 0} />
           <SeverityBadge severity={rule.severity} />
@@ -1624,9 +1609,10 @@ function ExtractedRuleCard({
           <IconAction icon={X} title="Remove extracted rule" onClick={onRemove} tone="danger" />
         </HoverActions>
       )}
-      <div className="mb-1.5 pr-12">
-        <span className="block text-sm font-semibold text-foreground">{rule.name}</span>
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+      {/* Name on the left, its badges in the right corner on the same line. */}
+      <div data-slot="extracted-rule-card-head" className="mb-1.5 flex items-start gap-2">
+        <span className="min-w-0 flex-1 break-words pt-px text-sm font-semibold text-foreground">{rule.name}</span>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           <SourceBadge
             source="model"
             sourceLabel={rule.sourceModel ? modelDisplayName(rule.sourceModel) : undefined}
