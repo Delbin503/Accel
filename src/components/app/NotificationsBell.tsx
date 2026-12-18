@@ -1,7 +1,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Activity, Bell, LoaderCircle } from "lucide-react";
+import { Activity, Bell, LoaderCircle, Radar, Siren, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@accel/ui/components/ui/button";
 import { Progress } from "@accel/ui/components/ui/progress";
@@ -13,6 +13,10 @@ import { ANALYSIS_PATH, ANALYSIS_STAGES, analysisProgress, isAnalysisPath, useAn
 import { DEPLOY_MODELS_PATH, DEPLOY_STAGES, deployProgress, useDeployRunStore, useDeployStatusShown } from "@/stores/useDeployRunStore";
 import { NotificationsDrawer } from "@/components/app/NotificationsDrawer";
 import { cn } from "@accel/ui/lib/utils";
+import { agoLabel, plainSummary, useLiveDetectionsStore, type LiveDetection } from "@/stores/useLiveDetectionsStore";
+import { useAlertPopupsStore } from "@/stores/useAlertPopupsStore";
+import { useCamerasStore } from "@/stores/useCamerasStore";
+import type { Severity } from "@/types/detection";
 
 interface NotificationsBellProps {
   className?: string;
@@ -234,6 +238,156 @@ function JobsIndicator({ jobs }: { jobs: JobView[] }) {
   );
 }
 
+/* ── Live detection alerts ───────────────────────────────────────────────
+   One simulated feed for the whole app: the first detection lands shortly
+   after a page opens, then one every 8 s, from the online cameras. Only the
+   severities chosen in System Configuration → Notifications wait in the top
+   bar; Live Monitoring's detections tab lists every one. */
+
+const FEED_FIRST_MS = 2500;
+const FEED_EVERY_MS = 8000;
+const DETECTION_FEED_PATH = "/detection-feed";
+
+const ALERT_LABEL: Record<Severity, string> = { critical: "Critical", medium: "Medium", low: "Low" };
+const ALERT_EDGE: Record<Severity, string> = {
+  critical: "before:bg-severity-critical",
+  medium: "before:bg-severity-medium",
+  low: "before:bg-severity-low",
+};
+
+function useLiveDetectionFeed() {
+  const raise = useLiveDetectionsStore((s) => s.raise);
+  React.useEffect(() => {
+    const tick = () =>
+      raise(
+        useCamerasStore.getState().cameras.filter((c) => c.status === "online").map((c) => c.id),
+        (event) => useAlertPopupsStore.getState().severities.includes(event.severity)
+      );
+    const first = window.setTimeout(tick, FEED_FIRST_MS);
+    const every = window.setInterval(tick, FEED_EVERY_MS);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(every);
+    };
+  }, [raise]);
+}
+
+/** Top-bar button with a count of new detections; its menu lists them, newest first. */
+function DetectionAlerts() {
+  useLiveDetectionFeed();
+  const navigate = useNavigate();
+  const detections = useLiveDetectionsStore((s) => s.detections);
+  const cardIds = useLiveDetectionsStore((s) => s.cardIds);
+  const listOpen = useLiveDetectionsStore((s) => s.listOpen);
+  const page = useLiveDetectionsStore((s) => s.page);
+  const dismiss = useLiveDetectionsStore((s) => s.dismissCard);
+  const clearAll = useLiveDetectionsStore((s) => s.clearCards);
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const open = menuOpen && !listOpen;
+  // "ago" labels tick while the menu is open.
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    if (!open) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [open]);
+
+  const cards = cardIds.map((id) => detections.find((d) => d.id === id)).filter((d): d is LiveDetection => !!d);
+  const n = cards.length;
+  const critical = cards.filter((d) => d.event.severity === "critical").length;
+  const href = page?.href ?? ((id: string) => `${DETECTION_FEED_PATH}?event=${encodeURIComponent(id)}`);
+  const showAll = () => {
+    setMenuOpen(false);
+    clearAll();
+    if (page) page.onShowAll();
+    else navigate(DETECTION_FEED_PATH);
+  };
+  const label = listOpen
+    ? "New detections are listed in the open detections tab"
+    : n > 0
+    ? `${n} new detection${n === 1 ? "" : "s"}${critical ? `, ${critical} critical` : ""}`
+    : "No new detections";
+
+  return (
+    <Popover open={open} onOpenChange={(o) => { setMenuOpen(o); if (o) setNow(Date.now()); }}>
+      <PopoverTrigger asChild>
+        <Button data-slot="detection-alerts" variant="ghost" size="icon" disabled={listOpen} aria-label={label} title={label}
+          className="relative text-muted-foreground hover:text-foreground">
+          <Siren className="size-4" />
+          {n > 0 && !listOpen && (
+            <span data-slot="detection-alerts-count"
+              className={cn(
+                "absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-3xs font-bold text-status-foreground",
+                critical > 0 ? "bg-severity-critical" : "bg-warning"
+              )}>
+              {n > 9 ? "9+" : n}
+            </span>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent data-slot="detection-alerts-content" align="end" className="flex max-h-[min(32rem,calc(100vh-5rem))] w-96 max-w-[calc(100vw-2rem)] flex-col p-0">
+        <div data-slot="detection-alerts-header" className="flex flex-shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
+          <p data-slot="detection-alerts-title" className="text-sm font-semibold text-foreground">New detections</p>
+          {n > 0 && (
+            <span data-slot="detection-alerts-summary" className="text-2xs text-muted-foreground">
+              {n}{critical > 0 && <> · <strong data-slot="detection-alerts-critical" className="text-severity-critical">{critical}</strong> critical</>}
+            </span>
+          )}
+          {n > 0 && (
+            <Button data-slot="detection-alerts-clear" variant="link" size="xs" type="button" onClick={clearAll} className="ml-auto h-auto px-0 text-muted-foreground hover:text-foreground">
+              Clear all
+            </Button>
+          )}
+        </div>
+        {n === 0 ? (
+          <div data-slot="detection-alerts-empty" className="flex flex-col items-center gap-2 px-4 py-8 text-center text-muted-foreground">
+            <Radar className="size-5" />
+            <p data-slot="detection-alerts-empty-title" className="text-sm">No new detections.</p>
+            <p data-slot="detection-alerts-empty-hint" className="text-2xs">New ones show here as cameras raise them.</p>
+          </div>
+        ) : (
+          <ul data-slot="detection-alerts-list" className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
+            {cards.map((d) => (
+              <li key={d.id} data-slot="detection-alerts-item"
+                className={cn("relative before:absolute before:inset-y-0 before:left-0 before:w-1", ALERT_EDGE[d.event.severity])}>
+                <ItemButton variant="plain"
+                  type="button"
+                  onClick={() => { setMenuOpen(false); dismiss(d.id); navigate(href(d.event.id)); }}
+                  aria-label={`Open ${d.event.typeLabel} on ${d.event.camera} in the Detection Feed`}
+                  className="block w-full items-stretch gap-0 py-3 pl-4 pr-10 text-left text-inherit hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                  <span data-slot="detection-alerts-item-head" className="flex items-center gap-2">
+                    <StatusBadge tone={d.event.severity} dot={false}>{ALERT_LABEL[d.event.severity]}</StatusBadge>
+                    <span data-slot="detection-alerts-item-title" className="min-w-0 truncate text-sm font-semibold text-foreground">{d.event.typeLabel}</span>
+                  </span>
+                  <span data-slot="detection-alerts-item-summary" className="mt-1.5 block truncate text-xs text-muted-foreground">{plainSummary(d.event.summary)}</span>
+                  <span data-slot="detection-alerts-item-meta" className="mt-1.5 flex items-center justify-between gap-2 text-2xs text-muted-foreground">
+                    <span data-slot="detection-alerts-item-where" className="truncate font-mono">{d.event.camera} · {d.event.areaDisplay} · {d.event.siteDisplay}</span>
+                    <span data-slot="detection-alerts-item-ago" className="shrink-0 font-mono">{agoLabel(d.at, now)}</span>
+                  </span>
+                </ItemButton>
+                <Button data-slot="detection-alerts-dismiss" variant="ghost" size="icon-xs"
+                  type="button"
+                  aria-label={`Dismiss ${d.event.typeLabel}`}
+                  onClick={() => dismiss(d.id)}
+                  className="absolute right-2 top-2 size-6 border-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div data-slot="detection-alerts-footer" className="flex-shrink-0 border-t border-border px-4 py-2">
+          <Button data-slot="detection-alerts-show-all" variant="link" size="xs" type="button" onClick={showAll} className="h-auto px-0 text-primary-ink">
+            {page?.showAllLabel ?? "Open the Detection Feed"}
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function NotificationsBell({ className }: NotificationsBellProps) {
   const [open, setOpen] = React.useState(false);
   const unreadCount = useNotificationsStore((s) => s.items.filter((n) => !n.read).length);
@@ -266,6 +420,7 @@ export function NotificationsBell({ className }: NotificationsBellProps) {
       {tucked.length > 0 && (
         <JobsIndicator jobs={tucked} />
       )}
+      <DetectionAlerts />
       <Button
         data-slot="notifications-bell"
         variant="ghost"

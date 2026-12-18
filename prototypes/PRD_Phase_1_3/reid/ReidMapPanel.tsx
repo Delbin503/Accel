@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, Building2, FolderPlus, Maximize2, MapPinned, Users, Video } from "lucide-react";
+import { Building2, FolderPlus, Maximize2, MapPinned, Users, Video } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
 import { Checkbox } from "@accel/ui/components/ui/checkbox";
 import { ItemButton } from "@accel/ui/components/ui/item";
@@ -16,11 +16,11 @@ import { carriedCaseId, carryCase } from "../../_shared/handoffCases";
 import { floorsOf, mapLabel, useReidMapsStore, type ReidMap } from "./reidMaps";
 import { BuildingView } from "./ReidBuildingView";
 import { TrackMap, type TrackedPerson } from "./ReidTracking";
-import { TRAIL_SEC, allTrackStates, nextCamera, personCounts, trackWhere, type TrackState } from "./weaponTracks";
+import { TRAIL_SEC, allTrackStates, nextCamera, personCounts, type TrackState } from "./weaponTracks";
 import { currentPrototype } from "../../_shared/protoRoutes";
 import { Tabs, TabsList, TabsTrigger } from "@accel/ui/components/ui/tabs";
 import { TraineeTag } from "./ReidDetections";
-import { activityLine } from "./personActivity";
+import { activityLine, fmtSec } from "./personActivity";
 import type { ReidPerson } from "./reidPeople";
 
 /* Re-ID map for the customizable dashboard — the same map Live Monitoring's
@@ -468,15 +468,14 @@ function WeaponList({ map, states, selectedIds, onToggle, onWatch }: {
       {states.map((st) => {
         const id = `${map.id}-${st.track.id}`;
         const on = selectedIds.includes(st.track.id);
-        const next = nextCamera(st);
         const threat = !st.track.weapon;
         return (
           <li key={st.track.id}
             className={cn(
-              "flex items-start gap-2.5 rounded-lg border px-2.5 py-2 transition-colors",
+              CARD,
               on
                 ? threat ? "border-severity-critical/50 bg-severity-critical/10" : "border-foreground/30 bg-muted"
-                : "border-border bg-card hover:border-primary/40"
+                : "border-border bg-background hover:border-primary/40"
             )}
           >
             <Checkbox id={id} checked={on} onCheckedChange={() => onToggle(st.track.id)} className="mt-0.5" aria-label={`Select ${st.track.id}`} />
@@ -487,17 +486,13 @@ function WeaponList({ map, states, selectedIds, onToggle, onWatch }: {
                   ? <StatusBadge tone="critical">Unregistered</StatusBadge>
                   : <StatusBadge tone="neutral" dot={false}>Registered</StatusBadge>}
               </span>
-              <span className="mt-0.5 block truncate text-xs text-foreground">
-                {threat ? "Carried by an unidentified person" : `${st.track.weapon}${st.track.holder ? ` · ${st.track.holder}` : ""}`}
+              {/* Same lines as the Tracking tab's cards: what it is · how long in view, then who has it. No camera names. */}
+              <span className="mt-1 block truncate text-xs text-foreground">
+                {st.track.weapon ?? "Unregistered weapon"}
+                <span className="text-muted-foreground"> · {viewLine(st)}</span>
               </span>
-              <span className="flex min-w-0 items-center gap-1 text-2xs text-muted-foreground">
-                <span className="truncate">{trackWhere(st)}</span>
-                {next && (
-                  <>
-                    <ArrowRight className="size-3 shrink-0" aria-label="heading to" />
-                    <span className="shrink-0">{next}</span>
-                  </>
-                )}
+              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                {threat ? "Carried by an unidentified person" : st.track.holder ? `Held by ${st.track.holder}` : "Holder not identified"}
               </span>
             </label>
             <Tooltip>
@@ -513,6 +508,15 @@ function WeaponList({ map, states, selectedIds, onToggle, onWatch }: {
       })}
     </ul>
   );
+}
+
+/* Cards match the Live Monitoring Tracking tab's: background fill, id + status, then two short lines. */
+const CARD = "flex items-start gap-2.5 rounded-lg border px-2.5 py-2 transition-colors";
+
+/** "in view 5 s" / "just in view" / "out of view 12 s" — no camera name. */
+function viewLine(st: TrackState) {
+  if (!st.cameraId) return `out of view ${fmtSec(st.sinceSec)}`;
+  return st.sinceSec < 1 ? "just in view" : `in view ${fmtSec(st.sinceSec)}`;
 }
 
 const SIDE_TAB = "h-auto rounded-none border-0 border-b-2 border-transparent -mb-px gap-1.5 py-2.5 font-semibold text-muted-foreground hover:text-foreground after:hidden data-[state=active]:border-primary data-[state=active]:text-foreground dark:group-data-[variant=line]/tabs-list:data-[state=active]:border-primary text-xs";
@@ -543,10 +547,7 @@ function PersonList({ people, states, now, selectedIds, onToggle, onWatch }: {
         const line = activityLine(p, now);
         return (
           <li key={p.id}
-            className={cn(
-              "flex items-start gap-2.5 rounded-lg border px-2.5 py-2 transition-colors",
-              on ? "border-info/50 bg-info/10" : "border-border bg-card hover:border-primary/40"
-            )}
+            className={cn(CARD, on ? "border-info/50 bg-info/10" : "border-border bg-background hover:border-primary/40")}
           >
             <Checkbox id={id} checked={on} onCheckedChange={() => onToggle(p)} className="mt-0.5" aria-label={`Follow ${p.trainee.label} on the map`} />
             <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
@@ -555,13 +556,20 @@ function PersonList({ people, states, now, selectedIds, onToggle, onWatch }: {
                 {p.status === "locked"
                   ? <StatusBadge tone="success">Locked</StatusBadge>
                   : <StatusBadge tone="warning">Searching</StatusBadge>}
+                {p.weaponTrackId && <span className="ml-auto shrink-0 font-mono text-2xs font-semibold text-muted-foreground">{p.weaponTrackId}</span>}
               </span>
-              <span className="mt-0.5 block truncate text-xs text-foreground">
-                {p.weaponTrackId
-                  ? <>Carrying <span className="font-mono font-semibold">{p.weaponTrackId}</span>{weapon ? ` · ${weapon.track.weapon ?? "unregistered"}` : ""}</>
-                  : "No weapon"}
+              {/* Same lines as the Tracking tab's People cards; no camera names. */}
+              <span className="mt-1 block truncate text-xs text-foreground">
+                {weapon ? (
+                  <>
+                    {weapon.track.weapon ?? "Unregistered weapon"}
+                    <span className="text-muted-foreground"> · {viewLine(weapon)}</span>
+                  </>
+                ) : (
+                  "No weapon"
+                )}
               </span>
-              <span className="block truncate text-2xs text-muted-foreground">{line.sentence} · {line.when}</span>
+              <span className="mt-0.5 block truncate text-xs text-muted-foreground">{line.short} · {line.when}</span>
             </label>
             <Tooltip>
               <TooltipTrigger asChild>

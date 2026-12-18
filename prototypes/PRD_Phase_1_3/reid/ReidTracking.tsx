@@ -555,6 +555,7 @@ export function TrackingPanel({
   now = 0,
   pinnedPersonId = null,
   onPinPerson,
+  mapOnly = false,
 }: {
   maps: ReidMap[];
   states: TrackState[];
@@ -569,6 +570,8 @@ export function TrackingPanel({
   now?: number;
   pinnedPersonId?: string | null;
   onPinPerson?: (personId: string) => void;
+  /** Just the Re-ID map, for the bottom of the side panel (RE-ID Update); no track lists. */
+  mapOnly?: boolean;
 }) {
   /* Both lists fold. Picking a weapon or person from elsewhere opens its list so its row can be seen. */
   const [weaponsOpen, setWeaponsOpen] = React.useState(true);
@@ -594,9 +597,9 @@ export function TrackingPanel({
   );
 
   return (
-    <div data-slot="tracking-panel" className="flex min-h-0 flex-1 flex-col">
+    <div data-slot="tracking-panel" className={cn("flex flex-col", mapOnly ? "flex-shrink-0" : "min-h-0 flex-1")}>
       {/* The mini map comes first and always stays in view. */}
-      <div data-slot="tracking-panel-list" className="flex-shrink-0 border-b border-border px-3 py-3">
+      <div data-slot="tracking-panel-list" className={cn("flex-shrink-0 border-border px-3 py-3", mapOnly ? "border-t" : "border-b")}>
         {/* The heading and the map picker share one row; the chevron folds the map below. */}
         <Collapsible data-slot="tracking-panel-map" open={mapOpen} onOpenChange={setMapOpen} className="space-y-2">
         <div className="flex items-center gap-2">
@@ -663,6 +666,7 @@ export function TrackingPanel({
       </div>
 
       {/* Weapon and person tracks scroll together under the map. */}
+      {!mapOnly && (
       <div data-slot="tracking-panel-tracks" className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
         <DetSection
           slot="tracking-panel-weapons"
@@ -710,6 +714,7 @@ export function TrackingPanel({
           </DetSection>
         )}
       </div>
+      )}
     </div>
   );
 }

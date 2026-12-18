@@ -2508,6 +2508,16 @@ function UploadStep({
       : "";
   const [confirmOpen, setConfirmOpen] = React.useState(false);
 
+  // Run stays off until everything on this page is filled in, zones included.
+  const missing = [
+    !analysisName.trim() && "an analysis name",
+    !uploadedFile && "a video",
+    !selectedVlmId && "an AI model",
+    zones.length === 0 && "at least one zone",
+  ].filter((m): m is string => !!m);
+  const missingText =
+    missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}` : missing[0];
+
   function handleRunClick() {
     if (depleted) {
       onOpenPurchase();
@@ -2673,10 +2683,15 @@ function UploadStep({
         ) : (
           <span className="text-xs text-muted-foreground/60">Upload a clip to see its cost</span>
         )}
-        <Button size="sm" onClick={handleRunClick} disabled={depleted} className="gap-1.5">
-          <Sparkles className="size-3.5" />
-          Run Analysis{runsLeftLabel}
-        </Button>
+        <div data-slot="run-cta" className="flex min-w-0 items-center gap-3">
+          {!depleted && missingText && (
+            <span className="truncate text-xs text-muted-foreground">Add {missingText} to run</span>
+          )}
+          <Button size="sm" onClick={handleRunClick} disabled={depleted || missing.length > 0} className="flex-shrink-0 gap-1.5">
+            <Sparkles className="size-3.5" />
+            Run Analysis{runsLeftLabel}
+          </Button>
+        </div>
       </div>
 
       <RunConfirmModal
