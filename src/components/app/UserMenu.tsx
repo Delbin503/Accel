@@ -7,6 +7,7 @@ import {
   Crown,
   Eye,
   Info,
+  LogIn,
   LogOut,
   Settings,
   ShieldCheck,
@@ -20,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "@accel/ui/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@accel/ui/components/shared/ConfirmDialog";
+import { Button } from "@accel/ui/components/ui/button";
 import { cn } from "@accel/ui/lib/utils";
 import { useAuthStore, type UserRole } from "@/stores/useAuthStore";
 
@@ -64,7 +66,16 @@ export function UserMenu({ className }: UserMenuProps) {
   const navigate = useNavigate();
   const [signOutOpen, setSignOutOpen] = React.useState(false);
 
-  if (!user) return null;
+  /* Signed out (e.g. after "Sign out", then back to a page): keep the corner
+     filled with a way back in rather than leaving it empty. */
+  if (!user) {
+    return (
+      <Button data-slot="user-menu-sign-in" variant="outline" size="sm" onClick={() => navigate("/signin")} className={cn("gap-1.5", className)}>
+        <LogIn className="size-4" />
+        Sign in
+      </Button>
+    );
+  }
 
   function go(path: string) {
     navigate(path);
