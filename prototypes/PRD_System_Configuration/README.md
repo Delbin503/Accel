@@ -23,7 +23,7 @@ a dirty-state Save bar, and the real controls for each area:
 | **Detection Engine** | Confidence thresholds, models |
 | **Camera Defaults** | RTSP, codec, frame rate, and the weekly Recording Schedule per site (merged from Phase 1.3) |
 | **NVR Defaults** | Channel cleanup, storage warnings |
-| **Notifications** | Default delivery channels |
+| **Notifications** | Default delivery channels, and which detection severities pop up on Live Monitoring |
 | **Integrations** | Webhooks, SSO, third-party |
 | **Security** | Auth policy & audit |
 

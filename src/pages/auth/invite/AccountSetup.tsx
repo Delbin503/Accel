@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Eye, EyeOff, CircleAlert, CircleUser } from "lucide-react";
+import { Eye, EyeOff, CircleAlert, CircleUser, Check } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
 import { Checkbox } from "@accel/ui/components/ui/checkbox";
 import { Input } from "@accel/ui/components/ui/input";
@@ -8,7 +8,7 @@ import { cn } from "@accel/ui/lib/utils";
 import { AccelMark } from "./AccelMark";
 import { roleLabel, type InviteContext } from "./shared";
 import { PhoneField } from "@accel/ui/components/shared/PhoneField";
-import { DEFAULT_DIAL_CODE } from "@accel/ui/lib/dialCodes";
+import { DEFAULT_DIAL_CODE, phoneNumberError } from "@accel/ui/lib/dialCodes";
 
 export interface AccountProfile {
   firstName: string;
@@ -92,7 +92,9 @@ export function AccountSetup({
   const lastNameValid = lastName.trim().length >= 1;
   const strength = passwordStrength(password);
 
-  const canSubmit = firstNameValid && lastNameValid && departments.length > 0 && pwLongEnough && pwMatches && agreed;
+  /* An incomplete phone number blocks setup; an empty one is fine (phone is optional). */
+  const phoneValid = !phoneNumberError(dialCode, phoneNumber);
+  const canSubmit = firstNameValid && lastNameValid && departments.length > 0 && phoneValid && pwLongEnough && pwMatches && agreed;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -245,13 +247,20 @@ export function AccountSetup({
             onChange={(e) => setConfirm(e.target.value)}
             placeholder="Re-enter your password"
             autoComplete="new-password"
-            className={cn(inputClass, confirm.length > 0 && !pwMatches && "border-severity-critical")}
+            className={cn(inputClass, confirm.length > 0 && !pwMatches && !password.startsWith(confirm) && "border-severity-critical")}
           />
-          {confirm.length > 0 && !pwMatches && (
-            <p className="mt-1 flex items-center gap-1 text-2xs text-severity-critical">
-              <CircleAlert className="size-3" /> Passwords don't match.
-            </p>
-          )}
+          {/* Says so as soon as the two agree; flags a mismatch once it can't be a prefix still being typed. */}
+          <div data-slot="account-setup-password-match" aria-live="polite">
+            {pwMatches ? (
+              <p className="mt-1 flex items-center gap-1 text-2xs font-semibold uppercase tracking-wider text-success">
+                <Check className="size-3" strokeWidth={3} /> Passwords match
+              </p>
+            ) : confirm.length > 0 && !password.startsWith(confirm) && (
+              <p className="mt-1 flex items-center gap-1 text-2xs text-severity-critical">
+                <CircleAlert className="size-3" /> Passwords don't match.
+              </p>
+            )}
+          </div>
         </div>
 
         {/* Terms agreement */}

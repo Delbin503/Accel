@@ -94,7 +94,7 @@ const TEMPLATES: Template[] = [
     priority: "P1",
     whenSent: "At login, when two-factor authentication is enabled.",
     audience: "The user signing in.",
-    mergeTags: ["{{firstName}}", "{{code}}", "{{expiryMinutes}}", "{{device}}", "{{location}}", "{{time}}", "{{supportEmail}}", "{{webviewUrl}}"],
+    mergeTags: ["{{firstName}}", "{{code}}", "{{expiryMinutes}}", "{{requestIp}}", "{{requestedAt}}", "{{supportEmail}}"],
     file: "templates/signin-code.html",
     html: signinCodeHtml,
   },
@@ -107,7 +107,7 @@ const TEMPLATES: Template[] = [
     priority: "P1",
     whenSent: "When a user requests a password reset. Delivers a verification code (not a link) to enter.",
     audience: "The user who requested the reset.",
-    mergeTags: ["{{firstName}}", "{{code}}", "{{expiryMinutes}}", "{{requestedFrom}}", "{{supportEmail}}", "{{webviewUrl}}"],
+    mergeTags: ["{{firstName}}", "{{code}}", "{{expiryMinutes}}", "{{requestIp}}", "{{supportEmail}}"],
     file: "templates/password-reset-request.html",
     html: passwordResetHtml,
   },
@@ -585,7 +585,7 @@ function App() {
     <ThemeProvider defaultTheme="dark">
       <div className="min-h-screen w-full bg-background text-foreground">
         {/* Confirms an answer given on the Accept ownership landing. */}
-        <Toaster position="top-right" theme="dark" />
+        <Toaster position="top-right" theme="dark" closeButton />
         {/* Header */}
         <header className="sticky top-0 z-10 border-b border-border bg-background/85 backdrop-blur-sm">
           <div className="mx-auto flex max-w-6xl flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">

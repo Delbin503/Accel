@@ -1,6 +1,7 @@
 import * as React from "react";
-import { Play, Settings, Sparkles, ChevronDown, ChevronUp } from "lucide-react";
+import { Play, Settings, Sparkles, ChevronDown, ChevronUp, Download, FolderPlus, Link2 } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import {
   DetailDrawer,
   DetailDrawerBody,
@@ -466,9 +467,57 @@ interface EventDrawerProps {
   onClose: () => void;
   onEscalate: () => void;
   onDismiss: () => void;
+  /** When set, Escalate and Link are merged into an "Update Case" menu. */
+  onLink?: () => void;
+  /** When set, the footer shows an "Export Clip" action. */
+  onExportClip?: () => void;
 }
 
-export function EventDrawer({ event, open, onClose, onEscalate, onDismiss }: EventDrawerProps) {
+/* ── Update Case menu ──────────────────────────────────────────────────
+   Same build as the case drawer's "Update Case" menu: a popover opening
+   upward, uppercase group labels, and plain item rows. A popover is
+   non-modal, so choosing an item can close the drawer and open the case
+   modal without leaving the page's pointer events locked. */
+
+function UpdateCaseMenu({ canLink, onEscalate, onLink, onExportClip }: {
+  canLink: boolean;
+  onEscalate: () => void;
+  onLink: () => void;
+  onExportClip?: () => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const item = (icon: React.ReactNode, label: string, handler: () => void) => (
+    <ItemButton variant="plain" onClick={() => { setOpen(false); handler(); }}
+      className="gap-2.5 rounded-md px-3 py-2 text-base text-foreground transition-colors hover:bg-muted">
+      {icon}
+      {label}
+    </ItemButton>
+  );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" className="gap-1.5 text-sm">
+          Update Case
+          <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent data-slot="event-drawer-update-case-menu" align="start" side="top" className="w-52 p-1.5">
+        <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Case</div>
+        {item(<FolderPlus className="size-3.5" />, "Escalate New Case", onEscalate)}
+        {canLink && item(<Link2 className="size-3.5" />, "Link Existing Case", onLink)}
+        {onExportClip && (
+          <>
+            <div className="my-1.5 border-t border-border" />
+            <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Clip</div>
+            {item(<Download className="size-3.5" />, "Export Clip", onExportClip)}
+          </>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export function EventDrawer({ event, open, onClose, onEscalate, onDismiss, onLink, onExportClip }: EventDrawerProps) {
   const [viewEntity, setViewEntity] = React.useState<AnyEntity | null>(null);
 
   // Close the entity sub-drawer when a different event is shown (adjusted
@@ -587,6 +636,13 @@ export function EventDrawer({ event, open, onClose, onEscalate, onDismiss }: Eve
             <Button variant="outline" size="sm">
               View {event.caseId} →
             </Button>
+          ) : onLink ? (
+            <UpdateCaseMenu
+              canLink={event.status !== "escalated"}
+              onEscalate={() => { onClose(); onEscalate(); }}
+              onLink={() => { onClose(); onLink(); }}
+              onExportClip={onExportClip}
+            />
           ) : (
             <Button
               size="sm"
@@ -598,13 +654,20 @@ export function EventDrawer({ event, open, onClose, onEscalate, onDismiss }: Eve
               Escalate New Case
             </Button>
           )}
-          {event.status !== "escalated" && (
+          {!onLink && event.status !== "escalated" && (
             <Button
               variant="outline"
               size="sm"
               onClick={() => {}}
             >
               Link Existing Case
+            </Button>
+          )}
+          {/* With the Update Case menu, Export Clip lives inside it. */}
+          {onExportClip && !onLink && (
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={onExportClip}>
+              <Download className="size-3.5" />
+              Export Clip
             </Button>
           )}
         </DetailDrawerFooterStart>

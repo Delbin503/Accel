@@ -64,6 +64,7 @@ import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
 import { PRINT_CALLOUT, PRINT_NEUTRAL, PRINT_SEVERITY, PRINT_TONE, type PrintTone } from "@accel/ui/lib/tokens";
 import { ItemButton } from "@accel/ui/components/ui/item";
 import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
+import { LinkedRecordSourcesContext } from "@/pages/incident-cases/linkedRecords";
 
 /* ── Linked incident thumbnail ───────────────────────────────────────────── */
 
@@ -1255,7 +1256,7 @@ interface UpdateCaseMenuProps {
   onReassign: () => void;
   onLinkIncidents: () => void;
   onEditCase: () => void;
-  onDeleteCase: () => void;
+  onExportPdf: () => void;
 }
 
 function UpdateCaseMenu({
@@ -1264,7 +1265,7 @@ function UpdateCaseMenu({
   onReassign,
   onLinkIncidents,
   onEditCase,
-  onDeleteCase,
+  onExportPdf,
 }: UpdateCaseMenuProps) {
   const [open, setOpen] = React.useState(false);
 
@@ -1332,7 +1333,7 @@ function UpdateCaseMenu({
           Case
         </div>
         {item(<Pencil className="size-3.5" />, "Edit Case", onEditCase)}
-        {item(<Trash2 className="size-3.5" />, "Delete Case", onDeleteCase, true)}
+        {item(<FileDown className="size-3.5" />, "Export PDF", onExportPdf)}
       </PopoverContent>
     </Popover>
   );
@@ -1340,9 +1341,14 @@ function UpdateCaseMenu({
 
 /* ── Case Drawer ─────────────────────────────────────────────────────────── */
 
+/** A drawer dialog to open along with the case (from the table row's ⋯ menu). */
+export type CaseAction = "status" | "reassign" | "link" | "edit" | "delete";
+
 interface CaseDrawerProps {
   caseId: string | null;
   onClose: () => void;
+  /** Open this dialog as soon as the case is shown. */
+  initialAction?: CaseAction | null;
   /** Prototype hook — forces the drawer's data-state (loading / error). */
   forcedState?: "normal" | "loading" | "empty" | "error";
   onRetry?: () => void;
@@ -1370,7 +1376,7 @@ function CaseDrawerSkeleton() {
   );
 }
 
-export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }: CaseDrawerProps) {
+export function CaseDrawer({ caseId, onClose, initialAction = null, forcedState = "normal", onRetry }: CaseDrawerProps) {
   const { cases, updateStatus, reassign, linkEvents, editCase, deleteCase } =
     useIncidentCasesStore();
   const caseData = caseId ? (cases.find((c) => c.id === caseId) ?? null) : null;
@@ -1394,11 +1400,11 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
     setPrevCaseId(caseId);
     setAreaFilter("all");
     setCameraFilter("all");
-    setStatusModal(false);
-    setReassignModal(false);
-    setLinkModal(false);
-    setEditModal(false);
-    setDeleteModal(false);
+    setStatusModal(initialAction === "status");
+    setReassignModal(initialAction === "reassign");
+    setLinkModal(initialAction === "link");
+    setEditModal(initialAction === "edit");
+    setDeleteModal(initialAction === "delete");
     setViewEvent(null);
     setViewEntity(null);
   }
@@ -1473,9 +1479,16 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
     toast.success("Case deleted", { description: `${id} has been permanently removed.` });
   }
 
-  const unresolvedIds = caseData
+  /* Linked ids that are other record kinds (e.g. DIP situations) get their own
+     section; whatever is left over is "pending sync". */
+  const linkedSources = React.useContext(LinkedRecordSourcesContext);
+  const nonEventIds = caseData
     ? caseData.incidentIds.filter((id) => !MOCK_EVENTS.find((e) => e.id === id))
     : [];
+  const linkedRecordGroups = linkedSources
+    .map((source) => ({ source, ids: nonEventIds.filter(source.match) }))
+    .filter((g) => g.ids.length > 0);
+  const unresolvedIds = nonEventIds.filter((id) => !linkedSources.some((s) => s.match(id)));
 
   return (
     <>
@@ -1582,6 +1595,17 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
               </DetailDrawerSection>
             )}
 
+            {/* Other linked records — e.g. the DIP situation the case was raised from */}
+            {linkedRecordGroups.map(({ source, ids }) => (
+              <DetailDrawerSection key={source.slot} data-slot={source.slot} title={source.title}>
+                <div className="space-y-2">
+                  {ids.map((id) => (
+                    <React.Fragment key={id}>{source.render(id)}</React.Fragment>
+                  ))}
+                </div>
+              </DetailDrawerSection>
+            ))}
+
             {/* Linked Incidents */}
             <DetailDrawerSection
               data-slot="case-drawer-linked-incidents"
@@ -1610,9 +1634,9 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
               }
             >
               {allLinkedEvents.length > 0 && (
-                <div className="mb-3 flex flex-wrap items-center gap-2">
+                <div className="mb-3 grid grid-cols-2 items-center gap-2">
                   <Select value={areaFilter} onValueChange={(v) => setAreaFilter(v)}>
-                    <SelectTrigger className="h-7 w-full text-xs">
+                    <SelectTrigger className="h-7 w-full text-xs" aria-label="Filter by area">
                       <SelectValue placeholder="All areas" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1625,7 +1649,7 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
                     </SelectContent>
                   </Select>
                   <Select value={cameraFilter} onValueChange={(v) => setCameraFilter(v)}>
-                    <SelectTrigger className="h-7 w-full text-xs">
+                    <SelectTrigger className="h-7 w-full text-xs" aria-label="Filter by camera">
                       <SelectValue placeholder="All cameras" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1637,7 +1661,7 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
                       ))}
                     </SelectContent>
                   </Select>
-                  <span className="text-xs text-muted-foreground">
+                  <span className="col-span-2 text-xs text-muted-foreground">
                     Click a card to view event details
                   </span>
                 </div>
@@ -1708,17 +1732,18 @@ export function CaseDrawer({ caseId, onClose, forcedState = "normal", onRetry }:
                 onReassign={() => setReassignModal(true)}
                 onLinkIncidents={() => setLinkModal(true)}
                 onEditCase={() => setEditModal(true)}
-                onDeleteCase={() => setDeleteModal(true)}
+                onExportPdf={() => handleExportPDF(caseData, allLinkedEvents)}
               />
             </DetailDrawerFooterStart>
+            {/* Destructive action sits apart from the menu, bottom right. */}
             <Button
               variant="outline"
               size="sm"
-              className="gap-1.5 text-sm"
-              onClick={() => handleExportPDF(caseData, allLinkedEvents)}
+              className="gap-1.5 border-severity-critical/40 text-sm text-severity-critical hover:bg-severity-critical/10"
+              onClick={() => setDeleteModal(true)}
             >
-              <FileDown className="size-3.5" />
-              Export PDF
+              <Trash2 className="size-3.5" />
+              Delete Case
             </Button>
           </DetailDrawerFooter>
         )}

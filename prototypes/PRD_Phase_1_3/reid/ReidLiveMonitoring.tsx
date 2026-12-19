@@ -8,19 +8,19 @@
 import * as React from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   Check,
   CheckSquare,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Crosshair,
   LayoutGrid,
   MapPin,
   PanelRightClose,
   PanelRightOpen,
+  Map as MapIcon,
   Pause,
   Play,
-  Radar,
   Radio,
   RotateCcw,
   RotateCw,
@@ -55,10 +55,12 @@ import {
 import { ScrubTrack, ZoomSurface } from "@accel/ui/components/shared/PlaybackControls";
 import { CameraFrameLayer, CameraPlayerModal, OfflineFrameLayer, TilePlayerBar } from "../cameraPlayer";
 import { FloatingBar } from "@accel/ui/components/shared/FloatingBar";
-import { mapForCamera, mapLabel, useReidMapsStore } from "./reidMaps";
+import { mapForCamera, useReidMapsStore } from "./reidMaps";
 import { allTrackStates, type TrackState } from "./weaponTracks";
-import { MapExpandModal, TrackingPanel, WeaponBadges } from "./ReidTracking";
-import { DetectionCardStack, DetectionsPanel } from "./ReidDetections";
+import { TrackingPanel, WeaponBadges } from "./ReidTracking";
+import { ReidMapModal } from "./ReidMapPanel";
+import { DetectionsPanel, ReidTrackingLists, type ReidDetections } from "./ReidDetections";
+import { reidPeople, unattendedWeapons, weaponAssociations } from "./reidPeople";
 import { feedDrawerPath, useLiveDetectionsStore, type LiveDetection } from "./liveDetections";
 import { ItemButton } from "@accel/ui/components/ui/item";
 
@@ -357,6 +359,7 @@ type PanelTab = "cameras" | "tracking" | "detections";
 
 function SidePanel({
   cameras, activeId, onActivate, tab, setTab, showTracking, showCameras, panelName, trackCount, trackingPanel, detectionCount, detectionsPanel,
+  detectionsLabel = "Detections", slideIn = false, footer,
   checkedIds, onToggleCheck, pbFor, setPb, now, badgesFor,
 }: {
   cameras: CameraData[];
@@ -373,6 +376,12 @@ function SidePanel({
   trackingPanel: React.ReactNode;
   detectionCount: number;
   detectionsPanel: React.ReactNode;
+  /** The detections tab's name — "Activity log" on the RE-ID Update page. */
+  detectionsLabel?: string;
+  /** Slides in from the right when it opens (the split layout). */
+  slideIn?: boolean;
+  /** Pinned under both tabs' content — the Re-ID map on RE-ID Update. */
+  footer?: React.ReactNode;
   checkedIds: string[];
   onToggleCheck: (id: string) => void;
   pbFor: (id: string) => PlaybackState;
@@ -400,7 +409,13 @@ function SidePanel({
   return (
     /* On desktop the panel is laid over its grid cell, so the wall alone sets the
        row's height and the panel's list scrolls inside it — the two end flush. */
-    <div data-slot="side-panel" className="relative lg:min-h-[420px]">
+    <div
+      data-slot="side-panel"
+      className={cn(
+        "relative lg:min-h-[420px]",
+        slideIn && "animate-in fade-in-0 slide-in-from-right-8 duration-[var(--duration-normal)] ease-emphasized"
+      )}
+    >
       <aside
         aria-label={panelName}
         className="flex max-h-[80vh] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card lg:absolute lg:inset-0 lg:max-h-none"
@@ -415,8 +430,8 @@ function SidePanel({
               className="h-auto rounded-none border-0 border-b-2 border-transparent -mb-px gap-1.5 py-2.5 font-semibold text-muted-foreground hover:text-foreground after:hidden data-[state=active]:border-primary data-[state=active]:text-foreground dark:group-data-[variant=line]/tabs-list:data-[state=active]:border-primary text-xs"
             >
               {t === "cameras" && "Cameras"}
-              {t === "tracking" && <><Crosshair className="size-3.5" /> Tracking</>}
-              {t === "detections" && <><Radar className="size-3.5" /> Detections</>}
+              {t === "tracking" && "Tracking"}
+              {t === "detections" && detectionsLabel}
               {t === "tracking" && trackCount > 0 && (
                 <span className="rounded-full bg-severity-critical/15 px-1.5 text-3xs font-bold text-severity-critical">{trackCount}</span>
               )}
@@ -430,7 +445,7 @@ function SidePanel({
         ) : (
           /* One tab is not a choice — it is just the panel's heading. */
           <div className="flex flex-shrink-0 items-center gap-1.5 border-b border-border px-3 py-2.5 text-xs font-semibold text-foreground">
-            <Radar className="size-3.5 text-muted-foreground" /> Detections
+            {detectionsLabel}
             {detectionCount > 0 && (
               <span className="rounded-full bg-warning/15 px-1.5 text-3xs font-bold text-warning">{detectionCount}</span>
             )}
@@ -438,7 +453,7 @@ function SidePanel({
         )}
 
         {tab === "tracking" ? (
-          <div className="flex min-h-0 flex-1 flex-col pt-3">{trackingPanel}</div>
+          <div className="flex min-h-0 flex-1 flex-col">{trackingPanel}</div>
         ) : tab === "detections" ? (
           detectionsPanel
         ) : (
@@ -518,6 +533,7 @@ function SidePanel({
           onPb={(next) => expanded && setPb(expanded.id, next)}
           now={now}
         />
+        {footer}
       </aside>
     </div>
   );
@@ -536,27 +552,13 @@ function SyncGrid({
 }) {
   const [expandedId, setExpandedId] = React.useState<string | null>(null);
   const expanded = cameras.find((c) => c.id === expandedId) ?? null;
-  const cols = cameras.length === 1 ? 1 : cameras.length <= 4 ? 2 : 3;
+  // Same tile size as the normal camera wall: up to four across.
+  const cols = Math.min(4, Math.max(2, cameras.length));
   return (
-    <div data-slot="sync-grid" className="min-h-full rounded-xl border border-primary/40 bg-card p-4">
-      <div data-slot="sync-grid-header" className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-base font-semibold text-foreground">
-            Synchronised playback · {cameras.length} camera{cameras.length === 1 ? "" : "s"}
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Every channel moves together — scrubbing and speed apply to all of them at once.
-          </p>
-        </div>
-        <span className={cn(
-          "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-2xs font-semibold",
-          pb.offsetSec <= 0 ? "border-severity-critical/40 bg-severity-critical/10 text-severity-critical" : "border-warning/30 bg-warning/10 text-warning"
-        )}>
-          <span className={cn("size-1.5 rounded-full", pb.offsetSec <= 0 ? "animate-pulse bg-severity-critical" : "bg-warning")} />
-          {pb.offsetSec <= 0 ? "LIVE" : `−${fmtOffset(pb.offsetSec)} · ${timestampAt(now, pb.offsetSec)}`}
-        </span>
-      </div>
-      <div data-slot="sync-grid-tiles" className="grid gap-2.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+    /* Sits in the same card frame as the normal wall; bottom padding keeps the
+       last row clear of the floating playback bar. */
+    <div data-slot="sync-grid" className="pb-32">
+      <div data-slot="sync-grid-tiles" className="grid gap-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {cameras.map((c) => (
           <CameraTile
             key={c.id}
@@ -615,105 +617,111 @@ function SelectionBar({ count, onClear, onOpenPlayback }: { count: number; onCle
   );
 }
 
+/** The shared transport for synchronised playback — one quiet bar: the
+ *  timeline on top, then where it is (left), play controls (centre), and
+ *  speed / sound / Go live (right). Leaving playback is the header's Go Back. */
 function SyncPlaybackBar({
-  count, pb, onChange, now, onExit,
+  count, pb, onChange, now,
 }: {
   count: number;
   pb: PlaybackState;
   onChange: (next: Partial<PlaybackState>) => void;
   now: Date;
-  onExit: () => void;
 }) {
   const live = pb.offsetSec <= 0;
+  const cams = `${count} camera${count === 1 ? "" : "s"}`;
   return (
-    <FloatingBar className="rounded-xl border border-primary bg-card px-4 py-3 shadow-[0_16px_48px_hsl(var(--primary)/0.25)]">
-      {/* Shared timeline */}
-      <div data-slot="sync-playback-bar-timeline" className="flex items-center gap-3">
-        <span className="shrink-0 font-mono text-2xs text-muted-foreground">−06:00:00</span>
-        <div className="flex-1 rounded-md bg-media px-2 py-2">
-          <ScrubTrack offsetSec={pb.offsetSec} onChange={(v) => onChange({ offsetSec: v })} now={now} label="Synchronised playback position" />
+    <FloatingBar className="rounded-xl border border-border bg-card px-4 pb-3 pt-3 shadow-floating">
+      {/* Shared timeline — 6 hours back to now */}
+      <div data-slot="sync-playback-bar-timeline">
+        <ScrubTrack
+          offsetSec={pb.offsetSec}
+          onChange={(v) => onChange({ offsetSec: v })}
+          now={now}
+          label="Synchronised playback position"
+          className="[&_[data-slot=scrub-track-buffer]]:bg-muted [&_[data-slot=scrub-track-playhead]]:scale-100 [&_[data-slot=scrub-track-playhead]]:bg-primary [&_[data-slot=scrub-track-progress]]:bg-primary"
+        />
+        <div className="mt-0.5 flex justify-between font-mono text-3xs text-muted-foreground">
+          <span>−6h</span>
+          <span>Now</span>
         </div>
-        <span className="shrink-0 font-mono text-2xs text-muted-foreground">LIVE</span>
       </div>
 
-      <div data-slot="sync-playback-bar-controls" className="mt-2.5 flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2">
-          <div className="flex size-7 items-center justify-center rounded-lg bg-primary-fill text-primary-foreground">
-            <SlidersHorizontal className="size-3.5" />
-          </div>
-          <div className="leading-tight">
-            <p className="text-base font-semibold text-foreground">{count} camera{count > 1 ? "s" : ""} in sync</p>
-            <p className="font-mono text-2xs text-muted-foreground">
-              {live ? "At the live edge" : `−${fmtOffset(pb.offsetSec)} · ${timestampAt(now, pb.offsetSec)}`}
-            </p>
-          </div>
+      <div data-slot="sync-playback-bar-controls" className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+        {/* Where the shared timeline is */}
+        <div data-slot="sync-playback-bar-position" className="flex min-w-0 items-center gap-2">
+          {live ? (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-severity-critical/10 px-2 py-0.5 font-mono text-2xs font-semibold text-severity-critical">
+              <span className="size-1.5 animate-pulse rounded-full bg-severity-critical" />
+              LIVE
+            </span>
+          ) : (
+            <span className="shrink-0 rounded-md bg-warning/10 px-2 py-0.5 font-mono text-2xs font-semibold text-warning">
+              −{fmtOffset(pb.offsetSec)}
+            </span>
+          )}
+          <span className="truncate text-sm text-muted-foreground">
+            {live ? `${cams} in sync` : `${timestampAt(now, pb.offsetSec)} · ${cams}`}
+          </span>
         </div>
 
         {/* Transport */}
-        <div className="flex items-center gap-1">
+        <div data-slot="sync-playback-bar-transport" className="flex items-center gap-1">
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="Back 30 seconds"
-                onClick={() => onChange({ offsetSec: Math.min(BUFFER_SEC, pb.offsetSec + 30) })}
-                className="flex size-8 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-muted">
-                <RotateCcw className="size-3.5" />
+              <Button variant="ghost" size="icon-sm" aria-label="Back 30 seconds"
+                onClick={() => onChange({ offsetSec: Math.min(BUFFER_SEC, pb.offsetSec + 30) })}>
+                <RotateCcw className="size-4" />
               </Button>
             </TooltipTrigger>
             <TooltipContent>Back 30s</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label={pb.playing ? "Pause all" : "Play all"}
-                onClick={() => onChange({ playing: !pb.playing })}
-                className="flex size-8 items-center justify-center rounded-md border border-primary bg-primary-fill text-primary-foreground hover:opacity-90">
-                {pb.playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+              <Button size="icon" className="rounded-full" aria-label={pb.playing ? "Pause all" : "Play all"}
+                onClick={() => onChange({ playing: !pb.playing })}>
+                {pb.playing ? <Pause className="size-4" /> : <Play className="size-4" />}
               </Button>
             </TooltipTrigger>
             <TooltipContent>{pb.playing ? "Pause all" : "Play all"}</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="Forward 30 seconds" disabled={live}
-                onClick={() => onChange({ offsetSec: Math.max(0, pb.offsetSec - 30) })}
-                className="flex size-8 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-muted disabled:opacity-40">
-                <RotateCw className="size-3.5" />
+              <Button variant="ghost" size="icon-sm" aria-label="Forward 30 seconds" disabled={live}
+                onClick={() => onChange({ offsetSec: Math.max(0, pb.offsetSec - 30) })}>
+                <RotateCw className="size-4" />
               </Button>
             </TooltipTrigger>
             <TooltipContent>Forward 30s</TooltipContent>
           </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label={pb.muted ? "Unmute" : "Mute"}
-                onClick={() => onChange({ muted: !pb.muted })}
-                className="flex size-8 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-muted">
-                {pb.muted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{pb.muted ? "Unmute" : "Mute"}</TooltipContent>
-          </Tooltip>
         </div>
 
-        {/* Speed — zoom stays per-tile, since each operator frames their own area. */}
-        <div className="flex items-center gap-1.5">
-          <label className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Speed</label>
+        {/* Speed (zoom stays per tile), sound, back to live */}
+        <div data-slot="sync-playback-bar-options" className="flex items-center justify-end gap-1">
           <Select value={String(pb.speed)} onValueChange={(v) => onChange({ speed: Number(v) })}>
-            <SelectTrigger className="h-8 w-auto" aria-label="Playback speed"><SelectValue /></SelectTrigger>
+            <SelectTrigger size="sm" className="w-[4.5rem] border-transparent bg-transparent font-mono text-xs shadow-none hover:bg-muted dark:bg-transparent dark:hover:bg-muted" aria-label="Playback speed">
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               {SPEEDS.map((s) => <SelectItem key={s} value={String(s)}>{s}×</SelectItem>)}
             </SelectContent>
           </Select>
-        </div>
-
-        <div className="ml-auto flex items-center gap-1.5">
-          <Button variant="outline" size="sm" className="gap-1.5" disabled={live}
-            onClick={() => onChange({ offsetSec: 0, playing: true, speed: 1 })}>
-            <Radio className="size-3.5" />
-            Go live
-          </Button>
-          <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={onExit}>
-            <X className="size-3.5" />
-            Exit playback
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label={pb.muted ? "Unmute" : "Mute"}
+                onClick={() => onChange({ muted: !pb.muted })}>
+                {pb.muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{pb.muted ? "Unmute" : "Mute"}</TooltipContent>
+          </Tooltip>
+          {!live && (
+            <Button variant="outline" size="sm" className="ml-1 gap-1.5"
+              onClick={() => onChange({ offsetSec: 0, playing: true, speed: 1 })}>
+              <Radio className="size-3.5" />
+              Go live
+            </Button>
+          )}
         </div>
       </div>
     </FloatingBar>
@@ -792,6 +800,7 @@ export function ReidLiveMonitoring({
   tracking = true,
   camerasTab = false,
   detectionHref = feedDrawerPath,
+  reidUpdate = false,
 }: {
   /** Reports how many cameras are selected, so a host page can keep clear of the selection bar. */
   onSelectionChange?: (count: number) => void;
@@ -809,6 +818,12 @@ export function ReidLiveMonitoring({
   camerasTab?: boolean;
   /** Where a detection's details open. Defaults to the Re-ID module's Detection Feed. */
   detectionHref?: (eventId: string) => string;
+  /**
+   * The Re-ID update (its own "RE-ID Update" prototype): People (Trainee 01…),
+   * Weapon association and Weapon unattended in the Detections tab, and Active
+   * person tracks in the Tracking tab. Off, Phase 1.3.3 keeps weapon tracking only.
+   */
+  reidUpdate?: boolean;
 } = {}) {
   const navigate = useNavigate();
   const allCameras = useCamerasStore((s) => s.cameras);
@@ -821,6 +836,8 @@ export function ReidLiveMonitoring({
   const [page, setPage] = React.useState(1);
   /** The Cameras & Tracking panel on the right — the wall reflows around it. */
   const [panelOpen, setPanelOpen] = React.useState(false);
+  /* RE-ID Update: the Re-ID map sits under the panel's tabs, switched on and off from the title row. */
+  const [mapShown, setMapShown] = React.useState(true);
   /** The tab the panel opens on, and falls back to. */
   const homeTab: PanelTab = camerasTab ? "cameras" : "detections";
   const [panelTab, setPanelTab] = React.useState<PanelTab>(homeTab);
@@ -840,35 +857,9 @@ export function ReidLiveMonitoring({
     return () => clearInterval(i);
   }, []);
 
-  /* ── Live detections — the Detections tab and the corner card stack ── */
+  /* ── Live detections — raised app-wide by the top bar's alerts button; listed in the Detections tab ── */
   const detections = useLiveDetectionsStore((s) => s.detections);
-  const cardIds = useLiveDetectionsStore((s) => s.cardIds);
-  const raiseDetection = useLiveDetectionsStore((s) => s.raise);
   const dismissCard = useLiveDetectionsStore((s) => s.dismissCard);
-  const clearCards = useLiveDetectionsStore((s) => s.clearCards);
-  /* Corner cards are for when the side panel is closed — they also show over
-     the expanded camera view. With the panel open its Detections tab is the
-     notification, so new detections are listed there without a card. */
-  const feedRef = React.useRef<{ onlineIds: string[]; quiet: boolean }>({ onlineIds: [], quiet: false });
-  React.useEffect(() => {
-    feedRef.current = {
-      onlineIds: allCameras.filter((c) => c.status === "online").map((c) => c.id),
-      quiet: panelOpen,
-    };
-  });
-  /* Simulated feed: the first detection lands shortly after the wall opens, then one every 8s. */
-  React.useEffect(() => {
-    const raise = () => raiseDetection(feedRef.current.onlineIds, feedRef.current.quiet);
-    const first = window.setTimeout(raise, 2500);
-    const tick = window.setInterval(raise, 8000);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(tick);
-    };
-  }, [raiseDetection]);
-  const cards = cardIds
-    .map((id) => detections.find((d) => d.id === id))
-    .filter((d): d is LiveDetection => !!d);
   /** Opens the event's details drawer in the Detection Feed; its card has done its job. */
   function openDetection(d: LiveDetection) {
     dismissCard(d.id);
@@ -885,6 +876,8 @@ export function ReidLiveMonitoring({
   /** A map picked from the Tracking tab's list. */
   const [manualMapId, setManualMapId] = React.useState<string | null>(null);
   const [mapOpen, setMapOpen] = React.useState(false);
+  /* Weapons selected in the enlarged map — it opens with the followed weapon selected. */
+  const [mapSelectedIds, setMapSelectedIds] = React.useState<string[]>([]);
   const mapsRef = React.useRef(maps);
   React.useEffect(() => {
     mapsRef.current = maps;
@@ -895,26 +888,29 @@ export function ReidLiveMonitoring({
   }, []);
 
   const focusState = trackStates.find((x) => x.track.id === focusId) ?? null;
-  /* While a weapon is highlighted, the camera it's in is the active one — it moves as the weapon does. */
-  const activeCameraId = focusState ? focusState.cameraId ?? focusState.lastCameraId : pickedCameraId;
+  /* Re-ID people (Trainee 01…), and the one followed from the Detections or Tracking tab. */
+  const people = tracking && reidUpdate ? reidPeople(maps, trackStates, now.getTime() / 1000) : [];
+  const [focusPersonId, setFocusPersonId] = React.useState<string | null>(null);
+  const focusPerson = people.find((p) => p.id === focusPersonId) ?? null;
+  /* While a weapon or person is followed, the camera they're in is the active one — it moves as they do. */
+  const activeCameraId = focusState
+    ? focusState.cameraId ?? focusState.lastCameraId
+    : focusPerson
+      ? focusPerson.cameraId
+      : pickedCameraId;
   const tracksOn = (mapId: string) => trackStates.filter((x) => x.mapId === mapId).length;
   const activeMap = activeCameraId ? mapForCamera(maps, activeCameraId) : null;
   const busiestMap = [...maps].sort((a, b) => tracksOn(b.id) - tracksOn(a.id))[0] ?? null;
   const shownMap =
     (focusState && maps.find((m) => m.id === focusState.mapId)) ||
+    (focusPerson && activeMap) ||
     (manualMapId && maps.find((m) => m.id === manualMapId)) ||
     activeMap ||
     busiestMap;
-  const mapReason = focusState
-    ? `Highlighting ${focusState.track.id} — the camera it's in is outlined on the wall`
-    : manualMapId && shownMap
-      ? "Picked from the list — resets when you pick a camera or a weapon"
-      : activeMap
-        ? `Showing the map for ${activeCameraId}, the camera you picked`
-        : "Showing the busiest map — pick a camera or a weapon to change it";
 
   /** A weapon tag, track row or map dot highlights that weapon; picking it again clears it. */
   function focusWeapon(trackId: string) {
+    setFocusPersonId(null);
     if (trackId === focusId) {
       setFocusId(null);
       return;
@@ -925,10 +921,62 @@ export function ReidLiveMonitoring({
     setPanelTab("tracking");
   }
 
+  /** Scrolls a weapon or person row into view once the Tracking tab has rendered it. */
+  function revealTrackRow(key: string) {
+    window.setTimeout(() => {
+      document.querySelector(`[data-track-key="${key}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 60);
+  }
+
+  /** Follows a trainee: their camera is outlined and their map shown. Picking them again in the list lets go. */
+  function focusOnPerson(personId: string, toggle: boolean) {
+    if (toggle && personId === focusPersonId) {
+      setFocusPersonId(null);
+      setFocusId(null);
+      return;
+    }
+    const person = people.find((p) => p.id === personId);
+    setFocusPersonId(personId);
+    // An armed trainee's weapon is highlighted with them.
+    setFocusId(person?.weaponTrackId ?? null);
+    setManualMapId(null);
+    setPanelOpen(true);
+    setPanelTab("tracking");
+    revealTrackRow(`person:${personId}`);
+  }
+
+  /* The Detections tab's Re-ID sections. Clicking a card shows that item in the Tracking tab. */
+  const reidDetections: ReidDetections | undefined = tracking && reidUpdate
+    ? {
+        people,
+        associations: weaponAssociations(trackStates),
+        unattended: unattendedWeapons(maps, now.getTime() / 1000),
+        // The cards are on the Tracking tab: clicking one follows that trainee, clicking again lets go.
+        onShowPerson: (id) => focusOnPerson(id, true),
+        // Always follows the weapon — it never un-highlights one already followed.
+        onShowWeapon: (id) => {
+          if (id !== focusId || focusPersonId) {
+            setFocusPersonId(null);
+            setFocusId(id);
+            setManualMapId(null);
+          }
+          setPanelOpen(true);
+          setPanelTab("tracking");
+          revealTrackRow(`weapon:${id}`);
+        },
+        onShowUnattended: (u) => {
+          pickCamera(u.cameraId);
+          setPanelOpen(true);
+          setPanelTab("tracking");
+        },
+      }
+    : undefined;
+
   /** Picking a camera by hand takes over from a highlighted weapon and a hand-picked map. */
   function pickCamera(id: string) {
     setPickedCameraId(id);
     setFocusId(null);
+    setFocusPersonId(null);
     setManualMapId(null);
     revealOnWall(id);
   }
@@ -975,7 +1023,7 @@ export function ReidLiveMonitoring({
   /* On the Tracking tab the wall shows only the shown map's cameras — the map is
      an explicit pick, so it reaches past the site filter (search still applies).
      Back on the Cameras tab, the wall is the default view again. */
-  const mapView = panelOpen && panelTab === "tracking" && !!shownMap;
+  const mapView = panelOpen && panelTab === "tracking" && (!reidUpdate || mapShown) && !!shownMap;
   const wallCameras = React.useMemo(
     () =>
       mapView && shownMap
@@ -1004,31 +1052,157 @@ export function ReidLiveMonitoring({
 
   /* Clearing the selection drops straight back out of playback mode. */
   const inSync = syncMode && checkedCameras.length > 0;
-  const onlineCount = wallCameras.filter((c) => c.status === "online").length;
 
   React.useEffect(() => {
     onSelectionChange?.(checkedIds.length);
   }, [checkedIds.length, onSelectionChange]);
-  const panelName = tracking ? (camerasTab ? "Cameras & Tracking" : "Tracking & Detections") : camerasTab ? "Cameras & Detections" : "Detections";
-  const siteLabel = siteFilter.length === 1 ? sites.find((s) => s.id === siteFilter[0])?.name ?? "" : "All sites";
+  const detectionsLabel = tracking && reidUpdate ? "Activity log" : "Detections";
+  const panelName = tracking ? (camerasTab ? "Cameras & Tracking" : `Tracking & ${detectionsLabel}`) : camerasTab ? `Cameras & ${detectionsLabel}` : detectionsLabel;
+  /* RE-ID Update: the panel is its own full-height column beside the page (its
+     tabs line up with the title), with a collapse icon instead of a header button. */
+  const split = reidUpdate && !inSync;
+  const togglePanel = () => setPanelOpen((o) => !o);
+
+  /* The top bar's alerts button: while the detections tab is open it lists them
+     itself, so the button is off; its links open this page's list and drawer. */
+  const listOpen = panelOpen && !inSync && panelTab === "detections";
+  const setListOpen = useLiveDetectionsStore((s) => s.setListOpen);
+  const setAlertsPage = useLiveDetectionsStore((s) => s.setPage);
+  React.useEffect(() => {
+    setListOpen(listOpen);
+    return () => setListOpen(false);
+  }, [listOpen, setListOpen]);
+  React.useEffect(() => {
+    setAlertsPage({
+      href: detectionHref,
+      showAllLabel: `Show all in ${detectionsLabel}`,
+      onShowAll: () => { setPanelOpen(true); setPanelTab("detections"); },
+    });
+    return () => setAlertsPage(null);
+  }, [detectionHref, detectionsLabel, setAlertsPage]);
+
+  const trackingMap = (mapOnly: boolean) => (
+    <TrackingPanel
+      maps={maps}
+      states={trackStates}
+      shownMap={shownMap}
+      heroCameraId={activeCameraId ?? ""}
+      pinnedId={focusId}
+      onPin={focusWeapon}
+      onPickMap={(id) => { setManualMapId(id); setFocusId(null); setFocusPersonId(null); }}
+      onExpand={() => { setMapSelectedIds(focusId ? [focusId] : []); setMapOpen(true); }}
+      people={people}
+      now={now.getTime()}
+      pinnedPersonId={focusPersonId}
+      onPinPerson={reidUpdate ? (id) => focusOnPerson(id, true) : undefined}
+      mapOnly={mapOnly}
+    />
+  );
+
+  const sidePanel = (
+    <SidePanel
+      cameras={filteredCameras}
+      activeId={activeCameraId}
+      onActivate={pickCamera}
+      tab={panelTab}
+      setTab={setPanelTab}
+      showTracking={tracking}
+      showCameras={camerasTab}
+      panelName={panelName}
+      trackCount={reidDetections ? reidDetections.people.length + reidDetections.unattended.length : trackStates.length}
+      trackingPanel={
+        /* RE-ID Update: the Tracking tab lists trainees and weapons; the map moves to the panel's foot. */
+        reidDetections ? (
+          <ReidTrackingLists reid={reidDetections} now={now.getTime()} pinnedPersonId={focusPersonId} />
+        ) : (
+          trackingMap(false)
+        )
+      }
+      footer={reidDetections && mapShown ? trackingMap(true) : undefined}
+      detectionCount={detections.length}
+      detectionsLabel={detectionsLabel}
+      slideIn={split}
+      detectionsPanel={
+        <DetectionsPanel
+          detections={detections}
+          now={now.getTime()}
+          onOpen={openDetection}
+          onLocate={pickCamera}
+          searchable={!!reidDetections}
+        />
+      }
+      checkedIds={checkedIds}
+      onToggleCheck={toggleCheck}
+      pbFor={pbFor}
+      setPb={setPb}
+      now={now}
+      badgesFor={badgesFor}
+    />
+  );
 
   return (
-    <div data-slot="reid-live-monitoring-page" className={cn("flex flex-col gap-4 lg:h-full", checkedIds.length > 0 && (inSync ? "pb-44" : "pb-24"))}>
+    <div
+      data-slot="reid-live-monitoring-page"
+      className={cn(
+        split ? cn("grid grid-cols-1 gap-4 lg:h-full", panelOpen && "lg:grid-cols-[minmax(0,1fr)_340px]") : "flex flex-col gap-4 lg:h-full",
+        checkedIds.length > 0 && (inSync ? "pb-44" : "pb-24")
+      )}
+    >
+      <div data-slot="reid-live-monitoring-page-main" className={split ? "flex min-h-0 min-w-0 flex-col gap-4 lg:h-full" : "contents"}>
       <PageHeader>
         <PageHeader.Content>
-          <PageHeader.Title>Live Monitoring</PageHeader.Title>
+          <PageHeader.Title>{inSync ? "Synchronised Playback" : "Live Monitoring"}</PageHeader.Title>
         </PageHeader.Content>
         <PageHeader.Actions>
-          {/* Opens the Cameras & Tracking panel on the right; the wall reflows around it. */}
+          {inSync ? (
+            /* Leaves synchronised playback; the picked cameras stay picked. */
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setSyncMode(false)}>
+              <ArrowLeft className="size-3.5" />
+              Go Back
+            </Button>
+          ) : split ? (
+            <>
+            {/* Shows or hides the Re-ID map under the panel's tabs (opening the panel if it's closed). */}
+            <Button
+              variant="outline"
+              size="icon-sm"
+              onClick={() => {
+                if (!panelOpen) { setPanelOpen(true); setMapShown(true); }
+                else setMapShown((v) => !v);
+              }}
+              aria-pressed={panelOpen && mapShown}
+              aria-label={`${panelOpen && mapShown ? "Hide" : "Show"} the Re-ID map`}
+              title={`${panelOpen && mapShown ? "Hide" : "Show"} the Re-ID map`}
+              className={cn(
+                "text-muted-foreground hover:text-foreground",
+                panelOpen && mapShown && "border-primary/50 bg-primary/10 text-primary-ink hover:bg-primary/15 hover:text-primary-ink"
+              )}
+            >
+              <MapIcon className="size-4" />
+            </Button>
+            {/* One icon on the title row, in line with the wall's right edge:
+                collapses the panel, or brings it back in from the right. */}
+            <Button
+              variant="outline"
+              size="icon-sm"
+              onClick={togglePanel}
+              aria-expanded={panelOpen}
+              aria-label={`${panelOpen ? "Hide" : "Show"} the ${panelName} panel`}
+              title={`${panelOpen ? "Hide" : "Show"} the ${panelName} panel`}
+              className="relative text-muted-foreground hover:text-foreground"
+            >
+              {panelOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
+              {!panelOpen && trackStates.length > 0 && (
+                <span aria-hidden className="absolute -right-1 -top-1 size-2 rounded-full bg-severity-critical" />
+              )}
+            </Button>
+            </>
+          ) : (
+          /* Opens the Cameras & Tracking panel on the right; the wall reflows around it. */
           <Button
             variant="outline"
             size="sm"
-            onClick={() => {
-              // Opening the panel puts the stack away for good, so it does not
-              // spring back with stale cards when the panel closes.
-              if (!panelOpen) clearCards();
-              setPanelOpen((o) => !o);
-            }}
+            onClick={togglePanel}
             aria-pressed={panelOpen}
             aria-expanded={panelOpen}
             title={`${panelOpen ? "Hide" : "Show"} the ${panelName} panel`}
@@ -1040,10 +1214,12 @@ export function ReidLiveMonitoring({
               <span className="rounded-full bg-severity-critical/15 px-1.5 text-3xs font-bold text-severity-critical">{trackStates.length}</span>
             )}
           </Button>
+          )}
         </PageHeader.Actions>
       </PageHeader>
 
-      {/* Filter bar — sites · areas · grid view · search */}
+      {/* Filter bar — sites · areas · grid view · search. Stays in synchronised
+          playback too (the grid view is locked there); the summary steps aside. */}
       <div data-slot="reid-live-monitoring-page-filters" className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5">
         <MultiSiteSelector
           sites={sites.map((s) => ({ id: s.id, name: s.name }))}
@@ -1086,46 +1262,27 @@ export function ReidLiveMonitoring({
         )}
       </div>
 
-      {/* Summary — and the pager when a fixed grid can't fit every camera */}
+      {!inSync && pageCount > 1 && (
+      /* The pager, when a fixed grid can't fit every camera. (No summary line — the filters above say what's shown.) */
       <div data-slot="reid-live-monitoring-page-summary" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        {mapView && shownMap ? (
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="inline-flex items-center gap-1 rounded-md border border-severity-critical/30 bg-severity-critical/10 px-1.5 py-0.5 text-2xs font-semibold text-severity-critical">
-              <Crosshair className="size-3" /> Map view
-            </span>
-            <span>
-              <strong className="text-foreground">{mapLabel(shownMap)}</strong> · {wallCameras.length} camera
-              {wallCameras.length === 1 ? "" : "s"} on this map · {onlineCount} online
-            </span>
-            <Button variant="link" type="button" onClick={() => setPanelTab(homeTab)} className="h-auto p-0 border-0 text-xs font-semibold text-primary-ink hover:underline">
-              Show all cameras
-            </Button>
+        <div className="ml-auto flex items-center gap-1.5">
+          <span className="text-xs">
+            Cameras {shownFrom}–{shownTo} of {wallCameras.length}
           </span>
-        ) : (
-          <span>
-            <strong className="text-foreground">{siteLabel}</strong> · {filteredCameras.length} cameras total · {onlineCount} online
-            {inSync && <> · <strong className="text-primary-ink">{checkedCameras.length} in synchronised playback</strong></>}
-          </span>
-        )}
-        {!inSync && pageCount > 1 && (
-          <div className="ml-auto flex items-center gap-1.5">
-            <span className="text-xs">
-              Cameras {shownFrom}–{shownTo} of {wallCameras.length}
-            </span>
-            <Button variant="ghost" size="icon-sm" onClick={() => setPage(Math.max(1, currentPage - 1))} disabled={currentPage === 1} aria-label="Previous page"
-              className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40">
-              <ChevronLeft className="size-3.5" />
-            </Button>
-            <Button variant="ghost" size="icon-sm" onClick={() => setPage(Math.min(pageCount, currentPage + 1))} disabled={currentPage === pageCount} aria-label="Next page"
-              className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40">
-              <ChevronRight className="size-3.5" />
-            </Button>
-          </div>
-        )}
+          <Button variant="ghost" size="icon-sm" onClick={() => setPage(Math.max(1, currentPage - 1))} disabled={currentPage === 1} aria-label="Previous page"
+            className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40">
+            <ChevronLeft className="size-3.5" />
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={() => setPage(Math.min(pageCount, currentPage + 1))} disabled={currentPage === pageCount} aria-label="Next page"
+            className="flex size-7 items-center justify-center rounded border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground disabled:opacity-40">
+            <ChevronRight className="size-3.5" />
+          </Button>
+        </div>
       </div>
+      )}
 
-      <div data-slot="reid-live-monitoring-page-content" className={cn("grid min-h-0 flex-1 grid-cols-1 gap-4", panelOpen && "lg:grid-cols-[minmax(0,1fr)_340px]")}>
-        <div data-slot="reid-live-monitoring-page-wall" className={cn("min-w-0", !inSync && "rounded-xl border border-border bg-card p-3")}>
+      <div data-slot="reid-live-monitoring-page-content" className={cn("grid min-h-0 flex-1 grid-cols-1 gap-4", panelOpen && !inSync && !split && "lg:grid-cols-[minmax(0,1fr)_340px]")}>
+        <div data-slot="reid-live-monitoring-page-wall" className="min-w-0 rounded-xl border border-border bg-card p-3">
           {inSync ? (
             <SyncGrid
               cameras={checkedCameras}
@@ -1151,68 +1308,33 @@ export function ReidLiveMonitoring({
           )}
         </div>
 
-        {panelOpen && (
-          <SidePanel
-            cameras={filteredCameras}
-            activeId={activeCameraId}
-            onActivate={pickCamera}
-            tab={panelTab}
-            setTab={setPanelTab}
-            showTracking={tracking}
-            showCameras={camerasTab}
-            panelName={panelName}
-            trackCount={trackStates.length}
-            trackingPanel={
-              <TrackingPanel
-                maps={maps}
-                states={trackStates}
-                shownMap={shownMap}
-                reason={mapReason}
-                heroCameraId={activeCameraId ?? ""}
-                pinnedId={focusId}
-                onPin={focusWeapon}
-                onPickMap={(id) => { setManualMapId(id); setFocusId(null); }}
-                onExpand={() => setMapOpen(true)}
-              />
-            }
-            detectionCount={detections.length}
-            detectionsPanel={
-              <DetectionsPanel
-                detections={detections}
-                now={now.getTime()}
-                onOpen={openDetection}
-                onLocate={pickCamera}
-              />
-            }
-            checkedIds={checkedIds}
-            onToggleCheck={toggleCheck}
-            pbFor={pbFor}
-            setPb={setPb}
-            now={now}
-            badgesFor={badgesFor}
-          />
-        )}
+        {panelOpen && !inSync && !split && sidePanel}
+      </div>
       </div>
 
-      <DetectionCardStack
-        cards={panelOpen ? [] : cards}
-        now={now.getTime()}
-        lift={checkedIds.length === 0 ? "none" : inSync ? "playback" : "selection"}
-        onOpen={openDetection}
-        onDismiss={dismissCard}
-        onClearAll={clearCards}
-        onShowAll={() => { clearCards(); setPanelOpen(true); setPanelTab("detections"); }}
-      />
+      {panelOpen && split && sidePanel}
 
-      <MapExpandModal
+      {/* The same enlarged map as the dashboard's Re-ID Map card. */}
+      <ReidMapModal
         open={mapOpen && !!shownMap}
-        map={shownMap}
+        onOpenChange={setMapOpen}
+        map={shownMap ?? null}
+        maps={maps}
         states={trackStates}
-        heroCameraId={activeCameraId ?? ""}
-        pinnedId={focusId}
-        onPin={focusWeapon}
-        hint="Click a weapon on the map or in the list to highlight it — the camera it's in is outlined on the wall."
-        onClose={() => setMapOpen(false)}
+        now={now.getTime() / 1000}
+        selectedIds={mapSelectedIds}
+        onSelectedIdsChange={setMapSelectedIds}
+        onWatch={(ids) => {
+          // Already on Live Monitoring: follow the (first) weapon — its camera is outlined on the wall.
+          if (ids[0]) {
+            setFocusPersonId(null);
+            setFocusId(ids[0]);
+            setManualMapId(null);
+          }
+          setMapOpen(false);
+        }}
+        people={reidUpdate ? people : undefined}
+        onWatchPerson={(id) => { setMapOpen(false); focusOnPerson(id, false); }}
       />
 
       {inSync ? (
@@ -1221,7 +1343,6 @@ export function ReidLiveMonitoring({
           pb={syncPb}
           onChange={(next) => setSyncPb((c) => ({ ...c, ...next }))}
           now={now}
-          onExit={() => setSyncMode(false)}
         />
       ) : (
         <SelectionBar

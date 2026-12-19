@@ -8,6 +8,7 @@
    Models come from the Re-ID store, which Model Deployment reads too. */
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import {
@@ -19,7 +20,10 @@ import {
   Edit2,
   Pencil,
   GripVertical,
-  UploadCloud,
+  Upload,
+  FileBox,
+  FileJson,
+  ScanSearch,
   BookOpen,
   Calendar,
   Layers,
@@ -49,7 +53,9 @@ import {
   Radar,
   LoaderCircle,
   FileCheck2,
+  CircleAlert,
 } from "lucide-react";
+import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
 import { Progress } from "@accel/ui/components/ui/progress";
 import { Button } from "@accel/ui/components/ui/button";
 import { Input } from "@accel/ui/components/ui/input";
@@ -61,6 +67,7 @@ import {
   ModalBody,
   ModalFooter,
 } from "@accel/ui/components/shared/Modal";
+import { formatBytes } from "@accel/ui/lib/formatters";
 import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
@@ -72,7 +79,10 @@ import {
   type ModelCategory, type ModelData, type ModelStep,
 } from "./reidModels";
 import { MOCK_RULES } from "@/mocks/rulesLibrary";
-import type { ExtractedRule } from "@/types/modelManagement";
+import type { ExtractedRule, ModelFileStatus } from "@/types/modelManagement";
+import {
+  MODEL_CHECK_MS, failedSteps, modelHealth, stepFileStatus, verifyModelFile, type ModelHealth,
+} from "@/lib/modelHealth";
 import type { RuleData, RuleSeverity, ConditionRow } from "@/types/rules";
 import type { RuleConfig } from "@/types/ruleTemplates";
 import { newClassParams, newConfig } from "@/lib/ruleTemplates";
@@ -160,26 +170,18 @@ function IconPicker({ current, onChange }: { current: string; onChange: (key: st
 
 /* ── Severity badge ──────────────────────────────────────────────────────── */
 
-const SEV_BADGE: Record<RuleSeverity, { bg: string; text: string; dot: string; label: string }> = {
-  low:      { bg: "bg-info/15",         text: "text-info",         dot: "bg-info",         label: "Low" },
-  medium:   { bg: "bg-warning/15",      text: "text-warning",      dot: "bg-warning",      label: "Medium" },
-  critical: { bg: "bg-severity-critical/15", text: "text-severity-critical", dot: "bg-severity-critical", label: "Critical" },
+/* Rule badges use the same pill as the model's Ready status (StatusBadge, sentence case). */
+const RULE_BADGE_TYPE = "px-2 font-semibold normal-case tracking-normal";
+
+const SEV_BADGE: Record<RuleSeverity, { tone: "info" | "warning" | "critical"; label: string }> = {
+  low: { tone: "info", label: "Low" },
+  medium: { tone: "warning", label: "Medium" },
+  critical: { tone: "critical", label: "Critical" },
 };
 
 function SeverityBadge({ severity }: { severity: RuleSeverity }) {
   const s = SEV_BADGE[severity];
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wider",
-        s.bg,
-        s.text
-      )}
-    >
-      <span className={cn("size-1.5 flex-shrink-0 rounded-full", s.dot)} />
-      {s.label}
-    </span>
-  );
+  return <StatusBadge tone={s.tone} className={RULE_BADGE_TYPE}>{s.label}</StatusBadge>;
 }
 
 /* ── File type badge ─────────────────────────────────────────────────────── */
@@ -453,7 +455,12 @@ function ModelCard({
                 selected ? "text-primary-ink" : "text-foreground"
               )}
             />
-            <p className="font-mono text-xs text-muted-foreground">{model.id}</p>
+            <div className="mt-1.5 flex items-center gap-1.5">
+              <span className="inline-block rounded border border-border bg-muted px-1.5 py-px font-mono text-2xs text-muted-foreground">
+                {model.id}
+              </span>
+              <ModelHealthBadge health={modelHealth(model)} />
+            </div>
           </div>
         </div>
         <div className="flex flex-shrink-0 items-center gap-1">
@@ -505,82 +512,140 @@ function CategoryChip({ category }: { category: ModelCategory }) {
 
 /* ── Create model modal ──────────────────────────────────────────────────── */
 
-/* Reusable upload dropzone — filename entry stands in for a real file picker. */
-function UploadDropzone({
-  value,
-  onChange,
-  primary,
-  hint,
-  placeholder,
-  invalid,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  primary: React.ReactNode;
+/* One row of the Add Step file checklist: what the file is, its limit, and an
+   Upload button — or, once added, the file name and size with a remove control.
+   Files can also be dropped on the row. `multiple` takes any number of files
+   (e.g. Re-ID perception models) and lists them under the row. */
+type UploadFileRowProps = {
+  label: string;
   hint: string;
+  icon: React.ComponentType<{ className?: string }>;
+  /** Example file name — its extension sets what the picker accepts. */
   placeholder: string;
-  invalid?: boolean;
-}) {
-  const inputRef = React.useRef<HTMLInputElement>(null);
-  const accept = `.${placeholder.split(".").pop()}`;
+  /** Small tag after the label, e.g. "RE-ID". */
+  tag?: string;
+  error?: string;
+} & (
+  | { multiple?: false; value: string; onChange: (v: string) => void }
+  | { multiple: true; value: string[]; onChange: (v: string[]) => void }
+);
 
-  function pick() {
-    inputRef.current?.click();
+function UploadFileRow(props: UploadFileRowProps) {
+  const { label, hint, icon: Icon, placeholder, tag, error } = props;
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = React.useState(false);
+  // Sizes of files picked in this session (names alone come back when editing).
+  const [sizes, setSizes] = React.useState<Record<string, number>>({});
+  const accept = `.${placeholder.split(".").pop()}`;
+  const files = props.multiple ? props.value : props.value ? [props.value] : [];
+  const setFiles = (next: string[]) => (props.multiple ? props.onChange(next) : props.onChange(next[0] ?? ""));
+  const filled = files.length > 0;
+  const single = !props.multiple && filled ? files[0] : null;
+  const rowId = React.useId();
+
+  function handleFiles(list: FileList | null) {
+    const picked = Array.from(list ?? []);
+    if (picked.length === 0) return;
+    setSizes((prev) => ({ ...prev, ...Object.fromEntries(picked.map((f) => [f.name, f.size])) }));
+    const names = picked.map((f) => f.name);
+    // Multiple: add new names, skipping ones already listed. Single: replace.
+    setFiles(props.multiple ? [...files, ...names.filter((n) => !files.includes(n))] : [names[0]]);
   }
-  function handleFiles(files: FileList | null) {
-    const f = files?.[0];
-    if (f) onChange(f.name);
-  }
+  const sizeOf = (name: string) => (sizes[name] ? ` · ${formatBytes(sizes[name])}` : "");
 
   return (
-    <div data-slot="upload-dropzone"
-      role="button"
-      tabIndex={0}
-      onClick={pick}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
+    <div data-slot="upload-file-row">
+      <div
+        data-slot="upload-file-row-box"
+        onDragOver={(e) => {
           e.preventDefault();
-          pick();
-        }
-      }}
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => {
-        e.preventDefault();
-        handleFiles(e.dataTransfer.files);
-      }}
-      className={cn(
-        "flex cursor-pointer flex-col items-center gap-2.5 rounded-xl border-2 border-dashed bg-background px-4 py-5 text-center transition-colors hover:border-primary/40",
-        invalid ? "border-severity-critical" : "border-border"
-      )}
-    >
-      <UploadCloud className="size-7 text-muted-foreground" />
-      {value ? (
-        <div className="flex max-w-full items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1">
-          <span className="truncate font-mono text-sm text-foreground">{value}</span>
-          <Button variant="ghost" size="icon-xs"
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onChange("");
-            }}
-            aria-label="Remove file"
-            className="border-0 flex size-4 flex-shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-severity-critical"
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          handleFiles(e.dataTransfer.files);
+        }}
+        className={cn(
+          "rounded-lg border bg-background px-3 py-2.5 transition-colors duration-[var(--duration-fast)]",
+          dragging ? "border-primary/50 bg-primary/5" : error ? "border-severity-critical" : "border-border"
+        )}
+      >
+        <div data-slot="upload-file-row-main" className="flex items-center gap-3">
+          <span
+            data-slot="upload-file-row-icon"
+            className={cn(
+              "flex size-8 flex-shrink-0 items-center justify-center rounded-md",
+              filled ? "bg-success/15 text-success" : "bg-muted text-muted-foreground"
+            )}
           >
-            <X className="size-3.5" />
-          </Button>
+            {filled ? <Check className="size-4" /> : <Icon className="size-4" />}
+          </span>
+          <div data-slot="upload-file-row-text" className="min-w-0 flex-1">
+            <p id={rowId} className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+              {label}
+              {tag && (
+                <span className="rounded-full border border-violet/40 bg-violet/10 px-1.5 text-3xs font-bold uppercase tracking-wider text-violet">
+                  {tag}
+                </span>
+              )}
+              {props.multiple && filled && (
+                <span className="rounded-full bg-muted px-1.5 text-2xs font-medium tabular-nums text-muted-foreground">
+                  {files.length} file{files.length === 1 ? "" : "s"}
+                </span>
+              )}
+            </p>
+            {single ? (
+              <p className="truncate text-xs text-muted-foreground">
+                <span className="font-mono text-foreground">{single}</span>
+                {sizeOf(single)}
+              </p>
+            ) : filled ? null : (
+              <p className="text-xs text-muted-foreground">{hint}</p>
+            )}
+          </div>
+          {single ? (
+            <Button variant="ghost" size="icon-xs" type="button" onClick={() => setFiles([])}
+              aria-label={`Remove ${single}`} className="text-muted-foreground hover:text-severity-critical">
+              <X className="size-3.5" />
+            </Button>
+          ) : (
+            <Button variant="outline" size="xs" type="button" onClick={() => inputRef.current?.click()}
+              aria-describedby={rowId} className="gap-1">
+              {props.multiple && filled ? <Plus className="size-3" /> : <Upload className="size-3" />}
+              {props.multiple && filled ? "Add more" : "Upload"}
+            </Button>
+          )}
         </div>
-      ) : (
-        <p className="text-center text-sm text-muted-foreground">{primary}</p>
-      )}
-      <p className="text-center text-xs text-muted-foreground">{hint}</p>
-      {/* eslint-disable-next-line no-restricted-syntax -- hidden file input, no visible UI */}
-      <input
-        ref={inputRef}
-        type="file"
-        accept={accept}
-        className="hidden"
-        onChange={(e) => handleFiles(e.target.files)}
-      />
+        {props.multiple && filled && (
+          <ul data-slot="upload-file-row-files" className="mt-2 space-y-1 pl-11">
+            {files.map((f) => (
+              <li key={f} className="flex items-center gap-2 rounded-md bg-muted/40 py-1 pl-2.5 pr-1 text-xs">
+                <span className="min-w-0 flex-1 truncate font-mono text-foreground">{f}</span>
+                <span className="flex-shrink-0 text-muted-foreground">{sizeOf(f).replace(" · ", "")}</span>
+                <Button variant="ghost" size="icon-xs" type="button" onClick={() => setFiles(files.filter((x) => x !== f))}
+                  aria-label={`Remove ${f}`} className="size-5 text-muted-foreground hover:text-severity-critical">
+                  <X className="size-3" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {/* eslint-disable-next-line no-restricted-syntax -- hidden file input, no visible UI */}
+        <input
+          ref={inputRef}
+          type="file"
+          accept={accept}
+          multiple={props.multiple}
+          className="hidden"
+          onChange={(e) => {
+            handleFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+      </div>
+      {error && <p className="mt-1 text-xs text-severity-critical">{error}</p>}
     </div>
   );
 }
@@ -706,12 +771,42 @@ const DEFAULT_BATCH_SIZE = 8;
 const BATCH_SIZE_MIN = 1;
 const BATCH_SIZE_MAX = 64;
 
+/* The step's model-check result at the top of Edit Step — the error, when it failed. */
+function StepCheckNotice({ step }: { step: Pick<ModelStep, "fileStatus" | "fileError"> }) {
+  const status = stepFileStatus(step);
+  if (status === "failed") {
+    return (
+      <div data-slot="step-check-notice" role="alert"
+        className="flex items-start gap-2.5 rounded-lg border border-severity-critical/30 bg-severity-critical/10 px-3 py-2.5">
+        <CircleAlert className="mt-px size-4 flex-shrink-0 text-severity-critical" />
+        <div className="min-w-0 space-y-1">
+          <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            Model check failed <StepStatusBadge status="failed" />
+          </p>
+          <p className="text-sm text-foreground">{step.fileError ?? "The model files couldn't be loaded."}</p>
+          <p className="text-xs text-muted-foreground">Upload a fixed model file, then Confirm to check it again.</p>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div data-slot="step-check-notice"
+      className="flex items-center gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+      <StepStatusBadge status={status} />
+      {status === "checking" ? "Checking the model files…" : "The model files load and are ready to use."}
+    </div>
+  );
+}
+
 export function AddStepModal({
   initial,
+  reid = false,
   onConfirm,
   onCancel,
 }: {
   initial?: Omit<ModelStep, "id" | "order">;
+  /** RE-ID models also take a detector file and one or more perception files. */
+  reid?: boolean;
   onConfirm: (step: Omit<ModelStep, "id" | "order">) => void;
   onCancel: () => void;
 }) {
@@ -720,12 +815,16 @@ export function AddStepModal({
   const [label, setLabel] = React.useState(initial?.label ?? "Model_12");
   const [modelFile, setModelFile] = React.useState(initial?.modelFile ?? "");
   const [manifestFile, setManifestFile] = React.useState(initial?.manifestFile ?? "");
+  const [detectorFile, setDetectorFile] = React.useState(initial?.detectorFile ?? "");
+  const [perceptionFiles, setPerceptionFiles] = React.useState<string[]>(initial?.perceptionFiles ?? []);
   const [batchSize, setBatchSize] = React.useState(String(initial?.batchSize ?? DEFAULT_BATCH_SIZE));
   const [errors, setErrors] = React.useState<{
     actionLabel?: string;
     label?: string;
     modelFile?: string;
     manifestFile?: string;
+    detectorFile?: string;
+    perceptionFiles?: string;
     batchSize?: string;
   }>({});
 
@@ -745,6 +844,8 @@ export function AddStepModal({
         actionLabel,
         modelFile: modelFile.trim(),
         manifestFile: manifestFile.trim(),
+        detectorFile: reid ? detectorFile.trim() : undefined,
+        perceptionFiles: reid ? perceptionFiles : undefined,
         batchSize: Number(batchSize),
       });
   });
@@ -768,12 +869,16 @@ export function AddStepModal({
       label?: string;
       modelFile?: string;
       manifestFile?: string;
+      detectorFile?: string;
+      perceptionFiles?: string;
       batchSize?: string;
     } = {};
     if (!actionLabel.trim()) next.actionLabel = "Action label is required.";
     if (!label.trim()) next.label = "Model title is required.";
     if (!modelFile.trim()) next.modelFile = "Upload a model file.";
     if (!manifestFile.trim()) next.manifestFile = "Upload a manifest file.";
+    if (reid && !detectorFile.trim()) next.detectorFile = "Upload the detector file.";
+    if (reid && perceptionFiles.length === 0) next.perceptionFiles = "Upload at least one perception file.";
     const batch = Number(batchSize);
     if (!batchSize.trim() || !Number.isInteger(batch) || batch < BATCH_SIZE_MIN || batch > BATCH_SIZE_MAX) {
       next.batchSize = `Enter a whole number between ${BATCH_SIZE_MIN} and ${BATCH_SIZE_MAX}.`;
@@ -796,8 +901,12 @@ export function AddStepModal({
           title={uploading ? "Uploading model" : isEdit ? "Edit Step" : "Add New Step"}
           description={
             uploading
-              ? "Validating the model bundle and manifest. This can take a moment."
-              : "Define what the AI should verify at this step, then upload its model and manifest."
+              ? reid
+                ? "Validating the model bundle, manifest, detector and perception files. This can take a moment."
+                : "Validating the model bundle and manifest. This can take a moment."
+              : reid
+                ? "Define what the AI should verify at this step, then upload its model, manifest, detector and perception files."
+                : "Define what the AI should verify at this step, then upload its model and manifest."
           }
         />
 
@@ -814,11 +923,11 @@ export function AddStepModal({
             <Progress value={progress} />
 
             <ul className="space-y-1.5">
-              {[modelFile.trim(), manifestFile.trim()].map((f, i) => {
+              {[modelFile.trim(), manifestFile.trim(), ...(reid ? [detectorFile.trim(), ...perceptionFiles] : [])].map((f, i) => {
                 // Manifest is small, so mark it done first; the model bundle trails.
                 // Compared against the *displayed* percent so a row never reads
                 // "Uploading…" while the header already shows 100%.
-                const doneAt = i === 0 ? 100 : i === 1 ? 55 : 35;
+                const doneAt = i === 0 ? 100 : i === 1 ? 35 : Math.min(95, 40 + (i - 2) * 15);
                 const done = pct >= doneAt;
                 return (
                   <li key={f} className="flex items-center gap-2 text-sm">
@@ -837,7 +946,8 @@ export function AddStepModal({
             </ul>
           </ModalBody>
         ) : (
-        <ModalBody className="space-y-4">
+        <ModalBody className="space-y-3">
+          {initial && <StepCheckNotice step={initial} />}
           <div>
             <label className="mb-1.5 block text-base font-semibold text-foreground">
               Action Label
@@ -856,7 +966,8 @@ export function AddStepModal({
               <p className="mt-1 text-xs text-severity-critical">{errors.actionLabel}</p>
             )}
           </div>
-
+          {/* Batch size only ever holds two digits, so it gets a narrow column. */}
+          <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
           <div>
             <label className="mb-1.5 block text-base font-semibold text-foreground">
               Model Title
@@ -873,47 +984,6 @@ export function AddStepModal({
             />
             {errors.label && <p className="mt-1 text-xs text-severity-critical">{errors.label}</p>}
           </div>
-
-          <div>
-            <label className="mb-1.5 block text-base font-semibold text-foreground">
-              Model File
-            </label>
-            <UploadDropzone
-              value={modelFile}
-              onChange={(v) => {
-                setModelFile(v);
-                if (errors.modelFile) setErrors((p) => ({ ...p, modelFile: undefined }));
-              }}
-              primary={<>Upload your <span className="font-semibold text-foreground">CV model file</span> or drag and drop</>}
-              placeholder="model.onnx"
-              hint={`Accepted: ${MODEL_FILE_EXTS}. Max file size 1 GB.`}
-              invalid={!!errors.modelFile}
-            />
-            {errors.modelFile && (
-              <p className="mt-1 text-xs text-severity-critical">{errors.modelFile}</p>
-            )}
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-base font-semibold text-foreground">
-              Manifest File
-            </label>
-            <UploadDropzone
-              value={manifestFile}
-              onChange={(v) => {
-                setManifestFile(v);
-                if (errors.manifestFile) setErrors((p) => ({ ...p, manifestFile: undefined }));
-              }}
-              primary={<>Upload the <span className="font-semibold text-foreground">.json</span> manifest or drag and drop</>}
-              placeholder="model.manifest.json"
-              hint="Accepted: .json. Max file size 10 MB."
-              invalid={!!errors.manifestFile}
-            />
-            {errors.manifestFile && (
-              <p className="mt-1 text-xs text-severity-critical">{errors.manifestFile}</p>
-            )}
-          </div>
-
           <div>
             <label className="mb-1.5 block text-base font-semibold text-foreground">
               Batch Size
@@ -932,22 +1002,87 @@ export function AddStepModal({
               className="h-10 text-base"
               aria-invalid={!!errors.batchSize}
             />
-            {errors.batchSize ? (
-              <p className="mt-1 text-xs text-severity-critical">{errors.batchSize}</p>
-            ) : (
-              <p className="mt-1 text-2xs text-muted-foreground">
-                Frames processed per inference pass ({BATCH_SIZE_MIN}–{BATCH_SIZE_MAX}). Higher uses
-                more GPU memory.
-              </p>
-            )}
           </div>
+          </div>
+          {errors.batchSize && (
+            <p className="-mt-2 text-right text-xs text-severity-critical">{errors.batchSize}</p>
+          )}
+
+          {/* Files — one row each; RE-ID models add a detector and perception files. */}
+          {(() => {
+            const needed = reid ? 4 : 2;
+            const added = [modelFile, manifestFile, ...(reid ? [detectorFile, perceptionFiles.length ? "y" : ""] : [])].filter(Boolean).length;
+            return (
+              <div data-slot="add-step-files" className="space-y-2 pt-1">
+                <div className="flex items-baseline justify-between">
+                  <p className="text-base font-semibold text-foreground">Files</p>
+                  <p className={cn("text-xs tabular-nums", added === needed ? "text-success" : "text-muted-foreground")}>
+                    {added} of {needed} added
+                  </p>
+                </div>
+                <UploadFileRow
+                  label="Model File"
+                  icon={FileBox}
+                  value={modelFile}
+                  onChange={(v) => {
+                    setModelFile(v);
+                    if (errors.modelFile) setErrors((p) => ({ ...p, modelFile: undefined }));
+                  }}
+                  placeholder="model.onnx"
+                  hint={`${MODEL_FILE_EXTS} · max 1 GB`}
+                  error={errors.modelFile}
+                />
+                <UploadFileRow
+                  label="Manifest File"
+                  icon={FileJson}
+                  value={manifestFile}
+                  onChange={(v) => {
+                    setManifestFile(v);
+                    if (errors.manifestFile) setErrors((p) => ({ ...p, manifestFile: undefined }));
+                  }}
+                  placeholder="model.manifest.json"
+                  hint=".json · max 10 MB"
+                  error={errors.manifestFile}
+                />
+                {reid && (
+                  <>
+                    <UploadFileRow
+                      label="Detector File"
+                      tag="RE-ID"
+                      icon={ScanSearch}
+                      value={detectorFile}
+                      onChange={(v) => {
+                        setDetectorFile(v);
+                        if (errors.detectorFile) setErrors((p) => ({ ...p, detectorFile: undefined }));
+                      }}
+                      placeholder="detector.onnx"
+                      hint={`${MODEL_FILE_EXTS} · max 1 GB`}
+                      error={errors.detectorFile}
+                    />
+                    <UploadFileRow
+                      label="Perception Files"
+                      tag="RE-ID"
+                      icon={Layers}
+                      multiple
+                      value={perceptionFiles}
+                      onChange={(v) => {
+                        setPerceptionFiles(v);
+                        if (errors.perceptionFiles) setErrors((p) => ({ ...p, perceptionFiles: undefined }));
+                      }}
+                      placeholder="perception.onnx"
+                      hint={`${MODEL_FILE_EXTS} · max 1 GB each`}
+                      error={errors.perceptionFiles}
+                    />
+                  </>
+                )}
+                <p className="text-xs text-muted-foreground">You can also drop files onto a row.</p>
+              </div>
+            );
+          })()}
         </ModalBody>
         )}
 
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onCancel} disabled={uploading}>
-            Cancel
-          </Button>
           <Button size="sm" onClick={submit} disabled={uploading} className="gap-1.5">
             {uploading && <LoaderCircle className="size-3.5 animate-spin" />}
             {uploading ? "Uploading…" : "Confirm"}
@@ -984,9 +1119,6 @@ export function DeleteModelModal({
           reference this model will need to be updated.
         </ModalBody>
         <ModalFooter>
-          <Button variant="ghost" size="sm" onClick={onCancel}>
-            Cancel
-          </Button>
           <Button variant="destructive" size="sm" onClick={onConfirm} className="gap-1.5">
             <Trash2 className="size-3.5" />
             Delete Model
@@ -1207,7 +1339,72 @@ function IconAction({
   );
 }
 
+/* ── Model-file check status ─────────────────────────────────────────────────
+   A step's files are checked after upload: Checking → Ready or Failed. A model
+   shows Error when any step in its sequence failed (src/lib/modelHealth). */
+
+/* Model status reads in sentence case beside the model id chip (same as Run Analysis). */
+const MODEL_STATUS_TYPE = "px-2 font-semibold normal-case tracking-normal";
+
+function CheckingBadge({ className }: { className?: string }) {
+  return (
+    <StatusBadge tone="info" dot={false} className={className}>
+      <LoaderCircle className="size-3 animate-spin" />
+      Checking
+    </StatusBadge>
+  );
+}
+
+function StepStatusBadge({ status }: { status: ModelFileStatus }) {
+  if (status === "checking") return <CheckingBadge />;
+  return status === "ready" ? (
+    <StatusBadge tone="success">Ready</StatusBadge>
+  ) : (
+    <StatusBadge tone="critical">Failed</StatusBadge>
+  );
+}
+
+function ModelHealthBadge({ health }: { health: ModelHealth }) {
+  if (health === "checking") return <CheckingBadge className={MODEL_STATUS_TYPE} />;
+  return health === "ready" ? (
+    <StatusBadge tone="success" className={MODEL_STATUS_TYPE}>Ready</StatusBadge>
+  ) : (
+    <StatusBadge tone="critical" className={MODEL_STATUS_TYPE}>Error</StatusBadge>
+  );
+}
+
+/* Shown on a model with failed steps: names them and says what it blocks. */
+function ModelErrorBanner({ steps, onOpen }: { steps: ModelStep[]; onOpen: (stepId: string) => void }) {
+  return (
+    <div data-slot="model-error-banner" role="alert"
+      className="flex items-start gap-2.5 rounded-lg border border-severity-critical/30 bg-severity-critical/10 px-3 py-2.5">
+      <CircleAlert className="mt-px size-4 flex-shrink-0 text-severity-critical" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-foreground">
+          {steps.length} step{steps.length === 1 ? "" : "s"} failed the model check
+        </p>
+        <p className="text-xs text-muted-foreground">
+          This model is disabled in Model Deployment and Run Analysis until the
+          {steps.length === 1 ? " step is" : " steps are"} fixed.
+        </p>
+      </div>
+      <Button variant="outline" size="xs" onClick={() => onOpen(steps[0].id)} className="flex-shrink-0">
+        View error
+      </Button>
+    </div>
+  );
+}
+
 /* ── Sequence item (numbered, drag-to-reorder) ───────────────────────────── */
+
+function stepFilesLine(step: ModelStep): string {
+  return [
+    step.modelFile,
+    `batch ${step.batchSize}`,
+    step.detectorFile && `detector ${step.detectorFile}`,
+    step.perceptionFiles?.length && `${step.perceptionFiles.length} perception`,
+  ].filter(Boolean).join(" · ");
+}
 
 function SequenceItem({
   step,
@@ -1216,6 +1413,7 @@ function SequenceItem({
   isDragging,
   isOver,
   onRemoveFromSequence,
+  onEdit,
   onDragStart,
   onDragOver,
   onDrop,
@@ -1227,6 +1425,8 @@ function SequenceItem({
   isDragging: boolean;
   isOver: boolean;
   onRemoveFromSequence: () => void;
+  /** Opens the step in the Edit Step modal (shows the check error when it failed). */
+  onEdit: () => void;
   onDragStart: () => void;
   onDragOver: (e: React.DragEvent) => void;
   onDrop: (e: React.DragEvent) => void;
@@ -1241,7 +1441,13 @@ function SequenceItem({
       onDragEnd={onDragEnd}
       className={cn(
         "group flex items-center gap-2.5 rounded-lg border bg-muted/30 px-3 py-2.5 transition-all",
-        isDragging ? "opacity-40" : isOver ? "border-primary/60 bg-primary/5" : "border-border",
+        isDragging
+          ? "opacity-40"
+          : isOver
+            ? "border-primary/60 bg-primary/5"
+            : stepFileStatus(step) === "failed"
+              ? "border-severity-critical/40"
+              : "border-border",
         editable && "cursor-grab active:cursor-grabbing"
       )}
     >
@@ -1253,20 +1459,41 @@ function SequenceItem({
       </span>
       <div className="min-w-0 flex-1">
         <TruncatedText text={step.actionLabel} className="text-sm font-semibold text-foreground" />
-        <p className="font-mono text-xs text-muted-foreground">
-          {step.modelFile} · batch {step.batchSize}
-        </p>
+        {/* All of the step's files on one line; the full list is in the tooltip. */}
+        <TruncatedText
+          text={stepFilesLine(step)}
+          className="font-mono text-xs text-muted-foreground"
+        />
       </div>
-      <FileTypeBadge fileName={step.modelFile} />
-      {editable && (
-        <Button variant="ghost" size="icon-xs"
-          onClick={onRemoveFromSequence}
-          className="border-0 ml-1 flex size-6 flex-shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-severity-critical/10 hover:text-severity-critical group-hover:opacity-100"
-          title="Remove from sequence (moves to Customize)"
+      {/* The model-check status sits at the right edge. The edit / remove
+          controls take no room until the card is hovered (or focused by
+          keyboard), then slide the status left to make space. */}
+      <div data-slot="sequence-item-end" className="flex flex-shrink-0 items-center">
+        <StepStatusBadge status={stepFileStatus(step)} />
+        <div
+          data-slot="sequence-item-actions"
+          className="flex w-0 items-center gap-0.5 overflow-hidden group-focus-within:ml-1.5 group-focus-within:w-auto group-focus-within:overflow-visible group-hover:ml-1.5 group-hover:w-auto"
         >
-          <X className="size-3" />
-        </Button>
-      )}
+          <Button variant="ghost" size="icon-xs"
+            onClick={onEdit}
+            aria-label={`Edit step ${index + 1}`}
+            title={stepFileStatus(step) === "failed" ? "Edit step · see why the check failed" : "Edit step"}
+            className="size-6 flex-shrink-0 text-muted-foreground hover:bg-primary/10 hover:text-primary-ink"
+          >
+            <Pencil className="size-3" />
+          </Button>
+          {editable && (
+            <Button variant="ghost" size="icon-xs"
+              onClick={onRemoveFromSequence}
+              aria-label={`Remove step ${index + 1} from sequence`}
+              className="size-6 flex-shrink-0 text-muted-foreground hover:bg-severity-critical/10 hover:text-severity-critical"
+              title="Remove from sequence (moves to Customize)"
+            >
+              <X className="size-3" />
+            </Button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -1294,18 +1521,10 @@ function SourceBadge({
 }) {
   const isModel = source === "model";
   return (
-    <span
-      title={title}
-      className={cn(
-        "inline-flex max-w-[180px] items-center gap-1 rounded border px-1.5 py-px text-2xs font-bold uppercase tracking-wider",
-        isModel
-          ? "border-violet/30 bg-violet/10 text-violet"
-          : "border-info/30 bg-info/10 text-info"
-      )}
-    >
-      {isModel ? <Cpu className="size-2.5 shrink-0" /> : <BookOpen className="size-2.5 shrink-0" />}
+    <StatusBadge tone={isModel ? "violet" : "info"} dot={false} title={title} className={cn(RULE_BADGE_TYPE, "max-w-[180px] gap-1")}>
+      {isModel ? <Cpu className="size-3 shrink-0" /> : <BookOpen className="size-3 shrink-0" />}
       <span className="truncate">{isModel ? sourceLabel ?? "Model" : "Library"}</span>
-    </span>
+    </StatusBadge>
   );
 }
 
@@ -1316,10 +1535,10 @@ function SourceBadge({
 function ClassCountChip({ count }: { count: number }) {
   if (count === 0) return null;
   return (
-    <span className="inline-flex items-center gap-1 rounded border border-border bg-muted px-1.5 py-px text-2xs font-semibold text-muted-foreground">
-      <Layers className="size-2.5" />
+    <StatusBadge tone="neutral" dot={false} className={cn(RULE_BADGE_TYPE, "gap-1")}>
+      <Layers className="size-3 shrink-0" />
       {count} class{count === 1 ? "" : "es"}
-    </span>
+    </StatusBadge>
   );
 }
 
@@ -1344,9 +1563,14 @@ function AttachedRuleCard({
           <IconAction icon={X} title="Detach rule" onClick={onDetach} tone="danger" />
         </HoverActions>
       )}
-      <div className="mb-1.5 pr-12">
-        <span className="block text-sm font-semibold text-foreground">{rule.name}</span>
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+      {/* Name on the left, its badges in the right corner on the same line. */}
+      <div data-slot="attached-rule-card-head" className={cn(
+        "mb-1.5 flex items-start gap-2 transition-[padding] duration-[var(--duration-fast)] ease-standard",
+        // Make room for the hover Edit / Remove buttons so they never cover the badges.
+        editable && "group-hover:pr-16"
+      )}>
+        <span className="min-w-0 flex-1 break-words pt-px text-sm font-semibold text-foreground">{rule.name}</span>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           <SourceBadge source="library" />
           <ClassCountChip count={rule.config?.objectClasses.length ?? 0} />
           <SeverityBadge severity={rule.severity} />
@@ -1390,9 +1614,14 @@ function ExtractedRuleCard({
           <IconAction icon={X} title="Remove extracted rule" onClick={onRemove} tone="danger" />
         </HoverActions>
       )}
-      <div className="mb-1.5 pr-12">
-        <span className="block text-sm font-semibold text-foreground">{rule.name}</span>
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+      {/* Name on the left, its badges in the right corner on the same line. */}
+      <div data-slot="extracted-rule-card-head" className={cn(
+        "mb-1.5 flex items-start gap-2 transition-[padding] duration-[var(--duration-fast)] ease-standard",
+        // Make room for the hover Edit / Remove buttons so they never cover the badges.
+        editable && "group-hover:pr-16"
+      )}>
+        <span className="min-w-0 flex-1 break-words pt-px text-sm font-semibold text-foreground">{rule.name}</span>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           <SourceBadge
             source="model"
             sourceLabel={rule.sourceModel ? modelDisplayName(rule.sourceModel) : undefined}
@@ -1415,6 +1644,103 @@ function ExtractedRuleCard({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/* ── Multi-select filter (model list: tags, categories) ───────────────────── */
+
+function MultiSelectFilter({
+  slot,
+  allLabel,
+  noun,
+  options,
+  selected,
+  onChange,
+}: {
+  slot: string;
+  allLabel: string;
+  noun: string;
+  options: readonly string[];
+  selected: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const allSelected = selected.length === options.length;
+  const toggle = (v: string) =>
+    onChange(selected.includes(v) ? selected.filter((x) => x !== v) : [...selected, v]);
+  const label =
+    selected.length === 0 ? allLabel : selected.length === 1 ? selected[0] : `${selected.length} ${noun}`;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <ItemButton
+          data-slot={slot}
+          variant="plain"
+          aria-label={`Filter by ${noun}`}
+          className={cn(
+            "flex h-9 w-full items-center justify-between gap-2 rounded-lg border bg-background px-3 text-base transition-colors hover:border-primary",
+            open ? "border-primary" : "border-border",
+            selected.length > 0 ? "text-foreground" : "text-muted-foreground"
+          )}
+        >
+          <TruncatedText text={label} className="truncate" />
+          {selected.length > 0 ? (
+            <span
+              data-slot={`${slot}-clear`}
+              role="button"
+              tabIndex={0}
+              aria-label={`Clear all ${noun}`}
+              title="Clear all"
+              onClick={(e) => { e.stopPropagation(); onChange([]); }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onChange([]); }
+              }}
+              className="flex size-4 flex-shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <X className="size-3.5" />
+            </span>
+          ) : (
+            <ChevronDown className={cn("size-3.5 flex-shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+          )}
+        </ItemButton>
+      </PopoverTrigger>
+      <PopoverContent data-slot={`${slot}-menu`} align="start" className="max-h-[260px] w-56 overflow-y-auto p-1.5">
+        <ItemButton variant="plain"
+          onClick={() => onChange(allSelected ? [] : [...options])}
+          className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base font-semibold text-foreground hover:bg-muted">
+          <FilterCheck checked={allSelected} />
+          Select all
+        </ItemButton>
+        <div data-slot={`${slot}-divider`} className="my-1 border-t border-border" />
+        {options.map((opt) => (
+          <ItemButton variant="plain" key={opt}
+            onClick={() => toggle(opt)}
+            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-muted hover:text-foreground">
+            <FilterCheck checked={selected.includes(opt)} />
+            {opt}
+          </ItemButton>
+        ))}
+        {selected.length > 0 && (
+          <div data-slot={`${slot}-footer`} className="mt-1 border-t border-border pt-1.5">
+            <ItemButton variant="plain"
+              onClick={() => onChange([])}
+              className="block items-stretch gap-0 w-full rounded px-2 py-1 text-center text-xs text-muted-foreground underline hover:text-primary-ink"
+            >
+              Remove all
+            </ItemButton>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function FilterCheck({ checked }: { checked: boolean }) {
+  return (
+    <div data-slot="filter-check" className={cn("flex size-3.5 flex-shrink-0 items-center justify-center rounded border transition-colors",
+      checked ? "border-primary bg-primary" : "border-muted-foreground/40")}>
+      {checked && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
     </div>
   );
 }
@@ -1700,6 +2026,64 @@ type DragPayload =
 
 /* ── Model detail panel ──────────────────────────────────────────────────── */
 
+/* A list box that grows with its items up to `max` of them, then scrolls —
+   so three steps take three rows of height, not a fixed block of white space.
+   The items are the children of the inner [data-capped-list] element, or of
+   the box itself when there is none. */
+function CappedScroll({
+  max = 10,
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & { max?: number }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  // Runs after every render: the list element and its items change as steps
+  // and rules are added, removed or reordered.
+  React.useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const list = box.querySelector<HTMLElement>("[data-capped-list]") ?? box;
+    const measure = () => {
+      const items = list.children;
+      if (items.length <= max) {
+        box.style.maxHeight = "";
+        return;
+      }
+      const last = items[max - 1].getBoundingClientRect();
+      const cs = getComputedStyle(box);
+      const height =
+        last.bottom - box.getBoundingClientRect().top + box.scrollTop +
+        parseFloat(cs.paddingBottom) + parseFloat(cs.borderBottomWidth);
+      box.style.maxHeight = `${Math.ceil(height)}px`;
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(list);
+    return () => ro.disconnect();
+  });
+  return (
+    <div data-slot="capped-scroll" ref={ref} className={cn("overflow-y-auto", className)} {...props}>
+      {children}
+    </div>
+  );
+}
+
+/** Ends a step's simulated model check; other steps pass through unchanged. */
+function resolveCheck(st: ModelStep): ModelStep {
+  if (st.fileStatus !== "checking") return st;
+  const r = verifyModelFile(st);
+  return { ...st, fileStatus: r.fileStatus, fileError: r.fileError };
+}
+
+function filesChanged(a: Omit<ModelStep, "id" | "order">, b: Omit<ModelStep, "id" | "order">): boolean {
+  return (
+    a.modelFile !== b.modelFile ||
+    a.manifestFile !== b.manifestFile ||
+    (a.detectorFile ?? "") !== (b.detectorFile ?? "") ||
+    (a.perceptionFiles ?? []).join("|") !== (b.perceptionFiles ?? []).join("|")
+  );
+}
+
 function ModelDetailPanel({
   model,
   allRules,
@@ -1707,6 +2091,7 @@ function ModelDetailPanel({
   onSave,
   onDelete,
   onEditingChange,
+  headerHost,
   startInEdit = false,
 }: {
   model: ModelData;
@@ -1715,6 +2100,8 @@ function ModelDetailPanel({
   onSave: (id: string, draft: EditDraft) => void;
   onDelete: (id: string) => void;
   onEditingChange?: (editing: boolean) => void;
+  /** Page-header slot: in edit mode the icon, name field and Cancel/Save render there. */
+  headerHost?: HTMLElement | null;
   startInEdit?: boolean;
 }) {
   const allTagsForModels = React.useMemo(() => {
@@ -1757,6 +2144,23 @@ function ModelDetailPanel({
   React.useEffect(() => {
     onEditingChange?.(isEditing);
   }, [isEditing, onEditingChange]);
+
+  // Simulated model check: steps uploaded in this panel read "Checking" for
+  // MODEL_CHECK_MS, then Ready or Failed. (The page resolves saved ones too.)
+  const checkingKey = draft.steps.filter((s) => s.fileStatus === "checking").map((s) => s.id).join(",");
+  React.useEffect(() => {
+    if (!checkingKey) return;
+    const t = window.setTimeout(() => {
+      setDraft((d) => ({ ...d, steps: d.steps.map(resolveCheck) }));
+    }, MODEL_CHECK_MS);
+    return () => window.clearTimeout(t);
+  }, [checkingKey]);
+
+  // View mode opens a step in edit mode, so a fix is saved with Save Changes.
+  function openStep(stepId: string) {
+    setIsEditing(true);
+    setEditStepId(stepId);
+  }
 
   function patchDraft(p: Partial<EditDraft>) {
     setDraft((d) => ({ ...d, ...p }));
@@ -1865,29 +2269,40 @@ function ModelDetailPanel({
 
       {/* ── Header ── */}
       {isEditing ? (
-        <div data-slot="model-detail-panel-header" className="flex flex-shrink-0 items-center gap-3 border-b border-border px-5 py-3.5">
-          <IconPicker current={draft.iconKey} onChange={(k) => patchDraft({ iconKey: k })} />
-          <div className="min-w-0 flex-1">
-            <Input
-              value={draft.name}
-              onChange={(e) => patchDraft({ name: e.target.value })}
-              className="h-9 text-md font-bold"
-              placeholder="Model name"
-            />
-          </div>
-          <div className="flex flex-shrink-0 items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => { setDraft(modelToDraft(model)); setIsEditing(false); }}
-            >
-              Cancel
-            </Button>
-            <Button size="sm" onClick={() => { onSave(model.id, draft); setIsEditing(false); }}>
-              Save Changes
-            </Button>
-          </div>
-        </div>
+        (() => {
+          // Edit mode replaces the page title: icon + name field on the left,
+          // Cancel / Save Changes on the right.
+          const editHeader = (
+            <div data-slot="model-detail-panel-edit-header" className={cn(
+              "flex items-center gap-3",
+              !headerHost && "flex-shrink-0 border-b border-border px-5 py-3.5"
+            )}>
+              <IconPicker current={draft.iconKey} onChange={(k) => patchDraft({ iconKey: k })} />
+              <div className="min-w-0 flex-1">
+                <Input
+                  value={draft.name}
+                  onChange={(e) => patchDraft({ name: e.target.value })}
+                  className="h-9 text-md font-bold"
+                  placeholder="Model name"
+                  aria-label="Model name"
+                />
+              </div>
+              <div className="flex flex-shrink-0 items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => { setDraft(modelToDraft(model)); setIsEditing(false); }}
+                >
+                  Cancel
+                </Button>
+                <Button size="sm" onClick={() => { onSave(model.id, draft); setIsEditing(false); }}>
+                  Save Changes
+                </Button>
+              </div>
+            </div>
+          );
+          return headerHost ? createPortal(editHeader, headerHost) : editHeader;
+        })()
       ) : (
         <div data-slot="model-detail-panel-header" className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
@@ -1900,6 +2315,7 @@ function ModelDetailPanel({
                 <span className="rounded border border-border bg-muted px-1.5 py-px font-mono text-xs text-muted-foreground">
                   {model.id}
                 </span>
+                <ModelHealthBadge health={modelHealth(draft)} />
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -2027,11 +2443,16 @@ function ModelDetailPanel({
                 Each step triggers an AI model in order ·{" "}
                 <span className="font-mono text-foreground">{sequenceSteps.length}</span> in sequence
               </p>
-              <div
+              {failedSteps(draft).length > 0 && (
+                <div className="mb-3">
+                  <ModelErrorBanner steps={failedSteps(draft)} onOpen={(id) => setEditStepId(id)} />
+                </div>
+              )}
+              <CappedScroll
                 onDragOver={handleSeqContainerDragOver}
                 onDrop={handleSeqContainerDrop}
                 className={cn(
-                  "h-[460px] overflow-y-auto rounded-xl border-2 border-dashed pr-1 transition-all",
+                  "rounded-xl border-2 border-dashed pr-1 transition-all",
                   activeDrag
                     ? "border-primary/40 bg-primary/[0.03]"
                     : sequenceSteps.length === 0
@@ -2040,7 +2461,7 @@ function ModelDetailPanel({
                 )}
               >
                 {sequenceSteps.length === 0 ? (
-                  <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
+                  <div className="flex h-40 flex-col items-center justify-center gap-2 text-muted-foreground">
                     <Hash className="size-7 opacity-20" />
                     <p className="text-center text-sm">
                       {draft.steps.length === 0
@@ -2049,7 +2470,7 @@ function ModelDetailPanel({
                     </p>
                   </div>
                 ) : (
-                  <div className="space-y-2">
+                  <div data-capped-list className="space-y-2">
                     {sequenceSteps.map((step, idx) => (
                       <SequenceItem
                         key={step.id}
@@ -2063,6 +2484,7 @@ function ModelDetailPanel({
                             sequenceIds: draft.sequenceIds.filter((id) => id !== step.id),
                           })
                         }
+                        onEdit={() => setEditStepId(step.id)}
                         onDragStart={() => handleSeqDragStart(idx)}
                         onDragOver={(e) => handleSeqItemDragOver(e, idx)}
                         onDrop={(e) => handleSeqItemDrop(e, idx)}
@@ -2071,7 +2493,7 @@ function ModelDetailPanel({
                     ))}
                   </div>
                 )}
-              </div>
+              </CappedScroll>
             </div>
 
             <div className="mx-5 border-t border-border" />
@@ -2115,16 +2537,16 @@ function ModelDetailPanel({
                     count={draft.extractedRules.length + attachedRules.length}
                     description="Model-extracted + library rules"
                   />
-                  <div className="h-[460px] overflow-y-auto pr-1">
+                  <CappedScroll className="pr-1">
                     {draft.extractedRules.length + attachedRules.length === 0 ? (
-                      <div className="flex h-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-muted-foreground">
+                      <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-muted-foreground">
                         <BookOpen className="size-7 opacity-20" />
                         <p className="text-center text-sm">
                           Extract from the model, or add rules from the library.
                         </p>
                       </div>
                     ) : (
-                      <div className="space-y-2">
+                      <div data-capped-list className="space-y-2">
                         {draft.extractedRules.map((rule) => (
                           <ExtractedRuleCard
                             key={rule.id}
@@ -2179,7 +2601,7 @@ function ModelDetailPanel({
                         ))}
                       </div>
                     )}
-                  </div>
+                  </CappedScroll>
                 </div>
               </div>
             </div>
@@ -2187,6 +2609,11 @@ function ModelDetailPanel({
         ) : (
           /* ── VIEW MODE — single combined section ── */
           <div data-slot="model-detail-panel-configuration" className="px-5 pb-6 pt-4">
+            {failedSteps(draft).length > 0 && (
+              <div className="mb-4">
+                <ModelErrorBanner steps={failedSteps(draft)} onOpen={openStep} />
+              </div>
+            )}
             <div className="mb-4">
               <p className="text-base font-bold text-foreground">Model Configuration</p>
               <p className="text-xs text-muted-foreground">
@@ -2205,12 +2632,12 @@ function ModelDetailPanel({
                   description="Each step triggers an AI model in order"
                 />
                 {sequenceSteps.length === 0 ? (
-                  <div className="flex h-[460px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-muted-foreground">
+                  <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-muted-foreground">
                     <Hash className="size-7 opacity-20" />
                     <p className="text-center text-sm">No sequence defined</p>
                   </div>
                 ) : (
-                  <div className="h-[460px] space-y-2 overflow-y-auto pr-1">
+                  <CappedScroll className="space-y-2 pr-1">
                     {sequenceSteps.map((step, idx) => (
                       <SequenceItem
                         key={step.id}
@@ -2220,13 +2647,14 @@ function ModelDetailPanel({
                         isDragging={false}
                         isOver={false}
                         onRemoveFromSequence={() => {}}
+                        onEdit={() => openStep(step.id)}
                         onDragStart={() => {}}
                         onDragOver={() => {}}
                         onDrop={() => {}}
                         onDragEnd={() => {}}
                       />
                     ))}
-                  </div>
+                  </CappedScroll>
                 )}
               </div>
 
@@ -2238,12 +2666,12 @@ function ModelDetailPanel({
                   description="Model-extracted + library rules"
                 />
                 {draft.extractedRules.length + attachedRules.length === 0 ? (
-                  <div className="flex h-[460px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-muted-foreground">
+                  <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-muted-foreground">
                     <BookOpen className="size-7 opacity-20" />
                     <p className="text-center text-sm">No rules attached</p>
                   </div>
                 ) : (
-                  <div className="h-[460px] space-y-2 overflow-y-auto pr-1">
+                  <CappedScroll className="space-y-2 pr-1">
                     {draft.extractedRules.map((rule) => (
                       <ExtractedRuleCard key={rule.id} rule={rule} editable={false} onEdit={() => {}} onRemove={() => {}} />
                     ))}
@@ -2256,7 +2684,7 @@ function ModelDetailPanel({
                         onDetach={() => {}}
                       />
                     ))}
-                  </div>
+                  </CappedScroll>
                 )}
               </div>
             </div>
@@ -2294,13 +2722,21 @@ function ModelDetailPanel({
       {(showAddStep || editStepId) && (
         <AddStepModal
           initial={editStepId ? draft.steps.find((s) => s.id === editStepId) : undefined}
+          reid={model.category === REID_CATEGORY}
           onCancel={() => { setShowAddStep(false); setEditStepId(null); }}
           onConfirm={(s) => {
             if (editStepId) {
-              patchDraft({ steps: draft.steps.map((st) => (st.id === editStepId ? { ...st, ...s } : st)) });
+              patchDraft({
+                steps: draft.steps.map((st) => {
+                  if (st.id !== editStepId) return st;
+                  // New files — or a step that failed — are checked again.
+                  const recheck = stepFileStatus(st) === "failed" || filesChanged(st, s);
+                  return recheck ? { ...st, ...s, fileStatus: "checking", fileError: undefined } : { ...st, ...s };
+                }),
+              });
               setEditStepId(null);
             } else {
-              const newStep: ModelStep = { ...s, id: genId(), order: draft.steps.length + 1 };
+              const newStep: ModelStep = { ...s, id: genId(), order: draft.steps.length + 1, fileStatus: "checking" };
               // No pool any more — a new step joins the end of the sequence.
               patchDraft({ steps: [...draft.steps, newStep], sequenceIds: [...draft.sequenceIds, newStep.id] });
               setShowAddStep(false);
@@ -2352,20 +2788,42 @@ function ModelDetailPanel({
 
 /* ── Main page ───────────────────────────────────────────────────────────── */
 
-export function ReidModelManagement() {
-  const models = useReidModelsStore((s) => s.models);
-  const setModels = useReidModelsStore((s) => s.setModels);
-  const [categoryFilter, setCategoryFilter] = React.useState<ModelCategory | "all">("all");
+export function ReidModelManagement({
+  forcedState = "normal",
+}: {
+  /** Prototype hook — "empty" starts from no models, without touching the shared store. */
+  forcedState?: "normal" | "empty";
+} = {}) {
+  const storedModels = useReidModelsStore((s) => s.models);
+  const setStoredModels = useReidModelsStore((s) => s.setModels);
+  const [emptyModels, setEmptyModels] = React.useState<ModelData[]>([]);
+  const isEmptyState = forcedState === "empty";
+  const models = isEmptyState ? emptyModels : storedModels;
+  const setModels: (next: React.SetStateAction<ModelData[]>) => void = isEmptyState ? setEmptyModels : setStoredModels;
+
+  // A model saved while a step was still checking finishes the check here.
+  const checkingKey = models
+    .flatMap((m) => m.steps.filter((st) => st.fileStatus === "checking").map((st) => `${m.id}:${st.id}`))
+    .join(",");
+  React.useEffect(() => {
+    if (!checkingKey) return;
+    const t = window.setTimeout(() => {
+      setModels((prev) => prev.map((m) => ({ ...m, steps: m.steps.map(resolveCheck) })));
+    }, MODEL_CHECK_MS);
+    return () => window.clearTimeout(t);
+  }, [checkingKey, setModels]);
+  const [categoryFilter, setCategoryFilter] = React.useState<ModelCategory[]>([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   // Re-open the model editor when returning from "+Add Rule" (/models?model=<id>).
   const [selectedId, setSelectedId] = React.useState<string | null>(() => searchParams.get("model"));
   const [search, setSearch] = React.useState("");
   const [tagFilter, setTagFilter] = React.useState<string[]>([]);
-  const [tagFilterOpen, setTagFilterOpen] = React.useState(false);
   const [showCreate, setShowCreate] = React.useState(false);
   // Hide the model list while a model is being edited (restored on Save/Cancel).
   const [editing, setEditing] = React.useState(false);
+  // Where the detail panel puts its edit header (in place of the page title).
+  const [headerHost, setHeaderHost] = React.useState<HTMLDivElement | null>(null);
   // Model id that should open directly in edit mode (set when returning from
   // the Rule Library's "+Add Rule" flow via /models?model=<id>&edit=1).
   const [openEditForId] = React.useState<string | null>(() =>
@@ -2412,7 +2870,7 @@ export function ReidModelManagement() {
       )
         return false;
       if (tagFilter.length > 0 && !tagFilter.every((t) => m.tags.includes(t))) return false;
-      if (categoryFilter !== "all" && m.category !== categoryFilter) return false;
+      if (categoryFilter.length > 0 && !categoryFilter.includes(m.category)) return false;
       return true;
     });
   }, [models, search, tagFilter, categoryFilter]);
@@ -2478,17 +2936,21 @@ export function ReidModelManagement() {
 
   return (
     <div data-slot="reid-model-management-page" className="flex flex-col gap-4">
-      <PageHeader>
-        <PageHeader.Content>
-          <PageHeader.Title>Model Management</PageHeader.Title>
-        </PageHeader.Content>
-        <PageHeader.Actions>
-          <Button onClick={() => setShowCreate(true)} className="gap-1.5">
-            <Plus className="size-4" />
-            Add New Model
-          </Button>
-        </PageHeader.Actions>
-      </PageHeader>
+      {!editing && (
+        <PageHeader>
+          <PageHeader.Content>
+            <PageHeader.Title>Model Management</PageHeader.Title>
+          </PageHeader.Content>
+          <PageHeader.Actions>
+            <Button onClick={() => setShowCreate(true)} className="gap-1.5">
+              <Plus className="size-4" />
+              Add New Model
+            </Button>
+          </PageHeader.Actions>
+        </PageHeader>
+      )}
+      {/* Filled by the detail panel while editing; collapses when empty. */}
+      <div data-slot="reid-model-management-page-edit-header" ref={setHeaderHost} className="empty:hidden" />
 
     <div data-slot="reid-model-management-page-content" className="flex h-[calc(100vh-12rem)] min-h-[600px] gap-4">
 
@@ -2496,15 +2958,14 @@ export function ReidModelManagement() {
       {!editing && (
       <div data-slot="reid-model-management-page-sidebar" className="flex w-[380px] flex-shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
         <div data-slot="reid-model-management-page-sidebar-header" className="flex-shrink-0 border-b border-border px-4 py-4">
+          {/* Title on the left, the count on the right. */}
           <div className="mb-3 flex items-center justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                Models
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {models.length} model{models.length !== 1 ? "s" : ""} configured
-              </p>
-            </div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+              Models
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {models.length} model{models.length !== 1 ? "s" : ""} configured
+            </p>
           </div>
 
           <div className="relative mb-2">
@@ -2517,93 +2978,25 @@ export function ReidModelManagement() {
             />
           </div>
 
-          <Popover open={tagFilterOpen} onOpenChange={setTagFilterOpen}>
-            <PopoverTrigger asChild>
-              <ItemButton variant="plain" className={cn(
-                "flex h-9 w-full items-center justify-between gap-2 rounded-lg border bg-background px-3 text-base transition-colors hover:border-primary",
-                tagFilterOpen ? "border-primary" : "border-border",
-                tagFilter.length > 0 ? "text-foreground" : "text-muted-foreground"
-              )}>
-                <TruncatedText
-                  text={tagFilter.length === 0 ? "All tags" : tagFilter.length === 1 ? tagFilter[0] : `${tagFilter.length} tags selected`}
-                  className="truncate"
-                />
-                {tagFilter.length > 0 ? (
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    aria-label="Clear all tags"
-                    title="Clear all"
-                    onClick={(e) => { e.stopPropagation(); setTagFilter([]); }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setTagFilter([]); }
-                    }}
-                    className="flex size-4 flex-shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  >
-                    <X className="size-3.5" />
-                  </span>
-                ) : (
-                  <ChevronDown className={cn("size-3.5 flex-shrink-0 text-muted-foreground transition-transform", tagFilterOpen && "rotate-180")} />
-                )}
-              </ItemButton>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="max-h-[260px] w-56 overflow-y-auto p-1.5">
-              {(() => {
-                const allSelected = tagFilter.length === MODEL_TAGS.length;
-                return (
-                  <ItemButton variant="plain"
-                    onClick={() => setTagFilter(allSelected ? [] : [...MODEL_TAGS])}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base font-semibold text-foreground hover:bg-muted">
-                    <div className={cn("flex size-3.5 flex-shrink-0 items-center justify-center rounded border transition-colors",
-                      allSelected ? "border-primary bg-primary" : "border-muted-foreground/40")}>
-                      {allSelected && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
-                    </div>
-                    Select all
-                  </ItemButton>
-                );
-              })()}
-              <div className="my-1 border-t border-border" />
-              {MODEL_TAGS.map((tag) => {
-                const checked = tagFilter.includes(tag);
-                return (
-                  <ItemButton variant="plain" key={tag}
-                    onClick={() => setTagFilter((curr) => curr.includes(tag) ? curr.filter((x) => x !== tag) : [...curr, tag])}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-muted hover:text-foreground">
-                    <div className={cn("flex size-3.5 flex-shrink-0 items-center justify-center rounded border transition-colors",
-                      checked ? "border-primary bg-primary" : "border-muted-foreground/40")}>
-                      {checked && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
-                    </div>
-                    {tag}
-                  </ItemButton>
-                );
-              })}
-              {tagFilter.length > 0 && (
-                <div className="mt-1 border-t border-border pt-1.5">
-                  <ItemButton variant="plain"
-                    onClick={() => setTagFilter([])}
-                    className="block items-stretch gap-0 w-full rounded px-2 py-1 text-center text-xs text-muted-foreground underline hover:text-primary-ink"
-                  >
-                    Remove all
-                  </ItemButton>
-                </div>
-              )}
-            </PopoverContent>
-          </Popover>
-
-          <Select value={categoryFilter} onValueChange={(v) => setCategoryFilter(v as ModelCategory | "all")}>
-            <SelectTrigger
-              aria-label="Filter by category"
-              className={cn("mt-2 h-9 w-full text-base", categoryFilter === "all" ? "text-muted-foreground" : "text-foreground")}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All categories</SelectItem>
-              {MODEL_CATEGORIES.map((c) => (
-                <SelectItem key={c} value={c}>{c}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {/* Tags and categories side by side, both multi-select. */}
+          <div data-slot="reid-model-management-page-filters" className="grid grid-cols-2 gap-2">
+            <MultiSelectFilter
+              slot="model-tag-filter"
+              allLabel="All tags"
+              noun="tags"
+              options={MODEL_TAGS}
+              selected={tagFilter}
+              onChange={setTagFilter}
+            />
+            <MultiSelectFilter
+              slot="model-category-filter"
+              allLabel="All categories"
+              noun="categories"
+              options={MODEL_CATEGORIES}
+              selected={categoryFilter}
+              onChange={(next) => setCategoryFilter(next as ModelCategory[])}
+            />
+          </div>
         </div>
 
         <div data-slot="reid-model-management-page-list" className="flex-1 space-y-2.5 overflow-y-auto p-3">
@@ -2649,6 +3042,7 @@ export function ReidModelManagement() {
             onSave={handleSave}
             onDelete={handleDelete}
             onEditingChange={setEditing}
+            headerHost={headerHost}
             startInEdit={openEditForId === selectedModel.id}
           />
         ) : (

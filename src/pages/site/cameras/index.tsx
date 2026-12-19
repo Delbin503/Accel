@@ -551,6 +551,34 @@ interface CameraDrawerProps {
   extraFields?: CameraExtraColumn[];
 }
 
+
+/** Footer menu — same Popover pattern as Update Site / Update NVR / Update Case. */
+function UpdateCameraMenu({ onEdit, onNvrSync }: { onEdit: () => void; onNvrSync?: () => void }) {
+  const [open, setOpen] = React.useState(false);
+  const item = (icon: React.ReactNode, label: string, handler: () => void) => (
+    <ItemButton variant="plain" onClick={() => { setOpen(false); handler(); }}
+      className="gap-2.5 rounded-md px-3 py-2 text-base text-foreground transition-colors hover:bg-muted">
+      {icon}
+      {label}
+    </ItemButton>
+  );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" className="gap-1.5 text-sm">
+          Update Camera
+          <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent data-slot="camera-drawer-update-menu" align="start" side="top" className="w-52 p-1.5">
+        <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Camera</div>
+        {item(<Pencil className="size-3.5" />, "Edit Camera", onEdit)}
+        {onNvrSync && item(<RefreshCw className="size-3.5" />, "NVR Sync", onNvrSync)}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function CameraDrawer({
   camera,
   deployments,
@@ -570,7 +598,8 @@ export function CameraDrawer({
   const [recordingSearch, setRecordingSearch] = React.useState("");
   const [recordingDate, setRecordingDate] = React.useState("all");
   const [customFrom, setCustomFrom] = React.useState("");
-  const [customTo, setCustomTo] = React.useState("");
+  /* "To" always starts on today and can't go past it: there's no footage from the future. */
+  const [customTo, setCustomTo] = React.useState(isoToday);
   const [selectedRecordingIds, setSelectedRecordingIds] = React.useState<Set<string>>(new Set());
   // Detail-fetch phase. Retry clears the forced async state back to content.
   const [retried, setRetried] = React.useState(false);
@@ -586,7 +615,7 @@ export function CameraDrawer({
       setRecordingSearch("");
       setRecordingDate("all");
       setCustomFrom("");
-      setCustomTo("");
+      setCustomTo(isoToday());
       setSelectedRecordingIds(new Set());
       setRetried(false);
     }
@@ -908,7 +937,7 @@ export function CameraDrawer({
                       type="date"
                       value={customFrom}
                       onChange={(e) => setCustomFrom(e.target.value)}
-                      max={customTo || undefined}
+                      max={customTo || isoToday()}
                       className="h-8 w-full rounded-md border border-input bg-background px-2 py-0 text-sm text-foreground shadow-none focus:border-primary focus:outline-none focus-visible:border-primary focus-visible:ring-0 md:text-sm dark:bg-background"
                     />
                   </div>
@@ -919,8 +948,9 @@ export function CameraDrawer({
                     <Input
                       type="date"
                       value={customTo}
-                      onChange={(e) => setCustomTo(e.target.value)}
+                      onChange={(e) => setCustomTo(e.target.value && e.target.value < isoToday() ? e.target.value : isoToday())}
                       min={customFrom || undefined}
+                      max={isoToday()}
                       className="h-8 w-full rounded-md border border-input bg-background px-2 py-0 text-sm text-foreground shadow-none focus:border-primary focus:outline-none focus-visible:border-primary focus-visible:ring-0 md:text-sm dark:bg-background"
                     />
                   </div>
@@ -1016,21 +1046,12 @@ export function CameraDrawer({
         {camera && phase === "idle" && (
           <DetailDrawerFooter data-slot="camera-drawer-footer" className="gap-2">
             <DetailDrawerFooterStart className="gap-2">
-              <Button size="sm" className="gap-1.5" onClick={onEdit}>
-                <Pencil className="size-3.5" />
-                Edit Camera
-              </Button>
-              {camera.nvrId && (
-                <Button variant="outline" size="sm" className="gap-1.5" onClick={onNvrSync}>
-                  <RefreshCw className="size-3.5" />
-                  NVR Sync
-                </Button>
-              )}
+              <UpdateCameraMenu onEdit={onEdit} onNvrSync={camera.nvrId ? onNvrSync : undefined} />
             </DetailDrawerFooterStart>
             <Button
               variant="outline"
               size="sm"
-              className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
+              className="gap-1.5 border-severity-critical/40 text-sm text-severity-critical hover:bg-severity-critical/10"
               onClick={onDelete}
             >
               <Trash2 className="size-3.5" />
@@ -2045,4 +2066,10 @@ export default function CamerasPage({
 
     </div>
   );
+}
+
+/** Today as ISO `YYYY-MM-DD` in the viewer's time zone. */
+function isoToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }

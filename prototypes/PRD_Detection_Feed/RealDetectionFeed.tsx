@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   Search,
@@ -12,7 +12,7 @@ import {
   Check,
   Link2,
   CheckSquare,
-  Zap,
+  Download,
 } from "lucide-react";
 import { SkeletonList, ErrorState, ListFooter, type ForcedState } from "./shared";
 import { Button } from "@accel/ui/components/ui/button";
@@ -30,6 +30,7 @@ import type { EscalateFormData } from "@/pages/detection-feed/EscalateModal";
 import { SeverityBadge } from "@/pages/detection-feed/shared";
 import { parseEventText } from "@/pages/detection-feed/shared-utils";
 import { EventDrawer } from "@/pages/detection-feed/EventDrawer";
+import { EventsTable, type EventsTableProps } from "@/pages/detection-feed/EventsTable";
 import { EscalateModal } from "@/pages/detection-feed/EscalateModal";
 import { DismissModal } from "@/pages/detection-feed/DismissModal";
 import { LinkCaseModal } from "@/pages/detection-feed/LinkCaseModal";
@@ -453,12 +454,14 @@ function SelectionBar({
   count,
   onClear,
   onDismissAll,
+  onExportAll,
   onLinkAll,
   onEscalateAll,
 }: {
   count: number;
   onClear: () => void;
   onDismissAll: () => void;
+  onExportAll: () => void;
   onLinkAll: () => void;
   onEscalateAll: () => void;
 }) {
@@ -494,6 +497,15 @@ function SelectionBar({
         >
           <Trash2 className="size-3.5" />
           Dismiss
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-1.5 text-sm"
+          onClick={onExportAll}
+        >
+          <Download className="size-3.5" />
+          Export Clip
         </Button>
         <Button
           variant="outline"
@@ -545,14 +557,22 @@ const DATE_PRESETS: { key: DatePreset; label: string; display: string }[] = [
 export default function DetectionFeedPage({
   forced = "normal",
   onResolveForced = () => {},
-}: { forced?: ForcedState; onResolveForced?: () => void }) {
+  headerActions,
+  layout = "table",
+}: {
+  forced?: ForcedState;
+  onResolveForced?: () => void;
+  /** Extra controls at the end of the page header's actions (the DIP / Detection Feed tabs). */
+  headerActions?: React.ReactNode;
+  /** Phase 1 and 1.3 list events in a table; the Phase 2 DIP prototype keeps the cards. */
+  layout?: "table" | "cards";
+}) {
   const navigate = useNavigate();
   const { createCase, linkEvents: storeLinkEvents } = useIncidentCasesStore();
 
-  // PROTOTYPE-ONLY listing state (Load-older / cap / live pill). Drop when promoting.
+  // PROTOTYPE-ONLY listing state (Load-older / cap). Drop when promoting.
   const [loadedCount, setLoadedCount] = React.useState(20);
   const [loadingOlder, setLoadingOlder] = React.useState(false);
-  const [liveCount, setLiveCount] = React.useState(0);
   const PAGE = 20;
 
   const [datePreset, setDatePreset] = React.useState<DatePreset>("all");
@@ -564,7 +584,9 @@ export default function DetectionFeedPage({
   const [filters, setFilters] = React.useState<Filters>(EMPTY_FILTERS);
   const [search, setSearch] = React.useState("");
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
-  const [drawerEventId, setDrawerEventId] = React.useState<string | null>(null);
+  // /detection-feed/:eventId (e.g. a dashboard detection card) opens on that event.
+  const { eventId: routeEventId } = useParams<{ eventId?: string }>();
+  const [drawerEventId, setDrawerEventId] = React.useState<string | null>(routeEventId ?? null);
   const [escalateEventId, setEscalateEventId] = React.useState<string | null>(null);
   const [dismissEventId, setDismissEventId] = React.useState<string | null>(null);
   const [dismissedIds, setDismissedIds] = React.useState<Set<string>>(new Set());
@@ -650,13 +672,6 @@ export default function DetectionFeedPage({
     setLoadedCount(PAGE);
   }
 
-  // Live simulation — drives the "N new events" pill (real state only).
-  React.useEffect(() => {
-    if (forced !== "normal") return;
-    const id = window.setInterval(() => setLiveCount((c) => c + 1), 6000);
-    return () => clearInterval(id);
-  }, [forced]);
-
   function loadOlder() {
     if (loadingOlder || footerMode !== "more") return;
     setLoadingOlder(true);
@@ -677,6 +692,27 @@ export default function DetectionFeedPage({
       })).filter((g) => g.events.length > 0),
     [loadedEvents, isSelecting, sort]
   );
+
+  /* The table runs newest day first (oldest first when sorted that way), as the day groups do. */
+  const listed = grouped.flatMap((g) => g.events);
+
+  const exportClip = (event: DetectionEvent) =>
+    toast.success("Exporting clip", { description: `${event.id} · ${event.camera}` });
+
+  const tableProps: Omit<EventsTableProps, "events"> = {
+    selectedIds,
+    onToggle: toggleSelect,
+    onToggleAll: (checked) => setSelectedIds(checked ? new Set(listed.map((e) => e.id)) : new Set()),
+    onOpen: setDrawerEventId,
+    onEscalate: setEscalateEventId,
+    onLink: openLinkModal,
+    onDismiss: setDismissEventId,
+    onExportClip: exportClip,
+    onViewCase: (event) => {
+      const caseId = eventCaseMap[event.id];
+      navigate(caseId ? `/incidents/${caseId}` : "/incidents");
+    },
+  };
 
   const pendingCount = visibleEvents.filter((e) => e.status === "pending").length;
 
@@ -825,17 +861,20 @@ export default function DetectionFeedPage({
             </span>
           </PageHeader.Title>
         </PageHeader.Content>
-        {forced !== "loading" && (
+        {(forced !== "loading" || headerActions) && (
           <PageHeader.Actions>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-1.5 text-base"
-              onClick={() => navigate("/detection-feed/dismissed")}
-            >
-              <Trash2 className="size-3.5" />
-              Dismissed ({dismissedIds.size + MOCK_DISMISSED.length})
-            </Button>
+            {forced !== "loading" && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                onClick={() => navigate("/detection-feed/dismissed")}
+              >
+                <Trash2 className="size-4" />
+                Dismissed ({dismissedIds.size + MOCK_DISMISSED.length})
+              </Button>
+            )}
+            {headerActions}
           </PageHeader.Actions>
         )}
       </PageHeader>
@@ -925,23 +964,9 @@ export default function DetectionFeedPage({
         </Popover>
       </div>
 
-      {/* ── Live "N new events" pill ─────────────────────────────────────── */}
-      {forced === "normal" && liveCount > 0 && (
-        <Button variant="outline" size="sm" data-slot="detection-feed-page-live-pill"
-          onClick={() => {
-            toast.message(`Loaded ${liveCount} new event${liveCount === 1 ? "" : "s"}`);
-            setLiveCount(0);
-          }}
-          className="mx-auto h-auto gap-2 rounded-full border border-info/40 bg-info/15 px-4 py-1.5 text-sm font-semibold text-info shadow-raised transition-colors hover:bg-info/25 hover:text-info dark:border-info/40 dark:bg-info/15 dark:hover:bg-info/25"
-        >
-          <Zap className="size-3.5" />
-          {liveCount} new event{liveCount === 1 ? "" : "s"} — click to show
-        </Button>
-      )}
-
       {/* ── Event groups (forced states override the real list) ─────────── */}
       {forced === "loading" ? (
-        <SkeletonList />
+        layout === "table" ? <EventsTable {...tableProps} events={[]} isLoading /> : <SkeletonList />
       ) : forced === "error" ? (
         <ErrorState onRetry={onResolveForced} />
       ) : forced === "empty" || grouped.length === 0 ? (
@@ -964,6 +989,15 @@ export default function DetectionFeedPage({
             Clear filters
           </Button>
         </div>
+      ) : layout === "table" ? (
+        <>
+          <EventsTable {...tableProps} events={listed} />
+          <ListFooter
+            mode={footerMode}
+            loading={loadingOlder}
+            onLoadOlder={loadOlder}
+          />
+        </>
       ) : (
         <>
           {grouped.map((group) => (
@@ -1005,6 +1039,11 @@ export default function DetectionFeedPage({
         count={selectedIds.size}
         onClear={() => setSelectedIds(new Set())}
         onDismissAll={() => setDismissEventId("__batch__")}
+        onExportAll={() =>
+          toast.success(`Exporting ${selectedIds.size} clip${selectedIds.size > 1 ? "s" : ""}`, {
+            description: "Selected event clips are being prepared.",
+          })
+        }
         onLinkAll={() => {
           const selectedArr = allEvents.filter((e) => selectedIds.has(e.id));
           const sites = [...new Set(selectedArr.map((e) => e.site))];
@@ -1039,6 +1078,8 @@ export default function DetectionFeedPage({
         onClose={() => setDrawerEventId(null)}
         onEscalate={() => drawerEvent && setEscalateEventId(drawerEvent.id)}
         onDismiss={() => drawerEvent && setDismissEventId(drawerEvent.id)}
+        onLink={() => drawerEvent && openLinkModal(drawerEvent.id)}
+        onExportClip={() => drawerEvent && exportClip(drawerEvent)}
       />
 
       {/* ── Escalate modal ───────────────────────────────────────────────── */}

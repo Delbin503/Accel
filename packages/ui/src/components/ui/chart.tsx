@@ -195,10 +195,12 @@ function ChartTooltipContent({
 
   const nestLabel = payload.length === 1 && indicator !== "dot"
 
+  // Accel: wider (11–16rem) so series names don't run into their values; a name
+  // longer than that is truncated (full name on hover) and the value never shrinks.
   return (
     <div data-slot="chart-tooltip"
       className={cn(
-        "grid min-w-[8rem] items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-floating",
+        "grid min-w-[11rem] max-w-[16rem] items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-floating",
         className
       )}
     >
@@ -249,18 +251,22 @@ function ChartTooltipContent({
                     )}
                     <div data-slot="chart-tooltip-item-body"
                       className={cn(
-                        "flex flex-1 justify-between leading-none",
+                        "flex min-w-0 flex-1 justify-between gap-3 leading-none",
                         nestLabel ? "items-end" : "items-center"
                       )}
                     >
-                      <div data-slot="chart-tooltip-item-label" className="grid gap-1.5">
+                      <div data-slot="chart-tooltip-item-label" className="grid min-w-0 gap-1.5">
                         {nestLabel ? tooltipLabel : null}
-                        <span data-slot="chart-tooltip-item-name" className="text-muted-foreground">
+                        <span
+                          data-slot="chart-tooltip-item-name"
+                          className="truncate text-muted-foreground"
+                          title={typeof (itemConfig?.label ?? item.name) === "string" ? String(itemConfig?.label ?? item.name) : undefined}
+                        >
                           {itemConfig?.label ?? item.name}
                         </span>
                       </div>
                       {item.value != null && (
-                        <span data-slot="chart-tooltip-item-value" className="font-mono font-medium text-foreground tabular-nums">
+                        <span data-slot="chart-tooltip-item-value" className="shrink-0 font-mono font-medium text-foreground tabular-nums">
                           {typeof item.value === "number"
                             ? valueFormatter
                               ? valueFormatter(item.value, String(item.name ?? key))

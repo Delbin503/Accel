@@ -44,6 +44,7 @@ export const MONITOR_ENTRIES: ModalEntry[] = [
         onClose={close}
         onDelete={close}
         onExport={() => undefined}
+        onEnhance={() => undefined}
         onToggleBookmark={() => undefined}
         onPlay={() => undefined}
       />

@@ -468,6 +468,36 @@ interface NvrDrawerProps {
   onUnlink: (channel: number) => void;
 }
 
+/** Footer menu — same Popover pattern as Update Site / Update Case. */
+function UpdateNvrMenu({ onEdit, onExportAll, onManualSync }: { onEdit: () => void; onExportAll: () => void; onManualSync: () => void }) {
+  const [open, setOpen] = React.useState(false);
+  const item = (icon: React.ReactNode, label: string, handler: () => void) => (
+    <ItemButton variant="plain" onClick={() => { setOpen(false); handler(); }}
+      className="gap-2.5 rounded-md px-3 py-2 text-base text-foreground transition-colors hover:bg-muted">
+      {icon}
+      {label}
+    </ItemButton>
+  );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" className="gap-1.5 text-sm">
+          Update NVR
+          <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent data-slot="nvr-drawer-update-menu" align="start" side="top" className="w-52 p-1.5">
+        <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">NVR</div>
+        {item(<Pencil className="size-3.5" />, "Edit NVR", onEdit)}
+        <div className="my-1.5 border-t border-border" />
+        <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Recordings</div>
+        {item(<Download className="size-3.5" />, "Export Recordings", onExportAll)}
+        {item(<RefreshCw className="size-3.5" />, "Manual Sync", onManualSync)}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function NvrDrawer({
   nvr, open, onClose, onOpenCamera, onEdit, onDelete, onCleanup, onExportAll, onManualSync, onLinkCamera, onUnlink,
 }: NvrDrawerProps) {
@@ -917,23 +947,12 @@ export function NvrDrawer({
         {/* Footer */}
         <DetailDrawerFooter data-slot="nvr-drawer-footer" className="gap-2">
           <DetailDrawerFooterStart className="gap-2">
-            <Button size="sm" className="gap-1.5" onClick={onEdit}>
-              <Pencil className="size-3.5" />
-              Edit NVR
-            </Button>
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={onExportAll}>
-              <Download className="size-3.5" />
-              Export Recordings
-            </Button>
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={onManualSync}>
-              <RefreshCw className="size-3.5" />
-              Manual Sync
-            </Button>
+            <UpdateNvrMenu onEdit={onEdit} onExportAll={onExportAll} onManualSync={onManualSync} />
           </DetailDrawerFooterStart>
           <Button
             variant="outline"
             size="sm"
-            className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
+            className="gap-1.5 border-severity-critical/40 text-sm text-severity-critical hover:bg-severity-critical/10"
             onClick={onDelete}
           >
             <Trash2 className="size-3.5" />

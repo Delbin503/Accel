@@ -11,6 +11,7 @@ import {
   referenceLineProps,
   seriesColor,
   toChartConfig,
+  useAnimateOnMount,
   xAxisProps,
   yAxisProps,
   type ChartAxesProps,
@@ -30,6 +31,7 @@ export interface BarChartProps extends ChartAxesProps {
 /** Token-styled (optionally stacked) bar chart. */
 function BarChart({ data, xKey, series, stacked, showLegend, className, xAxis, yAxis, referenceLines, valueFormatter }: BarChartProps) {
   const config = toChartConfig(series);
+  const animate = useAnimateOnMount();
   const last = series.length - 1;
   return (
     <ChartContainer data-slot="bar-chart" config={config} className={cn("h-64 w-full", className)}>
@@ -45,6 +47,7 @@ function BarChart({ data, xKey, series, stacked, showLegend, className, xAxis, y
         {series.map((s, i) => (
           <Bar
             key={s.key}
+            isAnimationActive={animate}
             dataKey={s.key}
             stackId={stacked ? "a" : undefined}
             fill={seriesColor(series, i)}

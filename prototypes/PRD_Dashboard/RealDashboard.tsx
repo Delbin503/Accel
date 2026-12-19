@@ -4,7 +4,6 @@ import { useNavigate } from "react-router-dom";
 import { BarChart, LineChart } from "@accel/ui/components/charts";
 import {
   FolderOpen,
-  ArrowUpRight,
   ScrollText,
   MapPin,
   Filter,
@@ -14,6 +13,7 @@ import {
   Video,
   TriangleAlert,
   X,
+  Building2,
 } from "lucide-react";
 import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { Button } from "@accel/ui/components/ui/button";
@@ -657,8 +657,9 @@ export default function DashboardPage({
           <Section
             title="Detections by Site — Severity Breakdown"
             action={
-              <Button variant="ghost" className="gap-1 text-sm" onClick={() => navigate("/detection-feed")}>
-                View feed <ArrowUpRight className="size-3" />
+              <Button variant="secondary" className="gap-1.5" onClick={() => navigate("/detection-feed")}>
+                <TriangleAlert className="size-3.5" />
+                View feed
               </Button>
             }
           >
@@ -749,13 +750,9 @@ export default function DashboardPage({
                             </div>
                           </div>
                           <div className="border-t border-border bg-muted/20 px-3 py-2.5">
-                            <Button
-                              variant="link"
-                              onClick={() => navigate("/detection-feed")}
-                              className="h-auto gap-1 p-0 text-xs font-semibold text-primary-ink hover:underline"
-                            >
+                            <Button variant="secondary" className="gap-1.5" onClick={() => navigate("/detection-feed")}>
+                              <TriangleAlert className="size-3.5" />
                               View feed for this site
-                              <ArrowUpRight className="size-3" />
                             </Button>
                           </div>
                         </PopoverContent>
@@ -845,13 +842,9 @@ export default function DashboardPage({
                       ))}
                     </div>
                     <div className="border-t border-border px-3 py-2">
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => navigate("/detection-feed")}
-                        className="h-auto w-full gap-1 rounded-md px-2 py-1.5 text-xs font-semibold text-primary-ink hover:bg-primary/10 hover:text-primary-ink dark:hover:bg-primary/10"
-                      >
-                        View events for this zone <ArrowUpRight className="size-3" />
+                      <Button variant="secondary" className="gap-1.5 w-full" onClick={() => navigate("/detection-feed")}>
+                        <TriangleAlert className="size-3.5" />
+                        View events for this zone
                       </Button>
                     </div>
                   </PopoverContent>
@@ -865,8 +858,9 @@ export default function DashboardPage({
       {/* Recent events + Cases */}
       <div data-slot="dashboard-page-recent" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Section title="Recent Detections"
-          action={<Button variant="ghost" className="gap-1 text-sm" onClick={() => navigate("/detection-feed")}>
-            View all <ArrowUpRight className="size-3" />
+          action={<Button variant="secondary" className="gap-1.5" onClick={() => navigate("/detection-feed")}>
+            <TriangleAlert className="size-3.5" />
+            View all
           </Button>}>
           <div data-slot="dashboard-page-recent-detections" className="space-y-2">
             {recentEvents.length === 0 ? (
@@ -902,8 +896,9 @@ export default function DashboardPage({
         </Section>
 
         <Section title="Incident Cases"
-          action={<Button variant="ghost" className="gap-1 text-sm" onClick={() => navigate("/incidents")}>
-            View all <ArrowUpRight className="size-3" />
+          action={<Button variant="secondary" className="gap-1.5" onClick={() => navigate("/incidents")}>
+            <FolderOpen className="size-3.5" />
+            View all
           </Button>}>
           <div data-slot="dashboard-page-recent-cases" className="space-y-2">
             {recentCases.length === 0 ? (
@@ -935,8 +930,9 @@ export default function DashboardPage({
       {/* Cameras by Sites + Activity Log */}
       <div data-slot="dashboard-page-sites-activity" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Section title="Cameras by Site"
-          action={<Button variant="ghost" className="gap-1 text-sm" onClick={() => navigate("/site/overview")}>
-            Sites <ArrowUpRight className="size-3" />
+          action={<Button variant="secondary" className="gap-1.5" onClick={() => navigate("/site/overview")}>
+            <Building2 className="size-3.5" />
+            Sites
           </Button>}>
           {/* With many sites the chart scrolls horizontally so labels/bars stay legible. */}
           <div data-slot="dashboard-page-cameras-chart" className={cn("h-[260px]", scaleMany && "overflow-x-auto")}>
@@ -970,9 +966,9 @@ export default function DashboardPage({
         <Section
           title="Recent Activity Log"
           action={
-            <Button variant="ghost" className="gap-1 text-sm" onClick={() => navigate("/activity-logs")}>
-              <ScrollText className="size-3" />
-              View full log <ArrowUpRight className="size-3" />
+            <Button variant="secondary" className="gap-1.5" onClick={() => navigate("/activity-logs")}>
+              <ScrollText className="size-3.5" />
+              View full log
             </Button>
           }
         >

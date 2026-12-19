@@ -11,6 +11,7 @@ import {
   referenceLineProps,
   seriesColor,
   toChartConfig,
+  useAnimateOnMount,
   xAxisProps,
   yAxisProps,
   type ChartAxesProps,
@@ -32,6 +33,7 @@ export interface AreaChartProps extends ChartAxesProps {
 /** Token-styled area chart. Pass series; colors default to the chart palette. */
 function AreaChart({ data, xKey, series, stacked, showLegend, dots, className, xAxis, yAxis, referenceLines, valueFormatter }: AreaChartProps) {
   const config = toChartConfig(series);
+  const animate = useAnimateOnMount();
   return (
     <ChartContainer data-slot="area-chart" config={config} className={cn("h-64 w-full", className)}>
       <ReAreaChart accessibilityLayer data={data} margin={chartMargin(xAxis)}>
@@ -46,6 +48,7 @@ function AreaChart({ data, xKey, series, stacked, showLegend, dots, className, x
         {series.map((s, i) => (
           <Area
             key={s.key}
+            isAnimationActive={animate}
             dataKey={s.key}
             type="monotone"
             stackId={stacked ? "a" : undefined}

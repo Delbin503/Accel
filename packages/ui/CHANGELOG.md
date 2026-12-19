@@ -7,7 +7,20 @@ Every pull request that changes `packages/ui/` adds a line under **Unreleased** 
 ## [Unreleased]
 
 ### Added
+- DonutChart `size` (`"default"` | `"sm"`): `sm` is a 96px donut that fits inside a KPI-sized card. Default unchanged (224px).
+- **Tokens now come from Figma.** The "Accel — Tokens" Figma file is the source of truth; its variables are exported to `packages/ui/tokens/*.tokens.json` (W3C design-token format) and `npm run build:tokens` (Style Dictionary) generates the token block in `styles.css` and `lib/print-tokens.generated.ts`. Every token value is unchanged (verified token-by-token). If you edited token values in `styles.css` or `lib/tokens.ts` before, change them in Figma instead — hand edits inside the generated block fail `npm run lint` / CI. How-to: `packages/ui/tokens/README.md`.
+- **Icon library** in Storybook (Foundations / Icons → Library): every Lucide icon Accel uses, grouped by meaning, with usage counts, click-to-copy imports, one icon per Accel concept ("Accel meanings"), and the current name for icons Lucide renamed (e.g. use `TriangleAlert`, not `AlertTriangle`). Counts are generated from the code — run `npm run icons:inventory` after adding or removing icons; groups and meanings are in `foundations/iconGroups.ts`.
+- **MobileTabBar** (layout): main navigation for the mobile / tablet app — `variant="bottom"` (phone, clear of the home indicator) or `variant="rail"` (tablet, a vertical rail beside a split view). `MobileTabBarItem` takes `icon`, `label`, `active` (sets `aria-current="page"`) and an optional count `badge`.
+- DateRangeBar: the custom range stops at today (`maxDate`, default today). The pickers can't go past it, typed future dates snap back to it, and the popover says so.
+- Charts (Line, Bar, Area, Donut) animate only when they first appear. Changing their `data` afterwards (a date range, a site filter) updates them in place instead of replaying the draw-in animation, which made the whole page look like it reloaded.
+- **PhoneField** checks the digit count for the chosen country: it takes digits only (up to the country's maximum) and, while the number is short, says how many digits are needed ("Singapore numbers have 8 digits after +65 — 6 entered."), muted while typing and red once the field loses focus. `dialCodes` adds per-country `digits` ranges and `phoneDigitRange`, `sanitizePhoneNumber` and `phoneNumberError` — forms use `phoneNumberError` to block submit.
+- Sheet: `SheetContent` takes an optional `container` to portal into an element other than `<body>` (a device-preview screen, an embedded panel). No change when it's left out.
 - **Banner** (shared): inline page or form message — `tone` info · success · warning · critical, `size` default · sm, optional `title`, `action` and `onDismiss`. Critical banners use `role="alert"`, the rest `role="status"`. Use it instead of hand-built tinted alert strips.
+
+### Fixed
+- Chart tooltip (`ChartTooltipContent`, used by LineChart / BarChart / AreaChart) is wider (11–16rem), keeps a gap between a series name and its value, and truncates long names with the full name on hover.
+- MobileTabBar: the count badge text is 10px (`text-2xs`), up from 9px, so nothing in the mobile app is smaller than 10px.
+- DateRangeBar: the custom range's **To** date now starts on today (or `maxDate`) instead of empty, comes back to today on Reset or when cleared, and still can't go past today. Leave `customTo` empty to get this; nothing else to change.
 
 ## [1.1.0] — 2026-11-16
 

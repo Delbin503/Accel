@@ -29,10 +29,12 @@ prototypes index list only AAR (`MERGED_INTO_PHASE_ONE` in `pages.ts`).
 
 Not a Phase 1.3 page — a module of its own, listed under **Separate module** on
 the index. Opening it lands on `/reid/live`, and while you're inside it the
-sidebar is the app's own, as on the main dashboard. Four entries open the
+sidebar is the app's own, as on the main dashboard. Five entries open the
 module's pages: Live Monitoring (`/reid/live`), Detection Feed
-(`/reid/detections`), Model Management (`/reid/models`) and Model Deployment
-(`/reid/deployment`). Every other entry opens a "not part of this module" page
+(`/reid/detections`), Model Management (`/reid/models`), Model Deployment
+(`/reid/deployment`) and Run Analysis (`/reid/analysis`, the app's own page —
+`/analysis` redirects there, so the notification's "View results" lands on it).
+Every other entry opens a "not part of this module" page
 under `/reid/other/…`, which links back to the Phase 1.3 index. The header
 shows only the current page name — no Phase 1.3 trail.
 
@@ -45,6 +47,9 @@ the module so links inside them stay there. Pages and nav: `reid/reidNav.ts`.
 (`reid/ReidModelManagement.tsx`, `reid/ReidModelDeployment.tsx`) of the app's
 pages, so these changes stay out of the app. Both read one models store
 (`reid/reidModels.ts`), so a model created in one can be deployed from the other.
+They carry the Phase 1 pages' updates too: Add Step takes one detector file and
+one or more perception files (all `.onnx`), and a deploy shows its progress on
+the model card and in each camera row's Status until the camera is live.
 
 - **Category** — Create Model asks for one (RE-ID, Weapon Detection, Human
   Detection, PPE Detection, Object Detection, Zone Monitoring). It shows on the

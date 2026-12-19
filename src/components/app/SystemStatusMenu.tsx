@@ -1,8 +1,9 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, ChevronDown, Cctv, HardDrive, Server } from "lucide-react";
+import { ArrowRight, ChevronDown, Cctv, Cpu, HardDrive, Server } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import { cn } from "@accel/ui/lib/utils";
+import { useModelStatusStore } from "@/stores/useModelStatusStore";
 import {
   useSystemStatus,
   SYSTEM_HEALTH_PRESENTATION,
@@ -93,6 +94,16 @@ export function SystemStatusMenu({ className, forcedHealth }: SystemStatusMenuPr
   const derived = useSystemStatus();
   const status = forcedHealth ? { ...derived, overall: forcedHealth } : derived;
   const overall = SYSTEM_HEALTH_PRESENTATION[status.overall];
+  // Deployed models, as a row like the device classes: Active of all, with the
+  // offline ones (running on no camera) in the detail line. Not part of the
+  // overall health roll-up — an undeployed model isn't a fault.
+  const modelCounts = useModelStatusStore((s) => s.counts);
+  const models: SystemStatusGroup = {
+    online: modelCounts.active,
+    total: modelCounts.active + modelCounts.offline,
+    degraded: 0,
+    health: modelCounts.offline > 0 ? "degraded" : "healthy",
+  };
 
   function go(path: string) {
     setOpen(false);
@@ -136,6 +147,7 @@ export function SystemStatusMenu({ className, forcedHealth }: SystemStatusMenuPr
           <StatusRow icon={Cctv} label="Cameras" group={status.cameras} onSelect={() => go("/device-health")} />
           <StatusRow icon={HardDrive} label="NVRs" group={status.nvrs} onSelect={() => go("/device-health")} />
           <StatusRow icon={Server} label="Servers" group={status.servers} onSelect={() => go("/system-info")} />
+          <StatusRow icon={Cpu} label="Models" group={models} onSelect={() => go("/deployment")} />
         </div>
 
         <div data-slot="system-status-menu-footer" className="border-t border-border p-1">

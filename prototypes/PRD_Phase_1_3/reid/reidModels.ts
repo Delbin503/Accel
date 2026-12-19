@@ -43,6 +43,7 @@ const SEED_CATEGORY: Record<string, ModelCategory> = {
   Mdl_001: "Human Detection",
   Mdl_002: "Weapon Detection",
   Mdl_003: "PPE Detection",
+  Mdl_005: "Weapon Detection",
 };
 
 const REID_MODEL: ModelData = {
@@ -61,6 +62,8 @@ const REID_MODEL: ModelData = {
       actionLabel: "Match each person across overlapping cameras",
       modelFile: "person_reid.onnx",
       manifestFile: "person_reid.manifest.json",
+      detectorFile: "person_detector.onnx",
+      perceptionFiles: ["reid_appearance.onnx", "pose_keypoints.onnx"],
       batchSize: 16,
     },
   ],

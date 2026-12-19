@@ -25,6 +25,7 @@ import { KpiCard, KpiGrid } from "@accel/ui/components/shared/KpiCard";
 import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
 import { ConfirmDialog } from "@accel/ui/components/shared/ConfirmDialog";
 import { FilterDropdown } from "@accel/ui/components/shared/FilterDropdown";
+import { DateRangeBar } from "@accel/ui/components/shared/DateRangeBar";
 import { cn } from "@accel/ui/lib/utils";
 import { MOCK_USERS } from "@/mocks/users";
 import {
@@ -982,6 +983,36 @@ const INVOICE_SITE_FILTER_OPTIONS = ALL_SITES.map((s) => ({ value: s, label: s }
 
 type InvoiceSort = "newest" | "amount-high" | "amount-low";
 
+/* ── Invoice date filter ──────────────────────────────────────────────────── */
+
+const INVOICE_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "01 Jun 2026" → "2026-06-01". */
+function invoiceIso(display: string): string {
+  const m = display.match(/(\d{1,2}) (\w{3}) (\d{4})/);
+  if (!m) return "";
+  return `${m[3]}-${String(INVOICE_MONTHS.indexOf(m[2]) + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+}
+/* Invoices are monthly, so the presets count in months back from the newest one. */
+const INVOICE_TODAY = MOCK_INVOICES.map((inv) => invoiceIso(inv.issuedDisplay)).sort().at(-1) ?? "";
+type InvoiceDatePreset = "all" | "month" | "quarter" | "year" | "custom";
+const INVOICE_DATE_PRESETS: { key: InvoiceDatePreset; label: string }[] = [
+  { key: "all", label: "All time" },
+  { key: "month", label: "This Month" },
+  { key: "quarter", label: "Last 3 Months" },
+  { key: "year", label: "This Year" },
+];
+function monthsBefore(iso: string, months: number): string {
+  const [y, m] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 - months, 1)).toISOString().slice(0, 10);
+}
+function invoiceInRange(iso: string, preset: InvoiceDatePreset, from: string, to: string): boolean {
+  if (preset === "all") return true;
+  if (preset === "month") return iso.slice(0, 7) === INVOICE_TODAY.slice(0, 7);
+  if (preset === "quarter") return iso >= monthsBefore(INVOICE_TODAY, 2) && iso <= INVOICE_TODAY;
+  if (preset === "year") return iso.slice(0, 4) === INVOICE_TODAY.slice(0, 4);
+  return (!from || iso >= from) && (!to || iso <= to);
+}
+
 function InvoiceFilterPanel({ statusFilter, siteFilter, onStatusChange, onSiteChange }: {
   statusFilter: string[];
   siteFilter: string[];
@@ -1216,6 +1247,10 @@ export default function BillingPage() {
   const [invoiceStatusFilter, setInvoiceStatusFilter] = React.useState<string[]>([]);
   const [invoiceSiteFilter, setInvoiceSiteFilter] = React.useState<string[]>([]);
   const [invoiceSortBy, setInvoiceSortBy] = React.useState<InvoiceSort>("newest");
+  const [invoiceDate, setInvoiceDate] = React.useState<InvoiceDatePreset>("all");
+  const [invoiceFrom, setInvoiceFrom] = React.useState("");
+  const [invoiceTo, setInvoiceTo] = React.useState("");
+  const clearInvoiceDate = () => { setInvoiceDate("all"); setInvoiceFrom(""); setInvoiceTo(""); };
 
   /* ── Aggregates (account-wide, across all sites) ──────────────────────── */
   const activeSubs = subs.filter((s) => s.status !== "cancelled");
@@ -1267,7 +1302,8 @@ export default function BillingPage() {
     const list = [...issuedInvoices, ...MOCK_INVOICES].filter(
       (inv) =>
         (invoiceStatusFilter.length === 0 || invoiceStatusFilter.includes(inv.status)) &&
-        (invoiceSiteFilter.length === 0 || inv.sites.some((site) => invoiceSiteFilter.includes(site)))
+        (invoiceSiteFilter.length === 0 || inv.sites.some((site) => invoiceSiteFilter.includes(site))) &&
+        invoiceInRange(invoiceIso(inv.issuedDisplay), invoiceDate, invoiceFrom, invoiceTo)
     );
     list.sort((a, b) => {
       if (invoiceSortBy === "amount-high") return b.amount - a.amount;
@@ -1275,7 +1311,7 @@ export default function BillingPage() {
       return new Date(b.issuedDisplay).getTime() - new Date(a.issuedDisplay).getTime();
     });
     return list;
-  }, [issuedInvoices, invoiceStatusFilter, invoiceSiteFilter, invoiceSortBy]);
+  }, [issuedInvoices, invoiceStatusFilter, invoiceSiteFilter, invoiceSortBy, invoiceDate, invoiceFrom, invoiceTo]);
 
   /* ── Handlers ─────────────────────────────────────────────────────────── */
   function addCard(last4: string, expiry: string, brand: "Visa" | "Mastercard" | "Amex") {
@@ -1397,11 +1433,10 @@ export default function BillingPage() {
         <PageHeader.Content>
           <PageHeader.Title>Billing & License</PageHeader.Title>
         </PageHeader.Content>
+        <PageHeader.Actions>
+          <TabSwitcher value={tab} onChange={setTab} />
+        </PageHeader.Actions>
       </PageHeader>
-
-      <div>
-        <TabSwitcher value={tab} onChange={setTab} />
-      </div>
 
       {tab === "overview" && accountStatus === "cancelled" && (
         <div data-slot="billing-page-no-plan" className="flex flex-col gap-4">
@@ -1610,6 +1645,18 @@ export default function BillingPage() {
           <div data-slot="billing-page-invoices-header" className="min-w-0">
             <h2 className="text-md font-bold text-foreground">Invoices</h2>
           </div>
+          <DateRangeBar
+            label="Issued"
+            presets={INVOICE_DATE_PRESETS}
+            active={invoiceDate}
+            onSelect={(k) => { setInvoiceDate(k as InvoiceDatePreset); if (k !== "custom") { setInvoiceFrom(""); setInvoiceTo(""); } }}
+            customFrom={invoiceFrom}
+            customTo={invoiceTo}
+            onCustomApply={(f, t) => { setInvoiceFrom(f); setInvoiceTo(t || INVOICE_TODAY); }}
+            onCustomReset={clearInvoiceDate}
+            maxDate={INVOICE_TODAY}
+            showingLabel={<>Showing <strong className="text-foreground">{invoiceDate === "custom" ? "Custom range" : INVOICE_DATE_PRESETS.find((p) => p.key === invoiceDate)?.label}</strong></>}
+          />
           <InvoiceFilterPanel
             statusFilter={invoiceStatusFilter}
             siteFilter={invoiceSiteFilter}
@@ -1620,9 +1667,9 @@ export default function BillingPage() {
           <div data-slot="billing-page-invoices-toolbar" className="flex items-center justify-between px-1">
             <p className="text-base text-muted-foreground">
               <strong className="text-foreground">{filteredInvoices.length}</strong> invoice{filteredInvoices.length !== 1 ? "s" : ""} match current filters
-              {(invoiceStatusFilter.length > 0 || invoiceSiteFilter.length > 0) && (
+              {(invoiceStatusFilter.length > 0 || invoiceSiteFilter.length > 0 || invoiceDate !== "all") && (
                 <Button variant="link"
-                  onClick={() => { setInvoiceStatusFilter([]); setInvoiceSiteFilter([]); }}
+                  onClick={() => { setInvoiceStatusFilter([]); setInvoiceSiteFilter([]); clearInvoiceDate(); }}
                   className="h-auto p-0 border-0 font-normal ml-2 text-base text-muted-foreground underline hover:text-primary-ink"
                 >
                   Clear all

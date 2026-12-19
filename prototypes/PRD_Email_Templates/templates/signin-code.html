@@ -1,66 +1,41 @@
 <!DOCTYPE html>
 <!--
-  Accel — Sign-in Verification Code / 2FA (transactional, P1). LIGHT + DARK.
+  Accel — Sign-in Verification Code (transactional, P1). LIGHT + DARK.
 
-  Sent at login when two-factor authentication is enabled. {{firstName}}
-  personalises the copy; {{code}} is the 6-digit sign-in code the recipient
-  enters manually, so this template has no CTA button.
+  Sent at sign-in when two-factor authentication is on. Delivers the
+  6-digit code that finishes signing in. Simplified to match the password
+  reset email (review feedback, 2026-12-01): no device / browser card.
 
-  CANONICAL SHELL — built from Figma node 5809:211284
-  ("Terra HSD · Platform", file rcYvUHskp6PxqJEvauMxFY), mirroring
-  account-deletion-request.html, the reference implementation:
+  Layout (follows the reviewed sample, 2026-12-01 — same shell as the
+  sign-in code and password reset emails, so the two read as a pair):
 
-    1. browser bar     "View this email in your browser"  #F9FAFB, 12px pad
-    2. header          centred Accel wordmark, 32px top / 24px bottom
-    3. hero heading    30px, #1F2937, CENTRED, -1px tracking
-    4. greeting        16px bold #111111
-    5. body copy       14px / 24px line-height, #4B4B4B
-    6. detail card     #F4F4F6, 12px radius, 24px pad, inline "Label: value"
-                       — used TWICE here: the code, then the sign-in facts
-    7. notice block    bold 14px #111111 header + body copy
-    8. CTA             OMITTED — see deviations
-    9. brand panel     200px tall, 16px radius, tiled texture + wordmark
-   10. sign-off        body copy, "Thanks," / bold "Sigmawave Support Team"
-   11. footer          #F6F5F4, social row, disclaimer, orange pipe-links
+    1. header      centred Accel wordmark, title, one-line subtitle, divider
+    2. greeting    "Hi {{firstName}},"
+    3. body        one sentence: what happened and what to do
+    4. code        centred label · large monospace code · expiry
+    5. reassurance shield + "Keep your code secure. Never share it with anyone."
+    6. notice      tinted box: "Didn&#8217;t try to sign in?" + what to do + request IP
+    7. sign-off    "Thank you," · Accel Support Team · Sigmawave AI
+    8. footer      divider, Sigmawave AI, LinkedIn + website, disclaimer,
+                   copyright, Privacy · Terms · Contact
 
-  Deliberate deviations from the Figma frame
-  ------------------------------------------
-  · No CTA button (section 8). A sign-in code is typed into the app by hand,
-    never clicked, so a button here would only invite phishing look-alikes.
-  · The first detail card is centred and set at 30px / 8px tracking in
-    JetBrains Mono so the code is unambiguous (0 vs O, 1 vs l). It is still
-    the section-6 component — same #F4F4F6 fill, 12px radius, 24px pad.
-  · Footer type is 12px, not the design's 11px/10px. Anything under 12px is
-    blocked by this project's email standard (Gmail Android up-scales it and
-    breaks the column widths). Everything else matches the frame.
-  · The design is light-only; the dark palette below is our own extension so
-    the mail does not get force-inverted into something unreadable.
-  · Figma renders the brand panel with an opaque texture over a brown→orange
-    gradient. That texture is byte-identical to assets/auth-bg-tile.gif, so
-    the panel just reuses it — the gradient never shows and is dropped.
+  No CTA button: the code is typed into the app the user already has open.
+  No decorative image panel — it carried no information (review feedback).
+  Every fact is live text, so the mail reads the same with images blocked.
 
-  Theming
-  -------
-  · Light palette is the DEFAULT — it is what Outlook Windows and every
-    non-honoring client renders.
-  · @media (prefers-color-scheme: dark) supplies the dark palette for honoring
-    clients (Apple Mail, iOS, Outlook macOS).
-  · [data-ogsc] hooks pin the light palette on force-inverting clients
-    (Outlook.com, some Gmail Android builds).
-  · Logo is a light/dark inline-SVG wordmark pair swapped by color scheme
-    (host as PNGs before sending — Gmail strips inline SVG).
-  · The orange footer links stay #FE5C01 in both modes by design.
+  Theming: light palette is the default (Outlook Windows and non-honoring
+  clients); @media (prefers-color-scheme: dark) supplies the dark palette;
+  [data-ogsc] pins light on force-inverting clients. The inline-SVG wordmark
+  and icons should be hosted as PNGs before sending — Gmail strips inline SVG.
 
   Merge tags
   ----------
-  {{firstName}}      e.g. "Alex"
-  {{code}}           e.g. "482913"    — the 6-digit sign-in code
-  {{expiryMinutes}}  e.g. "10"
-  {{device}}         e.g. "Chrome on macOS"
-  {{location}}       e.g. "Singapore, SG"
-  {{time}}           e.g. "7 Jul 2026, 3:42 PM"
-  {{webviewUrl}}     hosted browser version of this email
-  {{supportEmail}}   e.g. "support@accel.com"
+  {{firstName}}       e.g. "Dan"
+  {{code}}            e.g. "520840"          — the 6-digit sign-in code
+  {{expiryMinutes}}   e.g. "10"
+  {{requestIp}}       e.g. "119.56.76.160"
+  {{requestedAt}}     e.g. "1 Dec 2026, 11:29 SGT" — absolute, with timezone
+  {{supportEmail}}    e.g. "support@accel.com"
 -->
 <html lang="en" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
   <head>
@@ -70,10 +45,9 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="color-scheme" content="light dark" />
     <meta name="supported-color-schemes" content="light dark" />
-    <title>Your sign-in verification code</title>
+    <title>Your sign-in code</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
     <style>
       :root { color-scheme: light dark; supported-color-schemes: light dark; }
       body { margin:0; padding:0; width:100% !important; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; background-color:#F2F1EF; }
@@ -84,28 +58,22 @@
       @media only screen and (max-width:620px) {
         .container { width:100% !important; }
         .px        { padding-left:20px !important; padding-right:20px !important; }
-        .px-foot   { padding-left:24px !important; padding-right:24px !important; }
-        .h1        { font-size:24px !important; line-height:32px !important; }
-        .btn-a     { display:block !important; text-align:center !important; }
-        .code      { font-size:24px !important; line-height:32px !important; letter-spacing:6px !important; }
+        .h1        { font-size:22px !important; line-height:30px !important; }
+        .code      { font-size:28px !important; line-height:36px !important; letter-spacing:6px !important; }
       }
 
       /* ── Dark mode — honoring clients (Apple Mail, iOS, Outlook macOS) ── */
       @media (prefers-color-scheme: dark) {
         .page      { background-color:#111010 !important; }
         .card      { background-color:#191614 !important; }
-        .bar       { background-color:#1C1917 !important; }
-        .bar-t     { color:#8A857F !important; }
         .t-head    { color:#FFFFFF !important; }
         .t-strong  { color:#FFFFFF !important; }
         .t-body    { color:#B8B3AF !important; }
         .t-muted   { color:#8A857F !important; }
-        .kv        { background-color:#201C1A !important; }
-        .kv-label  { color:#8A857F !important; }
-        .kv-value  { color:#FFFFFF !important; }
-        .panel     { background-color:#201C1A !important; background-image:none !important; }
-        .foot      { background-color:#17130F !important; }
+        .rule      { border-color:#2A2522 !important; }
+        .note      { background-color:#201C1A !important; }
         .soc path  { fill:#B8B3AF !important; }
+        .soc-line  { stroke:#B8B3AF !important; }
         .logo-light { display:none !important; }
         .logo-dark  { display:block !important; max-height:none !important; overflow:visible !important; }
       }
@@ -113,17 +81,11 @@
       /* ── Force-inverting clients (Outlook.com) — pin the light palette ── */
       [data-ogsc] .page     { background-color:#F2F1EF !important; }
       [data-ogsc] .card     { background-color:#FFFFFF !important; }
-      [data-ogsc] .bar      { background-color:#F9FAFB !important; }
-      [data-ogsc] .bar-t    { color:#9CA3AF !important; }
       [data-ogsc] .t-head   { color:#1F2937 !important; }
       [data-ogsc] .t-strong { color:#111111 !important; }
       [data-ogsc] .t-body   { color:#4B4B4B !important; }
-      [data-ogsc] .t-muted  { color:#4B4B4B !important; }
-      [data-ogsc] .kv       { background-color:#F4F4F6 !important; }
-      [data-ogsc] .kv-label { color:#4B4B4B !important; }
-      [data-ogsc] .kv-value { color:#4B4B4B !important; }
-      [data-ogsc] .foot     { background-color:#F6F5F4 !important; }
-      [data-ogsc] .soc path { fill:#4B4B4B !important; }
+      [data-ogsc] .t-muted  { color:#6B7280 !important; }
+      [data-ogsc] .note     { background-color:#F4F4F6 !important; }
     </style>
   </head>
   <body class="page" style="margin:0; padding:0; background-color:#F2F1EF; font-family:'Inter','Helvetica Neue',Arial,sans-serif;">
@@ -137,135 +99,94 @@
         <td align="center" style="padding:40px 16px;">
           <table role="presentation" class="container card" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="width:600px; max-width:600px; background-color:#FFFFFF; border-radius:16px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,0.05);">
 
-            <!-- 1 · Browser bar -->
+            <!-- 1 · Header — wordmark, title, subtitle -->
             <tr>
-              <td class="bar" align="center" bgcolor="#F9FAFB" style="padding:12px 24px; background-color:#F9FAFB;">
-                <a class="bar-t" href="{{webviewUrl}}" style="font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:12px; line-height:16px; font-weight:500; color:#9CA3AF; text-decoration:none;">View this email in your browser</a>
-              </td>
-            </tr>
-
-            <!-- 2 · Header — centred wordmark (inline SVG; host as PNG before sending) -->
-            <tr>
-              <td align="center" style="padding:32px 32px 24px 32px;">
+              <td align="center" style="padding:32px 32px 8px 32px;">
                 <div class="logo-light"><svg width="100" height="38" viewBox="10 8 110 40" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Accel" style="display:block;"><path d="M32.4233 7.64709L12.3529 41.2141H24.3408C28.2487 31.3687 32.1165 27.548 40.5882 22.3275L32.4233 7.64709Z" fill="#FE5C01"/><path d="M53.3717 26.2863C38.6929 28.3662 32.7562 33.384 25.3305 47.6471C28.9353 33.8212 33.1949 28.603 44.0521 24.0595C47.9968 24.51 50.0182 25.0238 53.3717 26.2863Z" fill="#FE5C01"/><path d="M37.5367 34.7811L40.4233 40.5543H50.815L45.1243 30.7399C42.2301 31.7791 40.5668 32.6701 37.5367 34.7811Z" fill="#FE5C01"/><path d="M67.7596 40.505H63.9796L63.8066 37.9109H57.7784L56.4937 40.505H52.8619L61.5584 23.7791H66.4748L67.7596 40.505ZM63.6831 35.1438L63.1643 27.1391L59.1125 35.1438H63.6831Z" fill="black"/><path d="M79.6948 40.505H70.8748C69.4913 40.505 68.923 40.0356 68.923 39.0226C68.923 38.7509 68.9725 38.4297 69.0466 38.0591L70.6525 30.4497C70.9983 28.7697 71.7395 28.0038 73.5183 28.0038H82.3383L81.696 31.0426H74.6548C74.1113 31.0426 73.963 31.1662 73.8395 31.7097L72.7772 36.7003C72.7525 36.8238 72.7278 36.9226 72.7278 37.0215C72.7278 37.2932 72.876 37.392 73.296 37.392H80.3372L79.6948 40.505Z" fill="black"/><path d="M92.5911 40.505H83.7711C82.3876 40.505 81.8193 40.0356 81.8193 39.0226C81.8193 38.7509 81.8687 38.4297 81.9429 38.0591L83.5487 30.4497C83.8946 28.7697 84.6358 28.0038 86.4146 28.0038H95.2346L94.5923 31.0426H87.5511C87.0076 31.0426 86.8593 31.1662 86.7358 31.7097L85.6734 36.7003C85.6487 36.8238 85.624 36.9226 85.624 37.0215C85.624 37.2932 85.7723 37.392 86.1923 37.392H93.2334L92.5911 40.505Z" fill="black"/><path d="M106.698 40.505H96.5685C95.1603 40.505 94.5921 40.0356 94.5921 39.0226C94.5921 38.7509 94.6415 38.4297 94.7156 38.0591L96.3215 30.4497C96.6674 28.7697 97.4085 28.0038 99.2121 28.0038H107.661C108.921 28.0038 109.416 28.4732 109.416 29.4368C109.416 29.7085 109.391 30.005 109.317 30.3509L108.279 35.2673H99.9532L100.373 33.192H105.413L105.784 31.512C105.809 31.3885 105.809 31.2897 105.809 31.1909C105.809 30.9438 105.685 30.845 105.29 30.845H100.324C99.7556 30.845 99.6321 30.9932 99.5085 31.5368L98.3474 36.9226C98.3227 37.0709 98.298 37.1944 98.298 37.2932C98.298 37.5897 98.4462 37.6638 98.8662 37.6638H107.291L106.698 40.505Z" fill="black"/><path d="M112.681 40.505H109.222L112.977 22.7662H116.436L112.681 40.505Z" fill="black"/></svg></div>
                 <div class="logo-dark" style="display:none; mso-hide:all; max-height:0; overflow:hidden;"><svg width="100" height="38" viewBox="10 8 110 40" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Accel" style="display:block;"><path d="M32.4233 7.64709L12.3529 41.2141H24.3408C28.2487 31.3687 32.1165 27.548 40.5882 22.3275L32.4233 7.64709Z" fill="#FE5C01"/><path d="M53.3717 26.2863C38.6929 28.3662 32.7562 33.384 25.3305 47.6471C28.9353 33.8212 33.1949 28.603 44.0521 24.0595C47.9968 24.51 50.0182 25.0238 53.3717 26.2863Z" fill="#FE5C01"/><path d="M37.5367 34.7811L40.4233 40.5543H50.815L45.1243 30.7399C42.2301 31.7791 40.5668 32.6701 37.5367 34.7811Z" fill="#FE5C01"/><path d="M67.7596 40.505H63.9796L63.8066 37.9109H57.7784L56.4937 40.505H52.8619L61.5584 23.7791H66.4748L67.7596 40.505ZM63.6831 35.1438L63.1643 27.1391L59.1125 35.1438H63.6831Z" fill="white"/><path d="M79.6948 40.505H70.8748C69.4913 40.505 68.923 40.0356 68.923 39.0226C68.923 38.7509 68.9725 38.4297 69.0466 38.0591L70.6525 30.4497C70.9983 28.7697 71.7395 28.0038 73.5183 28.0038H82.3383L81.696 31.0426H74.6548C74.1113 31.0426 73.963 31.1662 73.8395 31.7097L72.7772 36.7003C72.7525 36.8238 72.7278 36.9226 72.7278 37.0215C72.7278 37.2932 72.876 37.392 73.296 37.392H80.3372L79.6948 40.505Z" fill="white"/><path d="M92.5911 40.505H83.7711C82.3876 40.505 81.8193 40.0356 81.8193 39.0226C81.8193 38.7509 81.8687 38.4297 81.9429 38.0591L83.5487 30.4497C83.8946 28.7697 84.6358 28.0038 86.4146 28.0038H95.2346L94.5923 31.0426H87.5511C87.0076 31.0426 86.8593 31.1662 86.7358 31.7097L85.6734 36.7003C85.6487 36.8238 85.624 36.9226 85.624 37.0215C85.624 37.2932 85.7723 37.392 86.1923 37.392H93.2334L92.5911 40.505Z" fill="white"/><path d="M106.698 40.505H96.5685C95.1603 40.505 94.5921 40.0356 94.5921 39.0226C94.5921 38.7509 94.6415 38.4297 94.7156 38.0591L96.3215 30.4497C96.6674 28.7697 97.4085 28.0038 99.2121 28.0038H107.661C108.921 28.0038 109.416 28.4732 109.416 29.4368C109.416 29.7085 109.391 30.005 109.317 30.3509L108.279 35.2673H99.9532L100.373 33.192H105.413L105.784 31.512C105.809 31.3885 105.809 31.2897 105.809 31.1909C105.809 30.9438 105.685 30.845 105.29 30.845H100.324C99.7556 30.845 99.6321 30.9932 99.5085 31.5368L98.3474 36.9226C98.3227 37.0709 98.298 37.1944 98.298 37.2932C98.298 37.5897 98.4462 37.6638 98.8662 37.6638H107.291L106.698 40.505Z" fill="white"/><path d="M112.681 40.505H109.222L112.977 22.7662H116.436L112.681 40.505Z" fill="white"/></svg></div>
               </td>
             </tr>
-
-            <!-- 3 · Hero heading — centred -->
             <tr>
-              <td class="px" align="center" style="padding:0 32px 24px 32px;">
-                <h1 class="h1 t-head" style="margin:0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:30px; line-height:38px; font-weight:500; color:#1F2937; letter-spacing:-1px; text-align:center; mso-line-height-rule:exactly;">Your sign-in code</h1>
+              <td class="px" align="center" style="padding:8px 32px 0 32px;">
+                <h1 class="h1 t-head" style="margin:0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:24px; line-height:32px; font-weight:700; color:#1F2937; text-align:center; mso-line-height-rule:exactly;">Your sign-in code</h1>
+                <p class="t-muted" style="margin:4px 0 0 0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:13px; line-height:20px; color:#6B7280; text-align:center;">Secure sign-in verification</p>
+              </td>
+            </tr>
+            <tr>
+              <td class="px" style="padding:24px 32px 0 32px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="rule" style="border-top:1px solid #E5E7EB; font-size:0; line-height:0;">&nbsp;</td></tr></table>
               </td>
             </tr>
 
-            <!-- 4 · Greeting -->
+            <!-- 2 · Greeting -->
             <tr>
-              <td class="px" style="padding:0 32px;">
-                <p class="t-strong" style="margin:0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:16px; line-height:24px; font-weight:700; color:#111111;">Dear {{firstName}},</p>
+              <td class="px" style="padding:24px 32px 0 32px;">
+                <p class="t-strong" style="margin:0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:16px; line-height:24px; font-weight:700; color:#111111;">Hi {{firstName}},</p>
               </td>
             </tr>
 
-            <!-- 5 · Body copy -->
+            <!-- 3 · Body -->
             <tr>
-              <td class="px t-body" style="padding:16px 32px 0 32px; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:14px; line-height:24px; color:#4B4B4B; mso-line-height-rule:exactly;">
+              <td class="px t-body" style="padding:12px 32px 0 32px; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:14px; line-height:24px; color:#4B4B4B; mso-line-height-rule:exactly;">
                 <p style="margin:0;">Enter the code below to finish signing in to Accel.</p>
               </td>
             </tr>
 
-            <!-- 6a · Detail card — the code -->
+            <!-- 4 · Code — label, code, expiry -->
             <tr>
-              <td class="px" style="padding:24px 32px 0 32px;">
-                <table role="presentation" class="kv" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F4F4F6" style="background-color:#F4F4F6; border-radius:12px;">
+              <td class="px" align="center" style="padding:28px 32px 0 32px;">
+                <p class="t-muted" style="margin:0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:12px; line-height:16px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:#6B7280; text-align:center;">Your sign-in code</p>
+                <div class="code t-strong" style="margin:8px 0 0 0; font-family:'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace; font-size:32px; line-height:40px; font-weight:700; letter-spacing:8px; color:#111111; text-align:center; mso-line-height-rule:exactly;">{{code}}</div>
+                <p class="t-muted" style="margin:6px 0 0 0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:13px; line-height:20px; color:#6B7280; text-align:center;">Expires in {{expiryMinutes}} minutes</p>
+              </td>
+            </tr>
+
+            <!-- 5 · Reassurance -->
+            <tr>
+              <td class="px" style="padding:28px 32px 0 32px;">
+                <p class="t-strong" style="margin:0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:14px; line-height:20px; font-weight:600; color:#111111;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg" role="img" aria-hidden="true" style="display:inline-block; vertical-align:-3px;"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>&nbsp;&nbsp;Keep your code secure. Never share it with anyone.</p>
+              </td>
+            </tr>
+
+            <!-- 6 · Notice — what to do if it wasn't you, and where the request came from -->
+            <tr>
+              <td class="px" style="padding:20px 32px 0 32px;">
+                <table role="presentation" class="note" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F4F4F6" style="background-color:#F4F4F6; border-radius:12px;">
                   <tr>
-                    <td align="center" style="padding:24px;">
-                      <div class="code t-strong" style="font-family:'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace; font-size:30px; line-height:38px; font-weight:700; letter-spacing:8px; color:#111111; mso-line-height-rule:exactly;">{{code}}</div>
+                    <td style="padding:20px 24px;">
+                      <p class="t-strong" style="margin:0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:15px; line-height:22px; font-weight:700; color:#111111;">Didn&#8217;t try to sign in?</p>
+                      <p class="t-body" style="margin:6px 0 0 0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:14px; line-height:22px; color:#4B4B4B; mso-line-height-rule:exactly;">Don&#8217;t share this code. Someone may have your password &#8212; reset it and contact our support team right away.</p>
+                      <p class="t-muted" style="margin:8px 0 0 0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:12px; line-height:18px; color:#6B7280;">Request IP: {{requestIp}} &middot; {{requestedAt}}</p>
                     </td>
                   </tr>
                 </table>
               </td>
             </tr>
 
-            <!-- 6b · Detail card — sign-in facts -->
+            <!-- 7 · Sign-off -->
             <tr>
-              <td class="px" style="padding:16px 32px 0 32px;">
-                <table role="presentation" class="kv" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F4F4F6" style="background-color:#F4F4F6; border-radius:12px;">
-                  <tr>
-                    <td style="padding:24px; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:14px; line-height:24px; mso-line-height-rule:exactly;">
-                      <p class="kv-label" style="margin:0; color:#4B4B4B;">Expires in: <span class="kv-value" style="font-weight:500; color:#4B4B4B;">{{expiryMinutes}} minutes</span></p>
-                      <p class="kv-label" style="margin:16px 0 0 0; color:#4B4B4B;">Device: <span class="kv-value" style="font-weight:500; color:#4B4B4B;">{{device}}</span></p>
-                      <p class="kv-label" style="margin:16px 0 0 0; color:#4B4B4B;">Location: <span class="kv-value" style="font-weight:500; color:#4B4B4B;">{{location}}</span></p>
-                      <p class="kv-label" style="margin:16px 0 0 0; color:#4B4B4B;">Time: <span class="kv-value" style="font-weight:500; color:#4B4B4B;">{{time}}</span></p>
-                    </td>
-                  </tr>
-                </table>
+              <td class="px" style="padding:28px 32px 32px 32px;">
+                <p class="t-body" style="margin:0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:14px; line-height:22px; color:#4B4B4B;">Thank you,</p>
+                <p class="t-strong" style="margin:4px 0 0 0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:15px; line-height:22px; font-weight:700; color:#111111;">Accel Support Team</p>
+                <p class="t-muted" style="margin:0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:12px; line-height:18px; color:#6B7280;">Sigmawave AI</p>
               </td>
             </tr>
 
-            <!-- 7 · Notice block — bold header + body -->
+            <!-- 8 · Footer -->
             <tr>
-              <td class="px" style="padding:24px 32px 0 32px;">
-                <p class="t-strong" style="margin:0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:14px; line-height:20px; font-weight:700; color:#111111;">Didn't try to sign in? &#128274;</p>
-                <p class="t-body" style="margin:16px 0 0 0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:14px; line-height:24px; color:#4B4B4B; mso-line-height-rule:exactly;">
-                  If this wasn't you, don't share this code. Someone may have your password —
-                  reset it and contact our support team right away.
+              <td class="px" style="padding:0 32px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="rule" style="border-top:1px solid #E5E7EB; font-size:0; line-height:0;">&nbsp;</td></tr></table>
+              </td>
+            </tr>
+            <tr>
+              <td class="px" align="center" style="padding:24px 32px 32px 32px; text-align:center;">
+                <p class="t-strong" style="margin:0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:15px; line-height:22px; font-weight:700; color:#111111; text-align:center;">Sigmawave AI</p>
+                <p style="margin:12px 0 0 0; text-align:center;"><a href="https://www.linkedin.com/company/sigmawave-ai" aria-label="LinkedIn" style="display:inline-block; text-decoration:none; padding:0 6px;"><svg width="18" height="18" viewBox="0 0 24 24" fill="#4B4B4B" xmlns="http://www.w3.org/2000/svg" role="img" aria-hidden="true" class="soc" style="display:inline-block; vertical-align:middle;"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.225 0z"/></svg></a><a href="https://sigmawave.ai" aria-label="Sigmawave AI website" style="display:inline-block; text-decoration:none; padding:0 6px;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4B4B4B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg" role="img" aria-hidden="true" class="soc-line" style="display:inline-block; vertical-align:middle;"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></a></p>
+                <p class="t-muted" style="margin:16px 0 0 0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:12px; line-height:18px; color:#6B7280; text-align:center;">Important account notification. You cannot unsubscribe from transactional emails.</p>
+                <p class="t-muted" style="margin:6px 0 0 0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:12px; line-height:18px; color:#6B7280; text-align:center;">&copy; 2026 Sigmawave AI. All rights reserved.</p>
+                <p style="margin:8px 0 0 0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:12px; line-height:18px; font-weight:500; text-align:center;">
+                  <a href="https://accel.com/privacy" style="color:#FE5C01; text-decoration:none;">Privacy Policy</a><span style="color:#FE5C01;">&nbsp;|&nbsp;</span><a href="https://accel.com/terms" style="color:#FE5C01; text-decoration:none;">Terms &amp; Conditions</a><span style="color:#FE5C01;">&nbsp;|&nbsp;</span><a href="mailto:{{supportEmail}}" style="color:#FE5C01; text-decoration:none;">Contact Us</a>
                 </p>
-              </td>
-            </tr>
-
-            <!-- 9 · Brand panel — tiled texture behind the wordmark -->
-            <tr>
-              <td class="px" style="padding:24px 32px;">
-                <table role="presentation" class="panel" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F1F0EE" background="https://cdn.accel.com/email/auth-bg-tile.gif" style="background-color:#F1F0EE; background-image:url('https://cdn.accel.com/email/auth-bg-tile.gif'); background-repeat:repeat; border-radius:16px;">
-                  <tr>
-                    <td align="center" height="200" style="height:200px; padding:24px;">
-                      <div class="logo-light"><svg width="150" height="57" viewBox="10 8 110 40" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Accel" style="display:block;"><path d="M32.4233 7.64709L12.3529 41.2141H24.3408C28.2487 31.3687 32.1165 27.548 40.5882 22.3275L32.4233 7.64709Z" fill="#FE5C01"/><path d="M53.3717 26.2863C38.6929 28.3662 32.7562 33.384 25.3305 47.6471C28.9353 33.8212 33.1949 28.603 44.0521 24.0595C47.9968 24.51 50.0182 25.0238 53.3717 26.2863Z" fill="#FE5C01"/><path d="M37.5367 34.7811L40.4233 40.5543H50.815L45.1243 30.7399C42.2301 31.7791 40.5668 32.6701 37.5367 34.7811Z" fill="#FE5C01"/><path d="M67.7596 40.505H63.9796L63.8066 37.9109H57.7784L56.4937 40.505H52.8619L61.5584 23.7791H66.4748L67.7596 40.505ZM63.6831 35.1438L63.1643 27.1391L59.1125 35.1438H63.6831Z" fill="black"/><path d="M79.6948 40.505H70.8748C69.4913 40.505 68.923 40.0356 68.923 39.0226C68.923 38.7509 68.9725 38.4297 69.0466 38.0591L70.6525 30.4497C70.9983 28.7697 71.7395 28.0038 73.5183 28.0038H82.3383L81.696 31.0426H74.6548C74.1113 31.0426 73.963 31.1662 73.8395 31.7097L72.7772 36.7003C72.7525 36.8238 72.7278 36.9226 72.7278 37.0215C72.7278 37.2932 72.876 37.392 73.296 37.392H80.3372L79.6948 40.505Z" fill="black"/><path d="M92.5911 40.505H83.7711C82.3876 40.505 81.8193 40.0356 81.8193 39.0226C81.8193 38.7509 81.8687 38.4297 81.9429 38.0591L83.5487 30.4497C83.8946 28.7697 84.6358 28.0038 86.4146 28.0038H95.2346L94.5923 31.0426H87.5511C87.0076 31.0426 86.8593 31.1662 86.7358 31.7097L85.6734 36.7003C85.6487 36.8238 85.624 36.9226 85.624 37.0215C85.624 37.2932 85.7723 37.392 86.1923 37.392H93.2334L92.5911 40.505Z" fill="black"/><path d="M106.698 40.505H96.5685C95.1603 40.505 94.5921 40.0356 94.5921 39.0226C94.5921 38.7509 94.6415 38.4297 94.7156 38.0591L96.3215 30.4497C96.6674 28.7697 97.4085 28.0038 99.2121 28.0038H107.661C108.921 28.0038 109.416 28.4732 109.416 29.4368C109.416 29.7085 109.391 30.005 109.317 30.3509L108.279 35.2673H99.9532L100.373 33.192H105.413L105.784 31.512C105.809 31.3885 105.809 31.2897 105.809 31.1909C105.809 30.9438 105.685 30.845 105.29 30.845H100.324C99.7556 30.845 99.6321 30.9932 99.5085 31.5368L98.3474 36.9226C98.3227 37.0709 98.298 37.1944 98.298 37.2932C98.298 37.5897 98.4462 37.6638 98.8662 37.6638H107.291L106.698 40.505Z" fill="black"/><path d="M112.681 40.505H109.222L112.977 22.7662H116.436L112.681 40.505Z" fill="black"/></svg></div>
-                      <div class="logo-dark" style="display:none; mso-hide:all; max-height:0; overflow:hidden;"><svg width="150" height="57" viewBox="10 8 110 40" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Accel" style="display:block;"><path d="M32.4233 7.64709L12.3529 41.2141H24.3408C28.2487 31.3687 32.1165 27.548 40.5882 22.3275L32.4233 7.64709Z" fill="#FE5C01"/><path d="M53.3717 26.2863C38.6929 28.3662 32.7562 33.384 25.3305 47.6471C28.9353 33.8212 33.1949 28.603 44.0521 24.0595C47.9968 24.51 50.0182 25.0238 53.3717 26.2863Z" fill="#FE5C01"/><path d="M37.5367 34.7811L40.4233 40.5543H50.815L45.1243 30.7399C42.2301 31.7791 40.5668 32.6701 37.5367 34.7811Z" fill="#FE5C01"/><path d="M67.7596 40.505H63.9796L63.8066 37.9109H57.7784L56.4937 40.505H52.8619L61.5584 23.7791H66.4748L67.7596 40.505ZM63.6831 35.1438L63.1643 27.1391L59.1125 35.1438H63.6831Z" fill="white"/><path d="M79.6948 40.505H70.8748C69.4913 40.505 68.923 40.0356 68.923 39.0226C68.923 38.7509 68.9725 38.4297 69.0466 38.0591L70.6525 30.4497C70.9983 28.7697 71.7395 28.0038 73.5183 28.0038H82.3383L81.696 31.0426H74.6548C74.1113 31.0426 73.963 31.1662 73.8395 31.7097L72.7772 36.7003C72.7525 36.8238 72.7278 36.9226 72.7278 37.0215C72.7278 37.2932 72.876 37.392 73.296 37.392H80.3372L79.6948 40.505Z" fill="white"/><path d="M92.5911 40.505H83.7711C82.3876 40.505 81.8193 40.0356 81.8193 39.0226C81.8193 38.7509 81.8687 38.4297 81.9429 38.0591L83.5487 30.4497C83.8946 28.7697 84.6358 28.0038 86.4146 28.0038H95.2346L94.5923 31.0426H87.5511C87.0076 31.0426 86.8593 31.1662 86.7358 31.7097L85.6734 36.7003C85.6487 36.8238 85.624 36.9226 85.624 37.0215C85.624 37.2932 85.7723 37.392 86.1923 37.392H93.2334L92.5911 40.505Z" fill="white"/><path d="M106.698 40.505H96.5685C95.1603 40.505 94.5921 40.0356 94.5921 39.0226C94.5921 38.7509 94.6415 38.4297 94.7156 38.0591L96.3215 30.4497C96.6674 28.7697 97.4085 28.0038 99.2121 28.0038H107.661C108.921 28.0038 109.416 28.4732 109.416 29.4368C109.416 29.7085 109.391 30.005 109.317 30.3509L108.279 35.2673H99.9532L100.373 33.192H105.413L105.784 31.512C105.809 31.3885 105.809 31.2897 105.809 31.1909C105.809 30.9438 105.685 30.845 105.29 30.845H100.324C99.7556 30.845 99.6321 30.9932 99.5085 31.5368L98.3474 36.9226C98.3227 37.0709 98.298 37.1944 98.298 37.2932C98.298 37.5897 98.4462 37.6638 98.8662 37.6638H107.291L106.698 40.505Z" fill="white"/><path d="M112.681 40.505H109.222L112.977 22.7662H116.436L112.681 40.505Z" fill="white"/></svg></div>
-                    </td>
-                  </tr>
-                </table>
-              </td>
-            </tr>
-
-            <!-- 10 · Sign-off -->
-            <tr>
-              <td class="px" style="padding:0 32px 40px 32px;">
-                <p class="t-body" style="margin:0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:14px; line-height:24px; color:#4B4B4B; mso-line-height-rule:exactly;">Thanks,</p>
-                <p class="t-strong" style="margin:0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:14px; line-height:24px; font-weight:700; color:#111111;">Sigmawave Support Team</p>
-              </td>
-            </tr>
-
-            <!-- 11 · Footer -->
-            <tr>
-              <td class="px-foot foot" bgcolor="#F6F5F4" style="padding:40px 48px 64px 48px; background-color:#F6F5F4;">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                  <!-- Social row -->
-                  <tr>
-                    <td style="padding:0 0 24px 0;">
-                      <a href="https://www.linkedin.com/company/sigmawave-ai" aria-label="LinkedIn" style="display:inline-block; text-decoration:none;"><svg width="18" height="18" viewBox="0 0 24 24" fill="#4B4B4B" xmlns="http://www.w3.org/2000/svg" role="img" aria-hidden="true" class="soc" style="display:inline-block; vertical-align:middle;"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.225 0z"/></svg></a>
-                    </td>
-                  </tr>
-                  <!-- Disclaimer -->
-                  <tr>
-                    <td class="t-muted" style="padding:0 0 12px 0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:12px; line-height:16px; color:#4B4B4B;">
-                      You are receiving this email because this is an important message regarding your
-                      account and apps you are using. You are not allowed to unsubscribe from this type
-                      of message.
-                    </td>
-                  </tr>
-                  <!-- Copyright -->
-                  <tr>
-                    <td class="t-muted" style="padding:0 0 8px 0; font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:12px; line-height:16px; font-weight:500; color:#4B4B4B;">
-                      &copy; 2026 Sigmawave AI. All Rights Reserved.
-                    </td>
-                  </tr>
-                  <!-- Legal links -->
-                  <tr>
-                    <td style="font-family:'Inter','Helvetica Neue',Arial,sans-serif; font-size:12px; line-height:16px; font-weight:500;">
-                      <a href="https://accel.com/privacy" style="color:#FE5C01; text-decoration:none;">Privacy Policy</a><span style="color:#FE5C01;">&nbsp;|&nbsp;</span><a href="https://accel.com/terms" style="color:#FE5C01; text-decoration:none;">Terms &amp; Conditions</a><span style="color:#FE5C01;">&nbsp;|&nbsp;</span><a href="mailto:{{supportEmail}}" style="color:#FE5C01; text-decoration:none;">Contact Us</a>
-                    </td>
-                  </tr>
-                </table>
               </td>
             </tr>
 

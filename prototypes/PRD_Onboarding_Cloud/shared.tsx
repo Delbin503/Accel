@@ -1,5 +1,6 @@
 import { LoaderCircle, AlertCircle, CheckCircle2, ArrowRight } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import * as React from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@accel/ui/components/ui/button";
 import { AuthLayout } from "@/pages/auth/AuthLayout";
 
@@ -66,6 +67,27 @@ export function NotInPrototype() {
       <div data-slot="not-in-prototype" className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border px-6 py-12 text-center text-muted-foreground">
         <p className="text-base font-medium text-foreground">Not part of this prototype</p>
         <p className="text-sm">This prototype covers the <strong className="text-foreground">Cloud</strong> onboarding flow. See <strong className="text-foreground">PRD_Onboarding_OnPremise</strong> for the appliance flow.</p>
+      </div>
+    </AuthLayout>
+  );
+}
+
+/**
+ * The cloud Sign In's "Set up account with a license key" goes to /on-premise/setup.
+ * That flow is its own prototype, so hand the route over to PRD_Onboarding_OnPremise,
+ * which opens at the path in its URL hash (plus ?from=cloud).
+ */
+export function GoToOnPremise() {
+  const { pathname, state } = useLocation();
+  /* Pass on where the user came from, so the setup's Save & exit returns to the cloud Sign In. */
+  const from = (state as { from?: string } | null)?.from;
+  React.useEffect(() => {
+    window.location.assign(`/PRD_Onboarding_OnPremise/#${pathname}${from ? `?from=${from}` : ""}`);
+  }, [pathname, from]);
+  return (
+    <AuthLayout>
+      <div data-slot="go-to-onpremise" className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
+        <LoaderCircle className="size-4 animate-spin" /> Opening on-premise setup…
       </div>
     </AuthLayout>
   );

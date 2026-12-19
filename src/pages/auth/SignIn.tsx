@@ -1,12 +1,14 @@
 import * as React from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { Mail, Lock, Eye, EyeOff, LogIn, AlertCircle, Loader2, Play } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, LogIn, AlertCircle, Loader2, KeyRound, ChevronRight } from "lucide-react";
+import { AccelMark } from "./invite/AccelMark";
 import { Button } from "@accel/ui/components/ui/button";
 import { Input } from "@accel/ui/components/ui/input";
 import { AuthLayout } from "./AuthLayout";
 import { cn } from "@accel/ui/lib/utils";
 import { MOCK_USERS } from "@/mocks/users";
 import { Checkbox } from "@accel/ui/components/ui/checkbox";
+import { ItemButton, ItemMedia, ItemContent, ItemTitle, ItemDescription } from "@accel/ui/components/ui/item";
 
 export default function SignInPage() {
   const navigate = useNavigate();
@@ -50,9 +52,7 @@ export default function SignInPage() {
     <AuthLayout hideBrand>
       <div data-slot="sign-in-page">
         <div data-slot="sign-in-page-header" className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-secondary shadow-lg shadow-secondary/25">
-            <Play className="size-7 fill-media-foreground text-media-foreground" />
-          </div>
+          <AccelMark size="lg" className="mb-5" />
           <h1 className="text-3xl font-bold tracking-tight text-foreground">
             Welcome
           </h1>
@@ -152,6 +152,29 @@ export default function SignInPage() {
             )}
           </Button>
         </form>
+
+        {/* On-premise appliances are activated with a license key, not a cloud sign-up. */}
+        <div data-slot="sign-in-page-onprem-divider" className="my-5 flex items-center gap-3 text-sm text-muted-foreground">
+          <span className="h-px flex-1 bg-border" />
+          Or
+          <span className="h-px flex-1 bg-border" />
+        </div>
+
+        <ItemButton
+          data-slot="sign-in-page-license"
+          variant="outline"
+          onClick={() => navigate("/on-premise/setup", { state: { from: "cloud" } })}
+          className="px-4 py-3"
+        >
+          <ItemMedia className="bg-primary/10 text-primary-ink">
+            <KeyRound className="size-4" />
+          </ItemMedia>
+          <ItemContent>
+            <ItemTitle>Set up account with a license key</ItemTitle>
+            <ItemDescription>Activate your on-premise license, then configure the site and members.</ItemDescription>
+          </ItemContent>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+        </ItemButton>
 
         <p data-slot="sign-in-page-footer" className="mt-6 text-center text-sm text-muted-foreground">
           Don't have an account?{" "}

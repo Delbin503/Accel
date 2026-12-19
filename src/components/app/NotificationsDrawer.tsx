@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Bell, AlertTriangle, FolderOpen, Server, Users as UsersIcon, CreditCard, CheckCheck, Calendar, ArrowUpRight,
+  Bell, AlertTriangle, FolderOpen, Server, Users as UsersIcon, CreditCard, CheckCheck,
 } from "lucide-react";
 import {
   DetailDrawer,
@@ -12,6 +12,7 @@ import {
   DetailDrawerTitle,
 } from "@accel/ui/components/shared/DetailDrawer";
 import { Button } from "@accel/ui/components/ui/button";
+import { Checkbox } from "@accel/ui/components/ui/checkbox";
 import { cn } from "@accel/ui/lib/utils";
 import { useNotificationsStore, type NotificationItem, type NotificationKind } from "@/stores/useNotificationsStore";
 import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
@@ -135,11 +136,10 @@ export function NotificationsDrawer({ open, onClose }: { open: boolean; onClose:
       className="w-[min(440px,92vw)]"
     >
       <DetailDrawerHeader data-slot="notifications-drawer-header" className="flex-shrink-0">
-        <DetailDrawerTitle data-slot="notifications-drawer-title" className="inline-flex items-center gap-2 text-base">
-          <Bell className="size-4 text-primary-ink" />
+        <DetailDrawerTitle data-slot="notifications-drawer-title" className="inline-flex items-center gap-2 text-lg">
           Notifications
           {unreadCount > 0 && (
-            <span data-slot="notifications-drawer-unread-count" className="inline-flex items-center justify-center rounded-full bg-severity-critical px-1.5 py-0.5 text-2xs font-bold text-status-foreground">
+            <span data-slot="notifications-drawer-unread-count" className="inline-flex items-center justify-center rounded-full bg-severity-critical px-1.5 py-0.5 text-xs font-bold text-status-foreground">
               {unreadCount}
             </span>
           )}
@@ -152,10 +152,6 @@ export function NotificationsDrawer({ open, onClose }: { open: boolean; onClose:
       {/* Filter bar */}
       <div data-slot="notifications-drawer-filters" className="flex flex-shrink-0 flex-col gap-2 border-b border-border px-5 py-3">
         <div data-slot="notifications-drawer-date-pills" className="flex items-center gap-1.5 overflow-x-auto">
-          <span data-slot="notifications-drawer-date-label" className="inline-flex flex-shrink-0 items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-            <Calendar className="size-3" />
-            Date
-          </span>
           {DATE_PILLS.map((p) => {
             const active = range === p.key;
             return (
@@ -196,20 +192,20 @@ export function NotificationsDrawer({ open, onClose }: { open: boolean; onClose:
                 data-slot="notifications-drawer-custom-input"
                 type="date"
                 value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
+                onChange={(e) => setCustomTo(e.target.value || REFERENCE_TODAY)}
                 min={customFrom}
+                max={REFERENCE_TODAY}
                 className="h-7 flex-1 rounded border border-input bg-background px-2 text-xs text-foreground"
               />
             </label>
           </div>
         )}
         <div data-slot="notifications-drawer-toolbar" className="flex items-center justify-between gap-2">
-          <label data-slot="notifications-drawer-unread-toggle" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <input data-slot="notifications-drawer-unread-checkbox"
-              type="checkbox"
+          <label data-slot="notifications-drawer-unread-toggle" className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+            <Checkbox
+              data-slot="notifications-drawer-unread-checkbox"
               checked={showUnreadOnly}
-              onChange={(e) => setShowUnreadOnly(e.target.checked)}
-              className="size-3 accent-primary"
+              onCheckedChange={(v) => setShowUnreadOnly(v === true)}
             />
             Unread only
           </label>
@@ -249,7 +245,7 @@ export function NotificationsDrawer({ open, onClose }: { open: boolean; onClose:
                         data-slot="notifications-drawer-item-button"
                         onClick={() => handleClick(n)}
                         className={cn(
-                          "group flex w-full items-start gap-3 px-5 py-3 text-left transition-colors hover:bg-muted/40",
+                          "group flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-muted/40",
                           !n.read && "bg-primary/[0.03]"
                         )}
                       >
@@ -286,11 +282,6 @@ export function NotificationsDrawer({ open, onClose }: { open: boolean; onClose:
                             text={n.description}
                             className="mt-0.5 line-clamp-2 text-xs text-muted-foreground"
                           />
-                          {n.href && (
-                            <span data-slot="notifications-drawer-item-link" className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-primary-ink opacity-0 transition-opacity group-hover:opacity-100">
-                              Open <ArrowUpRight className="size-3" />
-                            </span>
-                          )}
                         </div>
                       </button>
                     </li>

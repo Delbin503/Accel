@@ -54,7 +54,12 @@ import {
   Radar,
   CreditCard,
   Minus,
+  MousePointerSquareDashed,
 } from "lucide-react";
+import { DrawZoneModal } from "@/components/app/DrawZoneModal";
+import { FilterDropdown } from "@accel/ui/components/shared/FilterDropdown";
+import { EVENT_TEMPLATES } from "@/mocks/ruleTemplates";
+import type { BoundaryZone } from "@/types/cameras";
 import { formatDuration } from "@accel/ui/lib/formatters";
 import { Button } from "@accel/ui/components/ui/button";
 import { Input } from "@accel/ui/components/ui/input";
@@ -66,6 +71,8 @@ import {
   ModalFooter,
 } from "@accel/ui/components/shared/Modal";
 import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
+import { ItemButton } from "@accel/ui/components/ui/item";
 import {
   Select,
   SelectContent,
@@ -76,10 +83,19 @@ import {
 import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
 import { CoinIcon } from "@/components/app/CoinIcon";
 import { cn } from "@accel/ui/lib/utils";
+import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
+import { isModelUsable, modelErrorSummary } from "@/lib/modelHealth";
 import { MOCK_MODELS } from "@/mocks/modelManagement";
 import { MOCK_RULES } from "@/mocks/rulesLibrary";
 import { MOCK_VLMS, MOCK_PAST_ANALYSES, buildFindings } from "@/mocks/runAnalysis";
 import { exportRunAnalysisPdf } from "./runAnalysisReport";
+import {
+  ANALYSIS_DURATION_MS,
+  ANALYSIS_STAGES,
+  analysisProgress,
+  useAnalysisRunStore,
+  type AnalysisOutcome,
+} from "@/stores/useAnalysisRunStore";
 import type { ModelData } from "@/types/modelManagement";
 import type { RuleData, RuleSeverity } from "@/types/rules";
 import type {
@@ -340,6 +356,8 @@ function ModelSummaryRow({ model }: { model: ModelData }) {
 
 /* ── Model card (for chooser grid) ───────────────────────────────────────── */
 
+const CARD_STATUS_TYPE = "px-2 font-semibold normal-case tracking-normal";
+
 function ModelChooserCard({
   model,
   selected,
@@ -356,30 +374,38 @@ function ModelChooserCard({
   onClick: () => void;
 }) {
   const Icon = ICON_MAP[model.iconKey] ?? Shield;
+  // A model with a step that failed its model check can't be run.
+  const unusable = !isModelUsable(model);
   return (
     <button
       onClick={onClick}
-      disabled={disabled}
+      disabled={disabled || unusable}
       aria-pressed={selected}
       className={cn(
         "relative w-full rounded-xl border p-4 text-left transition-all",
-        selected
+        unusable
+          ? "cursor-not-allowed border-border bg-muted/20"
+          : selected
           ? "border-primary/60 bg-primary/[0.04]"
           : disabled
             ? "cursor-not-allowed border-border bg-card opacity-40"
             : "border-border bg-card hover:border-primary/25 hover:bg-muted/30"
       )}
     >
-      {/* Selection affordance — a checkbox, since a run now takes several models. */}
+      {/* Selection affordance — a checkbox, since a run now takes several models.
+          A disabled (error) model shows it greyed out: it can't be picked. */}
       <span
+        aria-hidden
         className={cn(
           "absolute right-3 top-3 flex size-5 items-center justify-center rounded-md border text-2xs font-bold transition-colors",
-          selected
+          unusable
+            ? "border-border bg-muted text-transparent"
+            : selected
             ? "border-primary bg-primary text-primary-foreground"
             : "border-muted-foreground/30 text-transparent"
         )}
       >
-        {selected ? order + 1 : ""}
+        {selected && !unusable ? order + 1 : ""}
       </span>
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="flex items-start gap-2.5">
@@ -403,7 +429,13 @@ function ModelChooserCard({
               <span className="inline-block rounded border border-border bg-muted px-1.5 py-px font-mono text-2xs text-muted-foreground">
                 {model.id}
               </span>
-              <ModelSummaryRow model={model} />
+              {/* Model-check status sits next to the id, set in the same type as
+                  the card's other chips (sentence case, semibold). */}
+              {unusable ? (
+                <StatusBadge tone="critical" title={modelErrorSummary(model)} className={CARD_STATUS_TYPE}>Disabled</StatusBadge>
+              ) : (
+                <StatusBadge tone="success" className={CARD_STATUS_TYPE}>Ready</StatusBadge>
+              )}
             </div>
           </div>
         </div>
@@ -1238,13 +1270,8 @@ function unifiedFindings(runs: ModelRun[]): UnifiedFinding[] {
 
 /* ── Analyzing progress stages ───────────────────────────────────────────── */
 
-const ANALYZING_STAGES: { label: string; pct: number; etaSec: number }[] = [
-  { label: "Uploading footage to processing pipeline…", pct: 15,  etaSec: 32 },
-  { label: "Initializing model inference engine…",      pct: 35,  etaSec: 24 },
-  { label: "Scanning frames & extracting detections…",  pct: 60,  etaSec: 16 },
-  { label: "Generating VLM reasoning narrative…",       pct: 85,  etaSec: 8  },
-  { label: "Finalising scores & compiling report…",     pct: 100, etaSec: 3  },
-];
+/* The pipeline stages and their timing live in useAnalysisRunStore: a run keeps
+   going while the user works in other modules. */
 
 /* ── Run Analysis quota & token economics (prototype pricing) ────────────── */
 
@@ -1359,9 +1386,8 @@ function formatEta(sec: number): string {
   return `~${m}m ${s.toString().padStart(2, "0")}s remaining`;
 }
 
-function AnalysisLoadingScreen({ stage, onCancel }: { stage: number; onCancel: () => void }) {
-  const idx = Math.min(stage, ANALYZING_STAGES.length - 1);
-  const current = ANALYZING_STAGES[idx];
+function AnalysisLoadingScreen({ progress, onCancel }: { progress: ReturnType<typeof analysisProgress>; onCancel: () => void }) {
+  const idx = progress.stage;
   /**
    * How long the whole run is expected to take.
    *
@@ -1369,7 +1395,7 @@ function AnalysisLoadingScreen({ stage, onCancel }: { stage: number; onCancel: (
    * nothing has happened yet, so "remaining" and "total" are the same number
    * there. One source, so the two readouts below can never disagree.
    */
-  const totalSec = ANALYZING_STAGES[0].etaSec;
+  const totalSec = ANALYSIS_STAGES[0].etaSec;
 
   return (
     <div className="space-y-5">
@@ -1386,20 +1412,20 @@ function AnalysisLoadingScreen({ stage, onCancel }: { stage: number; onCancel: (
           <div className="size-12 animate-spin rounded-full border-2 border-primary/25 border-t-primary" />
           <div className="text-center">
             <p className="text-md font-bold text-foreground">Analysing your footage</p>
-            <p className="mt-1 text-sm text-muted-foreground">{current.label}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{progress.label}</p>
           </div>
 
           <div className="w-full">
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
               <div
                 className="h-full rounded-full bg-primary transition-all duration-700"
-                style={{ width: `${current.pct}%` }}
+                style={{ width: `${progress.pct}%` }}
               />
             </div>
             <div className="mt-2 flex justify-between font-mono text-2xs text-muted-foreground">
-              <span>{current.pct}%</span>
+              <span>{progress.pct}%</span>
               <span>
-                Stage {idx + 1} of {ANALYZING_STAGES.length}
+                Stage {idx + 1} of {ANALYSIS_STAGES.length}
               </span>
             </div>
           </div>
@@ -1422,7 +1448,7 @@ function AnalysisLoadingScreen({ stage, onCancel }: { stage: number; onCancel: (
             <div className="flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1.5">
               <Clock className="size-3 text-muted-foreground" />
               <span className="font-mono text-xs text-muted-foreground">
-                <strong className="text-foreground">{formatEta(current.etaSec)}</strong>
+                <strong className="text-foreground">{formatEta(progress.remainingSec)}</strong>
               </span>
             </div>
           </div>
@@ -1432,8 +1458,9 @@ function AnalysisLoadingScreen({ stage, onCancel }: { stage: number; onCancel: (
             Cancel Analysis
           </Button>
 
-          <p className="text-center text-2xs text-muted-foreground/60">
-            This typically takes a few seconds. Leaving this page won't stop the run.
+          <p className="text-center text-2xs text-muted-foreground">
+            You can carry on in other modules — the run keeps going. Its progress shows under the
+            notification bell, and you'll get a notification when it's done.
           </p>
         </div>
       </div>
@@ -1458,15 +1485,10 @@ function AnalysisFailedScreen({
 }) {
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">Run Analysis</h1>
-        </div>
-        <div className="flex flex-shrink-0 items-center gap-2 pt-1">
-          <Button variant="outline" size="sm" onClick={onShowHistory} className="gap-1.5">
-            <FileText className="size-3.5" />
-            History
-          </Button>
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <h1 className="text-xl font-bold text-foreground">Run Analysis</h1>
+        <div className="flex flex-shrink-0 items-center gap-2">
+          <RunAnalysisTabs value="setup" onChange={onShowHistory} />
           <Button variant="outline" size="sm" onClick={onBackToUpload} className="gap-1.5">
             <ArrowLeft className="size-3.5" />
             Edit Setup
@@ -1521,6 +1543,15 @@ function AnalysisFailedScreen({
 /* ─── Page ──────────────────────────────────────────────────────────────── */
 /* ───────────────────────────────────────────────────────────────────────── */
 
+/** What a background run hands back to the page. */
+type FinishedRun = { modelRuns: ModelRun[]; newRun: PastAnalysis };
+
+/** A run that finished and the page hasn't taken in yet. */
+function finishedRun(): FinishedRun | null {
+  const r = useAnalysisRunStore.getState().run;
+  return r && r.status === "done" && !r.collected ? (r.payload as FinishedRun) : null;
+}
+
 export default function RunAnalysisPage({
   forcedState = "normal",
   onRetry,
@@ -1530,32 +1561,54 @@ export default function RunAnalysisPage({
   onRetry?: () => void;
 } = {}) {
   const [tab, setTab] = React.useState<"analysis" | "history">("analysis");
+  /* A run that finished while the user was in another module. */
+  const [initialFinished] = React.useState(finishedRun);
+  const initialFailed = initialFinished?.newRun.runState === "failed";
 
   // Flow state
-  const [flowStep, setFlowStep] = React.useState<FlowStep>("select");
+  // Back on the page while a run is going (or just finished): show it.
+  const [flowStep, setFlowStep] = React.useState<FlowStep>(() => {
+    const r = useAnalysisRunStore.getState().run;
+    return r && (r.status === "running" || !r.collected) ? "result" : "select";
+  });
   const [selectedModelIds, setSelectedModelIds] = React.useState<string[]>([]);
   const [analysisName, setAnalysisName] = React.useState("");
   const [uploadedFile, setUploadedFile] = React.useState<{ name: string; size: string; durationSec: number } | null>(null);
-  const [selectedVlmId, setSelectedVlmId] = React.useState<string | null>(MOCK_VLMS[0]?.id ?? null);
+  const [selectedVlmId, setSelectedVlmId] = React.useState<string | null>(initialFinished?.newRun.vlmId ?? MOCK_VLMS[0]?.id ?? null);
 
   /* Run Analysis quota — 10 free trial minutes (tracked in seconds), then top up with token credits (10 tokens/min). */
   const [freeSecondsRemaining, setFreeSecondsRemaining] = React.useState(FREE_TRIAL_SECONDS);
   const [tokenBalance, setTokenBalance] = React.useState(0);
   const [totalTokensPurchased, setTotalTokensPurchased] = React.useState(0);
   const [purchaseOpen, setPurchaseOpen] = React.useState(false);
-  const [currentModelRuns, setCurrentModelRuns] = React.useState<ModelRun[] | null>(null);
-  const [completedToast, setCompletedToast] = React.useState(false);
+  const [currentModelRuns, setCurrentModelRuns] = React.useState<ModelRun[] | null>(
+    initialFinished && !initialFailed ? initialFinished.modelRuns : null
+  );
+  const [completedToast, setCompletedToast] = React.useState(!!initialFinished && !initialFailed);
 
   // Analysis loading flow (Fix #5)
-  const [isAnalyzing, setIsAnalyzing] = React.useState(false);
-  const [analyzingStage, setAnalyzingStage] = React.useState(0);
-  const [currentRunId, setCurrentRunId] = React.useState<string | null>(null);
-  const [currentFailure, setCurrentFailure] = React.useState<RunFailure | null>(null);
-  const pendingRunRef = React.useRef<{ modelRuns: ModelRun[]; newRun: PastAnalysis } | null>(null);
-  const currentRunIdRef = React.useRef<string | null>(null);
+  /* The run itself lives in useAnalysisRunStore so it outlives this page. */
+  const bgRun = useAnalysisRunStore((s) => s.run);
+  const isAnalyzing = bgRun?.status === "running";
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    if (!isAnalyzing) return;
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [isAnalyzing]);
+  const progress = analysisProgress(bgRun ?? { startedAt: now, durationMs: ANALYSIS_DURATION_MS }, now);
+  const [currentRunId, setCurrentRunId] = React.useState<string | null>(initialFinished?.newRun.id ?? null);
+  const [currentFailure, setCurrentFailure] = React.useState<RunFailure | null>(
+    initialFailed ? initialFinished?.newRun.failure ?? null : null
+  );
+  const currentRunIdRef = React.useRef<string | null>(initialFinished?.newRun.id ?? null);
 
   // Past analyses (history)
-  const [pastAnalyses, setPastAnalyses] = React.useState<PastAnalysis[]>(MOCK_PAST_ANALYSES);
+  const [pastAnalyses, setPastAnalyses] = React.useState<PastAnalysis[]>(() => [
+    ...(initialFinished ? [initialFinished.newRun] : []),
+    ...(useAnalysisRunStore.getState().history as PastAnalysis[]),
+    ...MOCK_PAST_ANALYSES,
+  ]);
   const [viewingPastId, setViewingPastId] = React.useState<string | null>(null);
 
   // Selector filters (step 1)
@@ -1608,20 +1661,16 @@ export default function RunAnalysisPage({
     setSelectedVlmId(null);
     setCurrentModelRuns(null);
     setCompletedToast(false);
-    setIsAnalyzing(false);
-    setAnalyzingStage(0);
     setCurrentRunId(null);
     setCurrentFailure(null);
     currentRunIdRef.current = null;
-    pendingRunRef.current = null;
   }
 
   function handleCancelAnalysis() {
-    setIsAnalyzing(false);
-    setAnalyzingStage(0);
+    useAnalysisRunStore.getState().cancel();
     setCurrentFailure(null);
-    pendingRunRef.current = null;
-    setFlowStep("upload");
+    // Coming back mid-run, the upload form is empty — start from the top.
+    setFlowStep(uploadedFile ? "upload" : "select");
   }
 
   // Probability that a freshly triggered run technically fails mid-pipeline.
@@ -1722,14 +1771,37 @@ export default function RunAnalysisPage({
       modelRuns,
     };
 
-    pendingRunRef.current = { modelRuns, newRun };
+    // What the completion toast / notification will say, wherever the user is.
+    const failed = failedCount(modelRuns);
+    const outcome: AnalysisOutcome = allCrashed
+      ? { tone: "error", title: "Analysis failed", description: `${newRun.name} · ${newRun.failure?.reason ?? "Run aborted mid-flow."}` }
+      : rollup === "passed"
+        ? {
+            tone: "success",
+            title: "Analysis completed",
+            description: modelRuns.length > 1 ? `${newRun.name} · all ${modelRuns.length} checks passed` : `${newRun.name} · score ${lead.score}`,
+          }
+        : {
+            tone: "warning",
+            title: rollup === "mixed" ? "Analysis completed — mixed result" : "Analysis completed — checks failed",
+            description: `${newRun.name} · ${failed} of ${modelRuns.length} check${modelRuns.length === 1 ? "" : "s"} failed`,
+          };
+
+    useAnalysisRunStore.getState().start({
+      id: newRun.id,
+      name: newRun.name,
+      models: modelRuns.length,
+      durationMs: ANALYSIS_DURATION_MS,
+      outcome,
+      payload: { modelRuns, newRun },
+    });
+    setNow(Date.now());
     setFlowStep("result");
-    setAnalyzingStage(0);
     setCompletedToast(false);
     setCurrentModelRuns(null);
-    setIsAnalyzing(true);
+    setCurrentFailure(null);
     toast.message("Analysis started", {
-      description: `${newRun.name} \u00b7 ${modelRuns.length} model${modelRuns.length === 1 ? "" : "s"}`,
+      description: `${newRun.name} \u00b7 ${modelRuns.length} model${modelRuns.length === 1 ? "" : "s"} · you can keep working elsewhere`,
     });
   }
 
@@ -1739,9 +1811,16 @@ export default function RunAnalysisPage({
   }
 
   function handleSetVerdict(verdict: AnalysisVerdict) {
-    const target = pendingRunRef.current?.newRun.id ?? currentRunIdRef.current;
+    const target = currentRunIdRef.current;
     if (!target) return;
     const now = new Date();
+    const name = pastAnalyses.find((a) => a.id === target)?.name;
+    const when = fmtDisplay(now);
+    if (verdict === "approved") {
+      toast.success("Approved for deployment", { description: name ? `${name} · ${when}` : when });
+    } else if (verdict === "rejected") {
+      toast.error("Rejected — needs improvement", { description: name ? `${name} · ${when}` : when });
+    }
     setPastAnalyses((prev) =>
       prev.map((a) =>
         a.id === target
@@ -1756,56 +1835,27 @@ export default function RunAnalysisPage({
     );
   }
 
-  // Drive the analyzing progress stages
+  /* A run that finishes while this page is open is taken into history and
+     shown. (One that finished while the user was elsewhere was read in when
+     the page first rendered.) The bell's watcher toasts either way. */
   React.useEffect(() => {
-    if (!isAnalyzing) return;
-    const stageMs = 850;
-    const id = window.setInterval(() => {
-      setAnalyzingStage((s) => {
-        if (s >= ANALYZING_STAGES.length - 1) {
-          window.clearInterval(id);
-          const pending = pendingRunRef.current;
-          if (pending) {
-            setPastAnalyses((p) => [pending.newRun, ...p]);
-            setCurrentRunId(pending.newRun.id);
-            currentRunIdRef.current = pending.newRun.id;
-
-            if (pending.newRun.runState === "failed") {
-              setCurrentFailure(pending.newRun.failure ?? null);
-              setCurrentModelRuns(null);
-              setCompletedToast(false);
-              toast.error("Analysis failed", {
-                description: pending.newRun.failure?.reason ?? "Run aborted mid-flow.",
-              });
-            } else {
-              setCurrentModelRuns(pending.modelRuns);
-              setCurrentFailure(null);
-              setCompletedToast(true);
-              const rollup = rollupStatus(pending.modelRuns);
-              const failed = failedCount(pending.modelRuns);
-              const many = pending.modelRuns.length > 1;
-              if (rollup === "passed") {
-                toast.success("Analysis completed", {
-                  description: many
-                    ? `${pending.newRun.name} · all ${pending.modelRuns.length} checks passed`
-                    : `${pending.newRun.name} · score ${pending.modelRuns[0].score}`,
-                });
-              } else {
-                toast.message(rollup === "mixed" ? "Analysis completed — mixed result" : "Analysis completed — checks failed", {
-                  description: `${pending.newRun.name} · ${failed} of ${pending.modelRuns.length} check${pending.modelRuns.length === 1 ? "" : "s"} failed`,
-                });
-              }
-            }
-            pendingRunRef.current = null;
-          }
-          setIsAnalyzing(false);
-          return s;
-        }
-        return s + 1;
-      });
-    }, stageMs);
-    return () => window.clearInterval(id);
-  }, [isAnalyzing]);
+    if (initialFinished) useAnalysisRunStore.getState().collect(initialFinished.newRun);
+    return useAnalysisRunStore.subscribe((st, prev) => {
+      const r = st.run;
+      if (!r || r.status !== "done" || r.collected || prev.run?.status === "done") return;
+      const { modelRuns, newRun } = r.payload as FinishedRun;
+      setPastAnalyses((p) => (p.some((a) => a.id === newRun.id) ? p : [newRun, ...p]));
+      setCurrentRunId(newRun.id);
+      currentRunIdRef.current = newRun.id;
+      setTab("analysis");
+      setFlowStep("result");
+      const failed = newRun.runState === "failed";
+      setCurrentFailure(failed ? newRun.failure ?? null : null);
+      setCurrentModelRuns(failed ? null : modelRuns);
+      setCompletedToast(!failed);
+      useAnalysisRunStore.getState().collect(newRun);
+    });
+  }, [initialFinished]);
 
   /* ─── Render ─── */
 
@@ -1856,7 +1906,7 @@ export default function RunAnalysisPage({
             onOpenPurchase={() => setPurchaseOpen(true)}
           />
         ) : isAnalyzing ? (
-          <AnalysisLoadingScreen stage={analyzingStage} onCancel={handleCancelAnalysis} />
+          <AnalysisLoadingScreen progress={progress} onCancel={handleCancelAnalysis} />
         ) : currentFailure ? (
           <AnalysisFailedScreen
             failure={currentFailure}
@@ -1866,7 +1916,7 @@ export default function RunAnalysisPage({
             onShowHistory={() => setTab("history")}
           />
         ) : !currentModelRuns ? (
-          <AnalysisLoadingScreen stage={analyzingStage} onCancel={handleCancelAnalysis} />
+          <AnalysisLoadingScreen progress={progress} onCancel={handleCancelAnalysis} />
         ) : (
           <ResultStep
             modelRuns={currentModelRuns}
@@ -1994,6 +2044,31 @@ function HistorySkeletonRA() {
   );
 }
 
+/* ── Set Up / History tabs (top right of the Run Analysis and History pages) ── */
+
+/** Switches between setting up a run and the past runs — same look as Model
+ *  Deployment's Deploy / Models switch. */
+function RunAnalysisTabs({ value, onChange }: { value: "setup" | "history"; onChange: (next: "setup" | "history") => void }) {
+  const item = "h-full gap-1.5 rounded px-2.5 font-semibold data-[state=off]:hover:bg-muted data-[state=on]:bg-primary-fill data-[state=on]:text-primary-foreground data-[state=on]:shadow-none data-[state=on]:hover:text-primary-foreground";
+  return (
+    <SegmentedControl
+      data-slot="run-analysis-tabs"
+      type="single"
+      value={value}
+      onValueChange={(v) => v && v !== value && onChange(v as "setup" | "history")}
+      aria-label="Run Analysis view"
+      className="h-7 gap-0 rounded-md border border-border bg-background p-0.5"
+    >
+      <SegmentedControlItem value="setup" className={item}>
+        Set Up
+      </SegmentedControlItem>
+      <SegmentedControlItem value="history" className={item}>
+        History
+      </SegmentedControlItem>
+    </SegmentedControl>
+  );
+}
+
 /* ── Run quota / token balance button (History-bar and Upload footer) ───── */
 
 function RunQuotaButton({
@@ -2024,7 +2099,7 @@ function RunQuotaButton({
       onClick={onOpenPurchase}
       title="View minutes & top up"
       className={cn(
-        "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors",
+        "flex h-7 items-center gap-2 rounded-md border px-2.5 text-sm font-semibold transition-colors",
         depleted
           ? "border-severity-critical/40 bg-severity-critical/10 text-severity-critical hover:bg-severity-critical/15"
           : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground",
@@ -2096,12 +2171,10 @@ function SelectStep({
   return (
     <div className="flex h-full flex-col gap-4">
 
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">Run Analysis</h1>
-        </div>
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <h1 className="text-xl font-bold text-foreground">Run Analysis</h1>
         {!isLoading && (
-          <div className="flex flex-shrink-0 items-center gap-2 pt-1">
+          <div className="flex flex-shrink-0 items-center gap-2">
             <RunQuotaButton
               freeSecondsRemaining={freeSecondsRemaining}
               freeTrialMinutes={freeTrialMinutes}
@@ -2109,10 +2182,7 @@ function SelectStep({
               totalTokensPurchased={totalTokensPurchased}
               onOpenPurchase={onOpenPurchase}
             />
-            <Button variant="outline" size="sm" onClick={onShowHistory} className="gap-1.5">
-              <FileText className="size-3.5" />
-              History
-            </Button>
+            <RunAnalysisTabs value="setup" onChange={onShowHistory} />
           </div>
         )}
       </div>
@@ -2254,6 +2324,136 @@ function SelectStep({
 
 /* ─── Step 2 ─────────────────────────────────────────────────────────────── */
 
+/* ── Detection zones for the clip + which rule events each zone applies to ──
+   Opens the same zone-drawing modal as Model Deployment, over the uploaded
+   footage. Its Settings tab binds each rule event (Object Detected, Enters
+   Zone…) to the zones it applies to; none picked means the whole frame. */
+
+type ZoneBindings = Record<string, string[]>;
+
+function ZoneBindingSettings({
+  zones,
+  bindings,
+  setBindings,
+}: {
+  zones: BoundaryZone[];
+  bindings: ZoneBindings;
+  setBindings: React.Dispatch<React.SetStateAction<ZoneBindings>>;
+}) {
+  if (zones.length === 0) {
+    return (
+      <p className="px-4 py-6 text-center text-sm italic text-muted-foreground">
+        Draw a zone first, then choose which rules it applies to.
+      </p>
+    );
+  }
+  const options = zones.map((z) => ({ value: z.id, label: z.label }));
+  return (
+    <div data-slot="zone-bindings">
+      <p className="border-b border-border px-4 py-2.5 text-xs text-muted-foreground">
+        Pick the zones each rule watches. A rule with none watches the whole frame.
+      </p>
+      <ul className="divide-y divide-border/60">
+        {EVENT_TEMPLATES.map((ev) => (
+          <li key={ev.id} className="flex items-center gap-3 px-4 py-2">
+            <span className="min-w-0 flex-1 text-sm text-foreground">{ev.name}</span>
+            <FilterDropdown
+              label="Whole frame"
+              options={options}
+              selected={bindings[ev.id] ?? []}
+              onChange={(next) => setBindings((b) => ({ ...b, [ev.id]: next }))}
+              className="w-32 flex-shrink-0 px-2.5 py-1.5 text-sm"
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function DetectionZoneField({
+  footageName,
+  zones,
+  setZones,
+  bindings,
+  setBindings,
+}: {
+  footageName: string;
+  zones: BoundaryZone[];
+  setZones: React.Dispatch<React.SetStateAction<BoundaryZone[]>>;
+  bindings: ZoneBindings;
+  setBindings: React.Dispatch<React.SetStateAction<ZoneBindings>>;
+}) {
+  const [drawOpen, setDrawOpen] = React.useState(false);
+  // Edits in the modal stay a draft until Save Changes; closing it discards them.
+  const [draftZones, setDraftZones] = React.useState<BoundaryZone[]>(zones);
+  const [draftBindings, setDraftBindings] = React.useState<ZoneBindings>(bindings);
+
+  function open() {
+    setDraftZones(zones);
+    setDraftBindings(bindings);
+    setDrawOpen(true);
+  }
+
+  return (
+    <div data-slot="detection-zone-field">
+      <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        Set Detection Zone
+      </p>
+      <ItemButton
+        variant="plain"
+        onClick={open}
+        className="flex w-full items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-3 text-left hover:bg-muted/30"
+      >
+        <span className="flex size-8 flex-shrink-0 items-center justify-center rounded-lg border border-border bg-muted">
+          <MousePointerSquareDashed className="size-4 text-muted-foreground" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-foreground">Detection zones</span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {zones.length === 0 ? "Whole frame · draw zones to focus" : zones.map((z) => z.label).join(", ")}
+          </span>
+        </span>
+        <span className="flex-shrink-0 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-2xs font-semibold text-primary-ink">
+          {zones.length} Zone{zones.length === 1 ? "" : "s"}
+        </span>
+        <ChevronRight className="size-4 flex-shrink-0 text-muted-foreground" />
+      </ItemButton>
+
+      <DrawZoneModal
+        open={drawOpen}
+        cameraName={footageName}
+        title="Set Detection Zones"
+        subtitle="Draw the areas the selected models should watch in this clip. Add as many zones as you need."
+        existingZones={draftZones}
+        live={false}
+        settings={<ZoneBindingSettings zones={draftZones} bindings={draftBindings} setBindings={setDraftBindings} />}
+        onClose={() => setDrawOpen(false)}
+        onSave={(label, box) =>
+          setDraftZones((z) => [...z, { id: `zone-${z.length + 1}-${Math.random().toString(36).slice(2, 5)}`, label, box }])
+        }
+        onUpdateZone={(zoneId, label) => setDraftZones((z) => z.map((x) => (x.id === zoneId ? { ...x, label } : x)))}
+        onRemoveZone={(zoneId) => {
+          setDraftZones((z) => z.filter((x) => x.id !== zoneId));
+          // A removed zone drops out of every binding.
+          setDraftBindings((b) => Object.fromEntries(Object.entries(b).map(([k, ids]) => [k, ids.filter((id) => id !== zoneId)])));
+        }}
+        onUpdateZoneBox={(zoneId, box) => setDraftZones((z) => z.map((x) => (x.id === zoneId ? { ...x, box } : x)))}
+        showBack={false}
+        primaryAction={{
+          label: "Save Changes",
+          chevron: false,
+          onClick: () => {
+            setZones(draftZones);
+            setBindings(draftBindings);
+            setDrawOpen(false);
+          },
+        }}
+      />
+    </div>
+  );
+}
+
 function UploadStep({
   selectedModels,
   analysisName,
@@ -2286,6 +2486,8 @@ function UploadStep({
   onOpenPurchase: () => void;
 }) {
   const [errors, setErrors] = React.useState<{ name?: string; file?: string; vlm?: string }>({});
+  const [zones, setZones] = React.useState<BoundaryZone[]>([]);
+  const [zoneBindings, setZoneBindings] = React.useState<ZoneBindings>({});
   const depleted = freeSecondsRemaining <= 0 && tokenBalance <= 0;
 
   // Billing for the uploaded clip: free-trial seconds first, then tokens.
@@ -2305,6 +2507,16 @@ function UploadStep({
       ? ` (${tokenBalance} Tokens left)`
       : "";
   const [confirmOpen, setConfirmOpen] = React.useState(false);
+
+  // Run stays off until everything on this page is filled in, zones included.
+  const missing = [
+    !analysisName.trim() && "an analysis name",
+    !uploadedFile && "a video",
+    !selectedVlmId && "an AI model",
+    zones.length === 0 && "at least one zone",
+  ].filter((m): m is string => !!m);
+  const missingText =
+    missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}` : missing[0];
 
   function handleRunClick() {
     if (depleted) {
@@ -2331,11 +2543,9 @@ function UploadStep({
     <div className="flex h-[calc(100vh-6rem)] min-h-[520px] flex-col gap-5">
 
       {/* Top actions */}
-      <div className="flex flex-shrink-0 items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">Run Analysis</h1>
-        </div>
-        <div className="flex flex-shrink-0 items-center gap-2 pt-1">
+      <div className="flex min-h-8 flex-shrink-0 items-center justify-between gap-3">
+        <h1 className="text-xl font-bold text-foreground">Run Analysis</h1>
+        <div className="flex flex-shrink-0 items-center gap-2">
           <RunQuotaButton
             freeSecondsRemaining={freeSecondsRemaining}
             freeTrialMinutes={freeTrialMinutes}
@@ -2395,6 +2605,14 @@ function UploadStep({
                 {errors.file && <p className="mt-1 text-xs text-severity-critical">{errors.file}</p>}
               </div>
             </div>
+
+            <DetectionZoneField
+              footageName={uploadedFile?.name ?? "Uploaded footage"}
+              zones={zones}
+              setZones={setZones}
+              bindings={zoneBindings}
+              setBindings={setZoneBindings}
+            />
           </div>
 
           {/* ── Column 2: Select VLM Model — sits before the selected model column ── */}
@@ -2465,10 +2683,15 @@ function UploadStep({
         ) : (
           <span className="text-xs text-muted-foreground/60">Upload a clip to see its cost</span>
         )}
-        <Button size="sm" onClick={handleRunClick} disabled={depleted} className="gap-1.5">
-          <Sparkles className="size-3.5" />
-          Run Analysis{runsLeftLabel}
-        </Button>
+        <div data-slot="run-cta" className="flex min-w-0 items-center gap-3">
+          {!depleted && missingText && (
+            <span className="truncate text-xs text-muted-foreground">Add {missingText} to run</span>
+          )}
+          <Button size="sm" onClick={handleRunClick} disabled={depleted || missing.length > 0} className="flex-shrink-0 gap-1.5">
+            <Sparkles className="size-3.5" />
+            Run Analysis{runsLeftLabel}
+          </Button>
+        </div>
       </div>
 
       <RunConfirmModal
@@ -2510,69 +2733,60 @@ export function RunConfirmModal({
     <Modal open={open} onOpenChange={(v) => !v && onClose()}>
       <ModalContent size="sm">
         <ModalHeader
-          title="Confirm analysis run"
-          description="Start the analysis against your uploaded footage. Free-trial minutes are used first, then token credits."
+          title="Run this analysis?"
+          description="Start the analysis against your uploaded footage. Free-trial minutes are used first, then tokens."
           icon={Sparkles}
         />
 
-        <ModalBody className="space-y-4">
-          {/* Hero — what this run costs */}
-          <div
-            className={cn(
-              "flex flex-col items-center gap-1 rounded-xl border py-5 text-center",
-              tokenCost > 0
-                ? "border-primary/25 bg-primary/[0.06]"
-                : "border-success/25 bg-success/[0.06]"
-            )}
-          >
-            <span className="text-2xs font-semibold uppercase tracking-[0.15em] text-muted-foreground">
-              Tokens to be consumed
-            </span>
-            {tokenCost > 0 ? (
-              <span className="flex items-center gap-2 font-mono text-3xl font-bold text-primary-ink">
-                <CoinIcon className="size-6" />
-                {tokenCost.toLocaleString()}
-              </span>
-            ) : (
-              <span className="flex items-center gap-2 text-2xl font-bold text-success">
-                <CheckCircle2 className="size-6" />
-                Free
-              </span>
-            )}
-            <span className="text-xs text-muted-foreground">
-              {tokenCost > 0
-                ? <>Balance after this run: <span className="font-semibold text-foreground">{(tokenBalance - tokenCost).toLocaleString()}</span> Tokens</>
-                : "Covered entirely by your free trial"}
-            </span>
-          </div>
+        <ModalBody className="space-y-3">
+          <p className="text-sm text-muted-foreground">Free-trial minutes are used first, then tokens.</p>
 
-          {/* Breakdown */}
-          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-            <div className="flex items-center justify-between px-3.5 py-2.5 text-sm">
-              <span className="text-muted-foreground">Clip length</span>
-              <span className="font-semibold text-foreground">{formatMinSec(clipSec)}</span>
+          {/* What the clip uses, then what the run costs */}
+          <div data-slot="confirm-run-cost" className="overflow-hidden rounded-lg border border-border">
+            <div className="divide-y divide-border">
+              <div className="flex items-center justify-between px-3.5 py-2.5 text-sm">
+                <span className="text-muted-foreground">Clip length</span>
+                <span className="font-semibold text-foreground">{formatMinSec(clipSec)}</span>
+              </div>
+              {freeCoverSec > 0 && (
+                <div className="flex items-center justify-between px-3.5 py-2.5 text-sm">
+                  <span className="text-muted-foreground">From free trial</span>
+                  <span className="font-semibold text-foreground">{formatMinSec(freeCoverSec)}</span>
+                </div>
+              )}
+              {paidMinutes > 0 && (
+                <div className="flex items-center justify-between px-3.5 py-2.5 text-sm">
+                  <span className="text-muted-foreground">Billed to tokens</span>
+                  <span className="font-semibold text-foreground">{paidMinutes} Min</span>
+                </div>
+              )}
             </div>
-            {freeCoverSec > 0 && (
-              <div className="flex items-center justify-between px-3.5 py-2.5 text-sm">
-                <span className="text-muted-foreground">From free trial</span>
-                <span className="font-semibold text-success">{formatMinSec(freeCoverSec)}</span>
-              </div>
-            )}
-            {paidMinutes > 0 && (
-              <div className="flex items-center justify-between px-3.5 py-2.5 text-sm">
-                <span className="text-muted-foreground">Billed to Tokens</span>
-                <span className="font-semibold text-foreground">
-                  {paidMinutes} Min · {tokenCost.toLocaleString()} Tokens
+            <div className="flex items-center justify-between border-t border-border bg-muted/30 px-3.5 py-3">
+              <span className="text-sm font-semibold text-foreground">Cost of this run</span>
+              {tokenCost > 0 ? (
+                <span className="text-right">
+                  <span className="flex items-center justify-end gap-1.5 font-mono text-lg font-bold text-primary-ink">
+                    <CoinIcon className="size-4" />
+                    {tokenCost.toLocaleString()} Tokens
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    Balance after: <span className="font-semibold text-foreground">{(tokenBalance - tokenCost).toLocaleString()}</span>
+                  </span>
                 </span>
-              </div>
-            )}
+              ) : (
+                <span className="flex items-center gap-1.5 text-lg font-bold text-success">
+                  <CheckCircle2 className="size-4" />
+                  Free
+                </span>
+              )}
+            </div>
           </div>
         </ModalBody>
 
         <ModalFooter>
           <Button size="sm" className="gap-1.5" onClick={onConfirm}>
             <Sparkles className="size-3.5" />
-            Proceed
+            Run Analysis
           </Button>
         </ModalFooter>
       </ModalContent>
@@ -3267,6 +3481,55 @@ function ModelRunSection({ modelRun, defaultOpen }: { modelRun: ModelRun; defaul
   );
 }
 
+/** "Update Analysis" — the result's actions in one menu, like Update NVR / Update Camera.
+ *  Approve and Reject go once a verdict is set (a banner confirms it); Export stays. */
+function UpdateAnalysisMenu({
+  verdictDecided, canApprove, onApprove, onReject, onExport,
+}: {
+  verdictDecided: boolean;
+  canApprove: boolean;
+  onApprove: () => void;
+  onReject: () => void;
+  onExport: () => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const item = (icon: React.ReactNode, label: string, handler: () => void, opts: { danger?: boolean; disabled?: boolean; title?: string } = {}) => (
+    <ItemButton variant="plain" disabled={opts.disabled} title={opts.title} onClick={() => { setOpen(false); handler(); }}
+      className={cn(
+        "gap-2.5 rounded-md px-3 py-2 text-base transition-colors",
+        opts.danger ? "text-severity-critical hover:bg-severity-critical/10" : "text-foreground hover:bg-muted"
+      )}>
+      {icon}
+      {label}
+    </ItemButton>
+  );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" className="gap-1.5 text-sm">
+          Update Analysis
+          <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent data-slot="analysis-result-update-menu" align="end" side="bottom" className="w-56 p-1.5">
+        {!verdictDecided && (
+          <>
+            <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Verdict</div>
+            {item(<CheckCircle2 className="size-3.5" />, "Approve for Deployment", onApprove, {
+              disabled: !canApprove,
+              title: canApprove ? undefined : "Every check failed — nothing to approve",
+            })}
+            {item(<XCircle className="size-3.5" />, "Reject", onReject, { danger: true })}
+            <div className="my-1.5 border-t border-border" />
+          </>
+        )}
+        <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Report</div>
+        {item(<Download className="size-3.5" />, "Export PDF", onExport)}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function ResultStep({
   modelRuns,
   vlmName,
@@ -3316,43 +3579,21 @@ function ResultStep({
             <ArrowLeft className="size-3.5" />
             Go Back
           </Button>
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={exportPdf}>
-            <Download className="size-3.5" />
-            Export PDF
-          </Button>
-          {verdictDecided ? (
-            <VerdictBadge verdict={verdict} verdictAtDisplay={currentRun?.verdictAtDisplay} />
-          ) : (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => onSetVerdict("rejected")}
-                className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10 hover:text-severity-critical"
-              >
-                <XCircle className="size-3.5" />
-                Reject
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => {
-                  if (rollup !== "passed") {
-                    const ok = window.confirm(
-                      `${failed} of ${modelRuns.length} check${modelRuns.length === 1 ? "" : "s"} failed. Approve for deployment anyway?`
-                    );
-                    if (!ok) return;
-                  }
-                  onSetVerdict("approved");
-                }}
-                disabled={!canApprove}
-                title={canApprove ? undefined : "Every check failed — nothing to approve"}
-                className="gap-1.5"
-              >
-                <CheckCircle2 className="size-3.5" />
-                Approve for Deployment
-              </Button>
-            </>
-          )}
+          <UpdateAnalysisMenu
+            verdictDecided={verdictDecided}
+            canApprove={canApprove}
+            onExport={exportPdf}
+            onReject={() => onSetVerdict("rejected")}
+            onApprove={() => {
+              if (rollup !== "passed") {
+                const ok = window.confirm(
+                  `${failed} of ${modelRuns.length} check${modelRuns.length === 1 ? "" : "s"} failed. Approve for deployment anyway?`
+                );
+                if (!ok) return;
+              }
+              onSetVerdict("approved");
+            }}
+          />
         </div>
       </div>
 
@@ -3827,16 +4068,9 @@ function HistoryTab({
   }
 
   const HistoryHeader = (
-    <div className="flex items-start justify-between gap-3">
-      <div>
-        <h1 className="text-xl font-bold text-foreground">Analysis History</h1>
-      </div>
-      <div className="flex flex-shrink-0 items-center gap-2 pt-1">
-        <Button variant="ghost" size="sm" onClick={onBackToAnalysis} className="gap-1.5 text-base">
-          <ArrowLeft className="size-3.5" />
-          Back to Run Analysis
-        </Button>
-      </div>
+    <div className="flex min-h-8 items-center justify-between gap-3">
+      <h1 className="text-xl font-bold text-foreground">Analysis History</h1>
+      <RunAnalysisTabs value="history" onChange={onBackToAnalysis} />
     </div>
   );
 

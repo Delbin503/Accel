@@ -82,8 +82,8 @@ export function Phase13Index() {
             </div>
           </div>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Person re-identification as its own module, with its own Live Monitoring, Model Management
-            and Model Deployment. Move between them from the module's sidebar.
+            Person re-identification as its own module, with its own Live Monitoring, Model Management,
+            Model Deployment and Run Analysis. Move between them from the module's sidebar.
           </p>
           <span className="mt-auto inline-flex items-center gap-1 pt-1 text-xs font-semibold text-primary-ink">
             Open module

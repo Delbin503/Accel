@@ -1,4 +1,4 @@
-import { floorZone, type SiteMarker } from "./calibrationGeometry";
+import { cameraPose, floorZone, type SiteMarker } from "./calibrationGeometry";
 import type { ReidMap, WeaponTrack } from "./reidMaps";
 
 /* Weapon tracks — prototype simulation.
@@ -138,6 +138,14 @@ export function trackWhere(st: TrackState): string {
   return st.lastCameraId ? `Last seen ${st.lastCameraId} · ${fmtAgo(st.sinceSec)} ago` : "Not seen yet";
 }
 
+/** The camera the weapon is walking toward — the next one on its route. */
+export function nextCamera(st: TrackState): string | null {
+  const route = st.track.route;
+  const at = st.cameraId ?? st.lastCameraId;
+  const i = at ? route.indexOf(at) : -1;
+  return i < 0 || route.length < 2 ? null : route[(i + 1) % route.length];
+}
+
 /* People in each camera's floor zone — a stand-in for the Re-ID person count,
    which the prototype has no detections for. Seeded from the camera id and
    drifting slowly with the clock, so every view agrees and the number moves a
@@ -152,4 +160,25 @@ export function personCounts(map: ReidMap, states: TrackState[], nowSec: number)
       return [c, Math.max(armed, 1, base + drift)];
     })
   );
+}
+
+/** How a map is laid out in a TrackMap drawing — shared so other drawings can place things on it. */
+export function trackMapFrame(map: ReidMap, size: "mini" | "full") {
+  const full = size === "full";
+  const W = full ? 1000 : 320;
+  const H = full ? 620 : 210;
+  const PAD = full ? 60 : 18;
+  const zones = zonesFor(map);
+  const poses = full ? map.cameraIds.map((c) => ({ id: c, pose: cameraPose(c) })) : [];
+  const pts = [...Object.values(zones).flat(), ...poses.map((p) => ({ x: p.pose.x, y: p.pose.y }))];
+  if (pts.length === 0) return null;
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const scale = Math.min((W - PAD * 2) / Math.max(1, maxX - minX), (H - PAD * 2) / Math.max(1, maxY - minY));
+  const offX = (W - (maxX - minX) * scale) / 2;
+  const offY = (H - (maxY - minY) * scale) / 2;
+  const px = (x: number) => offX + (x - minX) * scale;
+  const py = (y: number) => H - (offY + (y - minY) * scale);
+  return { full, W, H, zones, poses, minX, maxX, minY, maxY, scale, offX, offY, px, py };
 }

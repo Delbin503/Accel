@@ -75,7 +75,7 @@ describe("DateRangeBar", () => {
     { key: "week", label: "This Week" },
   ];
 
-  function Demo(props: { onApply?: (from: string, to: string) => void; onClear?: () => void }) {
+  function Demo(props: { onApply?: (from: string, to: string) => void; onClear?: () => void; maxDate?: string }) {
     const [active, setActive] = React.useState("today");
     return (
       <DateRangeBar
@@ -84,6 +84,7 @@ describe("DateRangeBar", () => {
         onSelect={setActive}
         onCustomApply={props.onApply}
         onClear={props.onClear}
+        maxDate={props.maxDate}
       />
     );
   }
@@ -110,6 +111,20 @@ describe("DateRangeBar", () => {
 
     expect(onApply).toHaveBeenCalledWith("2026-11-01", "2026-11-15");
     expect(screen.queryByLabelText("From")).not.toBeInTheDocument();
+  });
+
+  it("stops the custom range at the latest date — future dates snap back", async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn();
+    render(<Demo onApply={onApply} maxDate="2026-11-10" />);
+
+    await user.click(screen.getByRole("button", { name: /custom date/i }));
+    expect(screen.getByLabelText("To")).toHaveAttribute("max", "2026-11-10");
+    await user.type(screen.getByLabelText("From"), "2026-11-01");
+    await user.type(screen.getByLabelText("To"), "2027-01-08");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(onApply).toHaveBeenCalledWith("2026-11-01", "2026-11-10");
   });
 
   it("renders the Clear link only when onClear is given", async () => {

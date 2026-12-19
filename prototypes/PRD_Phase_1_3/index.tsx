@@ -5,7 +5,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { SidebarProvider, SidebarTrigger } from "@/components/app/AppSidebar";
 import { NotificationsBell } from "@/components/app/NotificationsBell";
 import { DownloadsIndicator } from "@/components/app/DownloadsIndicator";
-import { SystemStatusMenu } from "@/components/app/SystemStatusMenu";
+import "../_shared/modelStatusSeed";
 import { UserMenu } from "@/components/app/UserMenu";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 import { queryClient } from "@/lib/queryClient";
@@ -43,7 +43,6 @@ function App() {
                     <SidebarTrigger className="text-muted-foreground hover:text-foreground md:hidden" aria-label="Toggle sidebar" />
                     <Breadcrumb className="md:ml-2" />
                     <div className="flex-1" />
-                    <SystemStatusMenu />
                     <DownloadsIndicator />
                     <NotificationsBell />
                     <div className="mx-1 h-5 w-px shrink-0 bg-border" />
@@ -80,13 +79,15 @@ function App() {
                       <Route path={TA_PHYSIO_ANALYSIS_PATH} element={<PhysioDashboard />} />
                       <Route path={`${TA_OTHER_PATH}/*`} element={<TaNotInModule />} />
                       <Route path="/deployment" element={<Navigate to="/reid/deployment" replace />} />
+                      {/* The notification's "View results" opens the app's /analysis. */}
+                      <Route path="/analysis" element={<Navigate to="/reid/analysis" replace />} />
                       <Route path="*" element={<Navigate to="/" replace />} />
                     </Routes>
                     </div>
                   </main>
                 </div>
               </div>
-              <Toaster position="top-right" theme="dark" />
+              <Toaster position="top-right" theme="dark" closeButton />
             </SidebarProvider>
           </TooltipProvider>
         </QueryClientProvider>

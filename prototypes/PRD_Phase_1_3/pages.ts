@@ -17,8 +17,9 @@ import { GolfDashboard } from "./golf/GolfDashboard";
    matching proposal instead of bouncing back to the index. */
 
 /** Proposals merged into Phase 1. Their routes stay (the sidebar still links
- *  to them) but the phase index no longer lists them. */
-export const MERGED_INTO_PHASE_ONE: readonly string[] = ["/dashboard", "/config", "/live", "/recordings", "/enhancement"];
+ *  to them) but the phase index no longer lists them. Recordings is listed
+ *  again: Phase 1.3 reviews it as a module of its own. */
+export const MERGED_INTO_PHASE_ONE: readonly string[] = ["/dashboard", "/config", "/live", "/enhancement"];
 
 export const PAGES = [
   {

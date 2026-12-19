@@ -11,6 +11,8 @@ import {
   ArrowLeft,
   CheckCircle2,
   Loader2,
+  Check,
+  CircleAlert,
 } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
 import { Input } from "@accel/ui/components/ui/input";
@@ -260,14 +262,28 @@ export default function ForgotPasswordPage() {
                 />
                 <PasswordStrengthBar className="mt-1.5" password={newPw} />
               </div>
-              <PasswordField
-                label="Confirm new password"
-                value={confirmPw}
-                onChange={setConfirmPw}
-                show={showConfirm}
-                onToggle={() => setShowConfirm((v) => !v)}
-                placeholder="Re-type the new password"
-              />
+              <div>
+                <PasswordField
+                  label="Confirm new password"
+                  value={confirmPw}
+                  onChange={setConfirmPw}
+                  show={showConfirm}
+                  onToggle={() => setShowConfirm((v) => !v)}
+                  placeholder="Re-type the new password"
+                />
+                {/* Says so as soon as the two agree; flags a mismatch once it can't be a prefix still being typed. */}
+                <div data-slot="forgot-password-page-match" aria-live="polite">
+                {confirmPw && (newPw === confirmPw ? (
+                  <p className="mt-1.5 flex items-center gap-1 text-2xs font-semibold uppercase tracking-wider text-success">
+                    <Check className="size-3" strokeWidth={3} /> Passwords match
+                  </p>
+                ) : !newPw.startsWith(confirmPw) && (
+                  <p className="mt-1.5 flex items-center gap-1 text-2xs text-severity-critical">
+                    <CircleAlert className="size-3" /> Passwords don't match.
+                  </p>
+                ))}
+              </div>
+              </div>
               {error && <ErrorBox message={error} />}
               <Button
                 type="submit"

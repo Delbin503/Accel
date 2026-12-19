@@ -25,6 +25,15 @@ import {
 } from "lucide-react";
 import { Button } from "@accel/ui/components/ui/button";
 import { Checkbox } from "@accel/ui/components/ui/checkbox";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@accel/ui/components/ui/pagination";
+import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
 import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@accel/ui/components/ui/tooltip";
 import { PageHeader } from "@accel/ui/components/layout/PageHeader";
@@ -55,7 +64,7 @@ import { FloatingBar } from "@accel/ui/components/shared/FloatingBar";
 import { MOCK_NVRS } from "@/mocks/nvr";
 import { MOCK_RECORDINGS } from "@/mocks/recordings";
 import { useDownloadsStore } from "@/stores/useDownloadsStore";
-import { formatVideoLength, useNvrDefaultsStore } from "@/stores/useNvrDefaultsStore";
+import { useNvrDefaultsStore } from "@/stores/useNvrDefaultsStore";
 
 /* Recordings — the camera-day list introduced in Phase 1.3, now the app's page
    (the Phase 1.3 prototype renders this same component).
@@ -78,27 +87,6 @@ function TypeChip({ type }: { type: RecordingTypeId }) {
       <span className={cn("size-1.5 shrink-0 rounded-full", tone.dot)} />
       {def.label}
     </span>
-  );
-}
-
-function BookmarkButton({ bookmarked, onToggle, label, className }: {
-  bookmarked: boolean; onToggle: () => void; label: string; className?: string;
-}) {
-  return (
-    <Button variant="ghost" size="icon-xs"
-      type="button"
-      aria-pressed={bookmarked}
-      aria-label={bookmarked ? `Remove bookmark from ${label}` : `Bookmark ${label}`}
-      title={bookmarked ? "Bookmarked — cannot be deleted" : "Bookmark to keep this out of any delete"}
-      onClick={(e) => { e.stopPropagation(); onToggle(); }}
-      className={cn(
-        "size-6 rounded transition-colors hover:bg-transparent dark:hover:bg-transparent",
-        bookmarked ? "text-warning hover:text-warning" : "text-muted-foreground hover:text-foreground",
-        className
-      )}
-    >
-      <Star className={cn("size-4", bookmarked && "fill-warning")} />
-    </Button>
   );
 }
 
@@ -414,13 +402,144 @@ function PlayRow({ rec, title, onPlay, selected, onSelect }: {
   );
 }
 
-export function RecordingDrawer({ rec, open, bookmarked, onClose, onDelete, onExport, onToggleBookmark, onPlay }: {
+/* ── Drawer list: every video of the day in one list ─────────────────────── */
+
+/** Videos per page in the drawer's list. */
+const DRAWER_PAGE_SIZE = 13;
+
+type ClipFilter = "all" | RecordingTypeId;
+
+/** One row of the drawer's list: the video, its kind and an optional label ("Clip 3 of 14"). */
+interface DrawerRow {
+  item: DayRecording;
+  kind: RecordingTypeId;
+  label?: string;
+}
+
+const KIND_ORDER: Record<RecordingTypeId, number> = { continuous: 0, operation: 0, standby: 1, motion: 2 };
+
+const toMinutes = (clock: string) => {
+  const [h, m] = clock.split(":").map(Number);
+  return h * 60 + (m || 0);
+};
+
+/** The day's videos in time order from opening — operation, then standby with
+    its motion clips slotted in where they happened. */
+function drawerRows(rec: DayRecording, parts: DayRecording[], standbyParts: DayRecording[], clips: DayRecording[]): DrawerRow[] {
+  const open = toMinutes(rec.startsAt);
+  const since = (r: DrawerRow) => (toMinutes(r.item.startsAt) - open + 1440) % 1440;
+  return [
+    ...parts.map((item): DrawerRow => ({ item, kind: rec.type })),
+    ...standbyParts.map((item): DrawerRow => ({ item, kind: "standby" })),
+    ...clips.map((item, i): DrawerRow => ({ item, kind: "motion", label: `Clip ${i + 1} of ${clips.length}` })),
+  ].sort((a, b) => since(a) - since(b) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
+}
+
+/** Previous · page numbers · Next, for a list paged in the drawer (no URLs — buttons in page state). */
+function DrawerPager({ page, pageCount, onPage }: { page: number; pageCount: number; onPage: (page: number) => void }) {
+  const go = (p: number) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (p >= 0 && p < pageCount) onPage(p);
+  };
+  const off = "pointer-events-none opacity-50";
+  return (
+    <Pagination data-slot="recording-drawer-pager" aria-label="Recording pages" className="mx-0 w-auto">
+      <PaginationContent>
+        <PaginationItem>
+          <PaginationPrevious href="#" onClick={go(page - 1)} aria-disabled={page === 0} className={cn(page === 0 && off)} />
+        </PaginationItem>
+        {Array.from({ length: pageCount }, (_, i) => (
+          <PaginationItem key={i}>
+            <PaginationLink href="#" isActive={i === page} onClick={go(i)} aria-label={`Page ${i + 1}`}>
+              {i + 1}
+            </PaginationLink>
+          </PaginationItem>
+        ))}
+        <PaginationItem>
+          <PaginationNext href="#" onClick={go(page + 1)} aria-disabled={page >= pageCount - 1} className={cn(page >= pageCount - 1 && off)} />
+        </PaginationItem>
+      </PaginationContent>
+    </Pagination>
+  );
+}
+
+/* ── Drawer actions menu ─────────────────────────────────────────────────────
+   Same build as the case drawer's "Update Case" menu: a popover opening upward,
+   uppercase group labels, and plain item rows. */
+
+function RecordingActionsMenu({ count, multi, recId, bookmarked, onExport, onEnhance, onToggleBookmark }: {
+  count: number;
+  multi: boolean;
+  recId: string;
+  bookmarked: boolean;
+  onExport: () => void;
+  onEnhance: () => void;
+  onToggleBookmark: () => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const suffix = multi ? ` (${count})` : "";
+  const none = count === 0;
+
+  function item(icon: React.ReactNode, label: string, handler: () => void, opts: { disabled?: boolean; ariaLabel?: string; title?: string } = {}) {
+    return (
+      <ItemButton
+        variant="plain"
+        disabled={opts.disabled}
+        aria-label={opts.ariaLabel}
+        title={opts.title}
+        onClick={() => {
+          if (opts.disabled) return;
+          setOpen(false);
+          handler();
+        }}
+        className={cn("gap-2.5 rounded-md px-3 py-2 text-base text-foreground transition-colors hover:bg-muted", opts.disabled && "pointer-events-none opacity-40")}
+      >
+        {icon}
+        {label}
+      </ItemButton>
+    );
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" className="gap-1.5 text-sm">
+          Actions{suffix}
+          <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent data-slot="recording-drawer-actions-menu" align="start" side="top" className="w-52 p-1.5">
+        <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Recording</div>
+        {item(<Package className="size-3.5" />, `Export${suffix}`, onExport, {
+          disabled: none,
+          ariaLabel: none ? "Select a recording to export" : `Export ${count} recording${count === 1 ? "" : "s"} from ${recId} as a zip`,
+        })}
+        {item(<Sparkles className="size-3.5" />, `Enhance${suffix}`, onEnhance, {
+          disabled: none,
+          ariaLabel: none ? "Select a recording to enhance" : `Enhance ${count} recording${count === 1 ? "" : "s"} from ${recId}`,
+        })}
+        <div className="my-1.5 border-t border-border" />
+        <div className="mb-1 px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Keep</div>
+        {item(
+          <Star className={cn("size-3.5", bookmarked && "fill-warning text-warning")} />,
+          bookmarked ? "Remove bookmark" : "Bookmark",
+          onToggleBookmark,
+          { title: bookmarked ? "Bookmarked — cannot be deleted" : "Bookmark to keep this out of any delete" },
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export function RecordingDrawer({ rec, open, bookmarked, onClose, onDelete, onExport, onEnhance, onToggleBookmark, onPlay }: {
   rec: DayRecording | null;
   open: boolean;
   bookmarked: boolean;
   onClose: () => void;
   onDelete: () => void;
   onExport: (items: DayRecording[]) => void;
+  /** Opens Video Enhancement on the videos ticked in the drawer. */
+  onEnhance: (items: DayRecording[]) => void;
   onToggleBookmark: () => void;
   onPlay: (rec: DayRecording) => void;
 }) {
@@ -435,6 +554,23 @@ export function RecordingDrawer({ rec, open, bookmarked, onClose, onDelete, onEx
   /* Everything the drawer lists, in the order it lists them — the recording's
      files, then the standby's and each motion clip. */
   const items = React.useMemo(() => [...parts, ...standbyParts, ...clips], [parts, standbyParts, clips]);
+  /* One list for the whole day, in time order, filtered by kind and paged. */
+  const rows = React.useMemo(() => (rec ? drawerRows(rec, parts, standbyParts, clips) : []), [rec, parts, standbyParts, clips]);
+  const kinds = React.useMemo(
+    () => (["continuous", "operation", "standby", "motion"] as RecordingTypeId[])
+      .map((k) => ({ kind: k, count: rows.filter((r) => r.kind === k).length }))
+      .filter((k) => k.count > 0),
+    [rows],
+  );
+  /* Filter and page reset with the recording, the same way the selection does. */
+  const [view, setView] = React.useState<{ id: string | null; filter: ClipFilter; page: number }>({ id: null, filter: "all", page: 0 });
+  const filter = view.id === rec?.id ? view.filter : "all";
+  const shownRows = filter === "all" ? rows : rows.filter((r) => r.kind === filter);
+  const pageCount = Math.max(1, Math.ceil(shownRows.length / DRAWER_PAGE_SIZE));
+  const page = Math.min(view.id === rec?.id ? view.page : 0, pageCount - 1);
+  const pageRows = shownRows.slice(page * DRAWER_PAGE_SIZE, (page + 1) * DRAWER_PAGE_SIZE);
+  const setFilter = (f: ClipFilter) => setView({ id: rec?.id ?? null, filter: f, page: 0 });
+  const setPage = (p: number) => setView({ id: rec?.id ?? null, filter, page: p });
 
   /* Selection is only worth having once there is more than one recording.
      Rather than resetting through an effect, it is keyed to the recording: a
@@ -457,17 +593,7 @@ export function RecordingDrawer({ rec, open, bookmarked, onClose, onDelete, onEx
 
   return (
     <DetailDrawer open={open} onOpenChange={(v) => !v && onClose()} size="lg">
-      <DetailDrawerHeader
-        data-slot="recording-drawer-header"
-        actions={
-          <BookmarkButton
-            bookmarked={bookmarked}
-            onToggle={onToggleBookmark}
-            label={`${rec.id} · ${rec.cameraName}`}
-            className={cn("size-7", !bookmarked && "text-muted-foreground hover:text-foreground")}
-          />
-        }
-      >
+      <DetailDrawerHeader data-slot="recording-drawer-header">
         <div className="flex flex-wrap items-center gap-1.5">
           <TypeChip type={rec.type} />
           <span className="rounded border border-border bg-muted px-1.5 py-px font-mono text-2xs text-muted-foreground">{rec.id}</span>
@@ -494,101 +620,95 @@ export function RecordingDrawer({ rec, open, bookmarked, onClose, onDelete, onEx
           <InfoGrid rec={rec} />
         </DetailDrawerSection>
 
-        {/* The hours the camera was open for — the recording this row is. */}
+        {/* Every video of the day in one list — operation (or continuous), standby
+            and the motion clips caught during standby — in time order. */}
         <DetailDrawerSection
           data-slot="recording-drawer-hours"
-          title="Recording"
+          title="Recordings"
           action={
-            /* Nothing to choose between when a day is one recording. */
+            /* Nothing to choose between when a day is one recording. The box selects what the filter shows. */
             multi && (
               <label className="flex cursor-pointer items-center gap-2 text-2xs text-muted-foreground">
                 <Checkbox
-                  checked={selected.size === items.length}
-                  onCheckedChange={() => setSelected(selected.size === items.length ? new Set() : new Set(allIds))}
-                  aria-label="Select every recording for export"
+                  checked={shownRows.length > 0 && shownRows.every((r) => selected.has(r.item.id))}
+                  onCheckedChange={() => {
+                    const next = new Set(selected);
+                    const all = shownRows.every((r) => next.has(r.item.id));
+                    shownRows.forEach((r) => (all ? next.delete(r.item.id) : next.add(r.item.id)));
+                    setSelected(next);
+                  }}
+                  aria-label={filter === "all" ? "Select every recording for export" : `Select every ${typeById(filter).label.toLowerCase()} recording for export`}
                 />
                 {selected.size} of {items.length} selected for export
               </label>
             )
           }
         >
+          {kinds.length > 1 && (
+            <SegmentedControl
+              type="single"
+              variant="outline"
+              value={filter}
+              onValueChange={(v) => v && setFilter(v as ClipFilter)}
+              aria-label="Show recordings"
+              className="flex flex-wrap gap-1.5"
+            >
+              <SegmentedControlItem value="all">All · {rows.length}</SegmentedControlItem>
+              {kinds.map((k) => (
+                <SegmentedControlItem key={k.kind} value={k.kind}>
+                  {k.kind === "motion" ? "Motion" : typeById(k.kind).label} · {k.count}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+          )}
+
           <div data-slot="recording-drawer-parts" className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
-            {parts.map((p) => (
-              <PlayRow key={p.id} rec={p} onPlay={() => onPlay(p)}
-                selected={multi ? selected.has(p.id) : undefined}
-                onSelect={multi ? () => toggle(p.id) : undefined}
-                title={<PartTitle type={rec.type} rec={p} />} />
+            {pageRows.map((r) => (
+              <PlayRow key={r.item.id} rec={r.item} onPlay={() => onPlay(r.item)}
+                selected={multi ? selected.has(r.item.id) : undefined}
+                onSelect={multi ? () => toggle(r.item.id) : undefined}
+                title={r.label
+                  ? <><TypeChip type={r.kind} /><span className="text-xs text-foreground">{r.label}</span></>
+                  : <PartTitle type={r.kind} rec={r.item} />} />
             ))}
           </div>
-          {parts.length > 1 && maxMinutes && (
-            <p className="text-2xs text-muted-foreground">
-              Stored as {parts.length} videos of up to {formatVideoLength(maxMinutes)} each — Max. length per video
-              in System Configuration → NVR Defaults.
-            </p>
+
+          {shownRows.length > DRAWER_PAGE_SIZE && (
+            <div data-slot="recording-drawer-paging" className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-2xs text-muted-foreground">
+                Showing {page * DRAWER_PAGE_SIZE + 1}–{page * DRAWER_PAGE_SIZE + pageRows.length} of {shownRows.length}
+              </p>
+              <DrawerPager page={page} pageCount={pageCount} onPage={setPage} />
+            </div>
           )}
         </DetailDrawerSection>
-
-        {/* Operation only — the rest of the day. Standby covers the closed
-            hours, and the motion it caught splits into a clip each. */}
-        {standby && (
-          <DetailDrawerSection
-            data-slot="recording-drawer-standby"
-            title="Outside Operation Hours"
-            action={
-              <p className="text-2xs text-muted-foreground">
-                Standby · {standby.durationDisplay}
-                {standbyParts.length > 1 && ` in ${standbyParts.length} videos`}
-                {clips.length > 0 && ` · ${clips.length} motion clip${clips.length === 1 ? "" : "s"}`}
-              </p>
-            }
-          >
-            <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
-              {standbyParts.map((p) => (
-                <PlayRow key={p.id} rec={p} onPlay={() => onPlay(p)}
-                  selected={selected.has(p.id)}
-                  onSelect={() => toggle(p.id)}
-                  title={<PartTitle type="standby" rec={p} />} />
-              ))}
-              {clips.map((clip, i) => (
-                <PlayRow key={clip.id} rec={clip} onPlay={() => onPlay(clip)}
-                  selected={selected.has(clip.id)}
-                  onSelect={() => toggle(clip.id)}
-                  title={<><TypeChip type="motion" /><span className="text-xs text-foreground">Clip {i + 1} of {clips.length}</span></>} />
-              ))}
-            </div>
-            <p className="text-2xs text-muted-foreground">
-              Standby runs from closing to opening. Motion-based recording runs inside it: each clip starts
-              when motion is detected and ends once it stops.
-            </p>
-          </DetailDrawerSection>
-        )}
       </DetailDrawerBody>
 
       <DetailDrawerFooter data-slot="recording-drawer-footer">
+        {/* Actions on the recording (one menu, on the left); Delete on the right.
+            Export and Enhance are never blocked by a bookmark — neither changes the original. */}
+        <DetailDrawerFooterStart>
+          <RecordingActionsMenu
+            count={chosen.length}
+            multi={multi}
+            recId={rec.id}
+            bookmarked={bookmarked}
+            onExport={() => onExport(chosen)}
+            onEnhance={() => onEnhance(chosen)}
+            onToggleBookmark={onToggleBookmark}
+          />
+        </DetailDrawerFooterStart>
         {bookmarked && (
-          <DetailDrawerFooterStart>
-            <p className="inline-flex items-center gap-1.5 text-xs text-warning">
-              <Lock className="size-3" />
-              Bookmarked — remove the bookmark before it can be deleted.
-            </p>
-          </DetailDrawerFooterStart>
+          <p className="inline-flex min-w-0 items-center gap-1.5 text-xs text-warning">
+            <Lock className="size-3 shrink-0" />
+            Bookmarked — remove the bookmark before it can be deleted.
+          </p>
         )}
-        {/* Export is never blocked by a bookmark — it takes a copy, it does not remove anything. */}
-        <Button
-          variant="outline"
-          className="gap-1.5"
-          disabled={chosen.length === 0}
-          onClick={() => onExport(chosen)}
-          aria-label={chosen.length === 0 ? "Select a recording to export" : `Export ${chosen.length} recording${chosen.length === 1 ? "" : "s"} from ${rec.id} as a zip`}
-        >
-          <Package className="size-3.5" />
-          Export{multi && ` (${chosen.length})`}
-        </Button>
         <Button
           variant="outline"
           disabled={bookmarked}
           aria-label={bookmarked ? `${rec.id} is bookmarked and cannot be deleted` : "Delete recording"}
-          className="gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
+          className="shrink-0 gap-1.5 border-severity-critical/40 text-severity-critical hover:bg-severity-critical/10"
           onClick={onDelete}
         >
           <Trash2 className="size-3.5" />
@@ -1074,6 +1194,9 @@ export default function RecordingsPage({
         onClose={() => setDrawerId(null)}
         onDelete={() => drawerRec && requestDelete([drawerRec.id])}
         onExport={(items) => drawerRec && setExportTarget({ rec: drawerRec, items })}
+        onEnhance={(items) =>
+          drawerRec && navigate(enhancePath, { state: { recordingId: drawerRec.id, fileIds: items.map((i) => i.id) } })
+        }
         onToggleBookmark={() => drawerRec && toggleBookmark(drawerRec.id)}
         onPlay={(r) => setPlaying(r)}
       />
@@ -1091,8 +1214,8 @@ export default function RecordingsPage({
           const fileName = `${exportName(target)}.zip`;
           // Progress shows in the top bar's download indicator.
           startDownload({ fileName, files: files.map((f) => ({ name: f.name, size: f.size })), totalMb });
-          toast.success(`Downloading ${fileName}`, {
-            description: "Follow its progress from the download icon at the top.",
+          toast.success(`Preparing ${fileName}`, {
+            description: "Download it from the download icon at the top once it is ready.",
             duration: 3000,
           });
         }}

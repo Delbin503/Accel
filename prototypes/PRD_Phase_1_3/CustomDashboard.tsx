@@ -1,11 +1,10 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
-import { BarChart, LineChart } from "@accel/ui/components/charts";
+import { LineChart } from "@accel/ui/components/charts";
 import {
   ArrowDown,
   ArrowUp,
-  ArrowUpRight,
   Check,
   ChevronDown,
   EyeOff,
@@ -21,17 +20,21 @@ import {
   TriangleAlert,
   Video,
   X,
+  Building2,
 } from "lucide-react";
 import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { Button } from "@accel/ui/components/ui/button";
-import { SegmentedControl, SegmentedControlItem } from "@accel/ui/components/ui/segmented-control";
 import { ItemButton } from "@accel/ui/components/ui/item";
+import { Checkbox } from "@accel/ui/components/ui/checkbox";
+import { Label } from "@accel/ui/components/ui/label";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@accel/ui/components/ui/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import { KpiCard } from "@accel/ui/components/shared/KpiCard";
 import { DateRangeBar } from "@accel/ui/components/shared/DateRangeBar";
 import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
 import { cn } from "@accel/ui/lib/utils";
 import { useCamerasStore } from "@/stores/useCamerasStore";
+import { useModelStatusStore } from "@/stores/useModelStatusStore";
 import type { CameraData } from "@/types/cameras";
 import { useSitesStore } from "@/stores/useSitesStore";
 import { MOCK_EVENTS } from "@/mocks/detectionFeed";
@@ -72,12 +75,13 @@ const REFERENCE_TODAY = "2026-05-19";
 
 function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div data-slot="dashboard-section" className="overflow-hidden rounded-xl border border-border bg-card">
+    /* h-full: two half-width panels in a row (Recent Detections, Incident Cases) end level. */
+    <div data-slot="dashboard-section" className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card">
       <div data-slot="dashboard-section-header" className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
         <TruncatedText text={title} className="min-w-0 flex-1 text-base font-bold text-foreground" />
         {action}
       </div>
-      <div data-slot="dashboard-section-body" className="p-4">{children}</div>
+      <div data-slot="dashboard-section-body" className="flex-1 p-4">{children}</div>
     </div>
   );
 }
@@ -90,128 +94,265 @@ const SEV_STYLES = {
   low:      { bg: "bg-info/15",         text: "text-info",         label: "Low",      dot: "bg-info" },
 };
 
-type SevKind = keyof typeof SEV_STYLES;
 
-/** Compact severity chip used in the per-site detection cards. */
-function SevPill({ kind, value }: { kind: SevKind; value: number }) {
-  const s = SEV_STYLES[kind];
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-2xs font-bold",
-        s.bg, s.text, "border-current/30"
-      )}
-    >
-      <span className={cn("size-1.5 rounded-full", s.dot)} />
-      {value}
-    </span>
-  );
-}
+/* ── Detections by Site: chart colours + ranked site list ─────────────── */
 
-/** Severity row used inside the per-site popover — label + bar + count. */
-function SevRow({ kind, value, total }: { kind: SevKind; value: number; total: number }) {
-  const s = SEV_STYLES[kind];
-  const pct = total > 0 ? Math.round((value / total) * 100) : 0;
-  return (
-    <div className="flex items-center gap-2 text-xs">
-      <span className={cn("inline-flex items-center gap-1 font-bold", s.text)}>
-        <span className={cn("size-1.5 rounded-full", s.dot)} />
-        {s.label}
-      </span>
-      <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-        <div
-          className={cn("h-full rounded-full", s.dot)}
-          style={{ width: `${Math.max(2, pct)}%` }}
-        />
-      </div>
-      <span className="w-12 text-right font-mono text-foreground">
-        {value}{" "}
-        <span className="text-muted-foreground">· {pct}%</span>
-      </span>
-    </div>
-  );
-}
+type SiteDetections = { site: string; critical: number; medium: number; low: number; total: number };
 
-/* ── Per-site colors — Sembawang locked to warning yellow per request ─ */
+/* Up to five picked sites share the trend chart ("Show all" plots every site),
+   each with its own colour for as long as it stays on. A site keeps its
+   preferred colour (Sembawang yellow, Astra green, FedEx blue) when that colour
+   is free. Ten colours, so ten sites never share one. */
+const MAX_CHART_SITES = 5;
+/* A workspace has at most five sites, so the per-site panels never list more. */
+const MAX_SITES = 5;
+const CHART_SITE_COLORS = [
+  "var(--info)", "var(--warning)", "var(--success)", "var(--violet)", "var(--primary)",
+  "var(--chart-4)", "var(--severity-critical)", "var(--chart-2)", "var(--chart-3)", "var(--muted-foreground)",
+];
 const SITE_COLOR_MAP: Record<string, string> = {
   "Sembawang Naval": "var(--warning)",
   "Astra HQ":        "var(--success)",
   "FedEx Changi":    "var(--info)",
 };
-const SITE_FALLBACK_COLORS = ["var(--info)", "var(--success)", "var(--warning)", "var(--secondary)", "var(--severity-critical)", "var(--primary)"];
-function siteColor(siteName: string, idx: number) {
-  return SITE_COLOR_MAP[siteName] ?? SITE_FALLBACK_COLORS[idx % SITE_FALLBACK_COLORS.length];
+
+/** Colours for the charted sites: kept ones keep theirs, new ones take a free colour. */
+function chartColors(sites: string[], prev: Record<string, string> = {}) {
+  const out: Record<string, string> = {};
+  for (const site of sites) if (prev[site]) out[site] = prev[site];
+  for (const site of sites) {
+    if (out[site]) continue;
+    const taken = Object.values(out);
+    const pref = SITE_COLOR_MAP[site];
+    out[site] = pref && !taken.includes(pref)
+      ? pref
+      : CHART_SITE_COLORS.find((c) => !taken.includes(c)) ?? CHART_SITE_COLORS[taken.length % CHART_SITE_COLORS.length];
+  }
+  return out;
 }
 
-/* ── Site chip row for trend chart ──────────────────────────────────── */
+const SEV_ORDER = ["critical", "medium", "low"] as const;
 
-const MAX_CHART_SITES = 5;
+/* PROTOTYPE-ONLY: two extra sites for the Detections by Site panel — [site, critical, medium, low] —
+   so the three real sites make five, the most a workspace has. One detection each, so they
+   rank below the real sites (the sort keeps ties in order). */
+const DEMO_EXTRA_SITES: [string, number, number, number][] = [
+  ["Tuas Depot",  1, 0, 0],
+  ["Jurong Port", 0, 1, 0],
+];
 
-function SiteChipRow({
-  sites,
-  selected,
-  onChange,
-}: {
-  sites: { name: string; count: number; color: string }[];
-  selected: string[];
-  onChange: (next: string[]) => void;
-}) {
-  function handleToggle(name: string) {
-    if (selected.includes(name)) {
-      if (selected.length === 1) return;
-      onChange(selected.filter((s) => s !== name));
-    } else {
-      if (selected.length >= MAX_CHART_SITES) {
-        const oldest = selected[0];
-        onChange([...selected.slice(1), name]);
-        toast(`${oldest} removed — max ${MAX_CHART_SITES} sites visible at once`);
-      } else {
-        onChange([...selected, name]);
-      }
-    }
-  }
-
+/** Hover card for a site row: its alert count and the count at each severity. */
+function SiteAlertsSummary({ site }: { site: SiteDetections }) {
   return (
-    <SegmentedControl
-      type="multiple"
-      variant="outline"
-      value={selected}
-      onValueChange={(next) => {
-        const changed = next.find((n) => !selected.includes(n)) ?? selected.find((n) => !next.includes(n));
-        if (changed) handleToggle(changed);
-      }}
-      className="mb-3 flex w-auto flex-nowrap gap-1.5 overflow-x-auto pb-1"
-    >
-      {sites.map((s) => {
-        const isActive = selected.includes(s.name);
-        return (
-          <SegmentedControlItem
-            key={s.name}
-            value={s.name}
-            style={isActive ? {
-              backgroundColor: `color-mix(in srgb, ${s.color} 15%, transparent)`,
-              borderColor: `color-mix(in srgb, ${s.color} 40%, transparent)`,
-              color: s.color,
-            } : undefined}
-            className={cn(
-              "inline-flex h-auto flex-shrink-0 items-center gap-1.5 rounded-full border bg-transparent px-2.5 py-1 text-2xs font-semibold transition-colors hover:bg-transparent",
-              isActive
-                ? "border-current/30"
-                : "border-border text-muted-foreground hover:border-primary/30 hover:text-foreground"
-            )}
-          >
-            <span className="size-1.5 flex-shrink-0 rounded-full" style={{ background: s.color }} />
-            {s.name}
-            <span className={cn(
-              "rounded-full px-1 py-px font-mono text-3xs",
-              isActive ? "bg-media-foreground/10" : "bg-muted text-muted-foreground"
-            )}>
-              {s.count}
-            </span>
-          </SegmentedControlItem>
-        );
-      })}
-    </SegmentedControl>
+    <div data-slot="site-alerts-summary" className="text-left">
+      <div data-slot="site-alerts-summary-header" className="border-b border-border px-3 py-2">
+        <p className="truncate text-xs font-bold">{site.site}</p>
+        <p className="text-2xs opacity-80">
+          <strong className="font-mono">{site.total}</strong> alert{site.total === 1 ? "" : "s"} in this range
+        </p>
+      </div>
+      <ul data-slot="site-alerts-summary-rows" className="space-y-1 px-3 py-2">
+        {SEV_ORDER.map((k) => (
+          <li key={k} className="flex items-center gap-2 text-xs">
+            <span className={cn("size-1.5 rounded-full", SEV_STYLES[k].dot)} />
+            <span className="flex-1">{SEV_STYLES[k].label}</span>
+            <span className="font-mono font-bold">{site[k]}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Every site, ranked by detections, with its severity split. A row toggles the
+    site on the trend chart; at most five sites (MAX_SITES). */
+function SiteRankList({
+  sites,
+  colors,
+  onToggle,
+  showAll,
+  onShowAllChange,
+}: {
+  sites: SiteDetections[];
+  colors: Record<string, string>;
+  onToggle: (site: string) => void;
+  showAll: boolean;
+  onShowAllChange: (next: boolean) => void;
+}) {
+  const max = Math.max(1, ...sites.map((s) => s.total));
+  const charted = Object.keys(colors).length;
+  return (
+    <div data-slot="site-rank-list" className="flex min-w-0 flex-col">
+      <div data-slot="site-rank-list-header" className="mb-1.5 flex items-baseline justify-between gap-2 px-1">
+        <span className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Sites · {sites.length}
+          <span className="font-normal normal-case tracking-normal"> · {charted} on chart</span>
+        </span>
+        <span data-slot="site-rank-list-show-all" className="inline-flex items-center gap-1.5">
+          <Checkbox id="site-rank-show-all" checked={showAll} onCheckedChange={(c) => onShowAllChange(c === true)} />
+          <Label htmlFor="site-rank-show-all" className="cursor-pointer text-2xs font-semibold text-muted-foreground">
+            Show all
+          </Label>
+        </span>
+      </div>
+      {/* At most five sites: beside the chart the rows share its height, so the
+          list fills the column instead of leaving space under it. */}
+      <ul data-slot="site-rank-list-rows" className="flex flex-1 flex-col gap-1">
+        {sites.map((s) => {
+          const color = colors[s.site];
+          const on = !!color;
+          return (
+            <li key={s.site} className="flex min-h-0 flex-1">
+              <Tooltip>
+              <TooltipTrigger asChild>
+              <ItemButton
+                variant="plain"
+                aria-pressed={on}
+                onClick={() => onToggle(s.site)}
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left transition-colors hover:bg-muted/60",
+                  on && "bg-muted/40",
+                )}
+              >
+                <span
+                  aria-hidden
+                  className={cn("size-3 flex-shrink-0 rounded-full", !on && "border-[1.5px] border-muted-foreground/50")}
+                  style={on ? { background: color } : undefined}
+                />
+                <TruncatedText
+                  text={s.site}
+                  className={cn("min-w-0 flex-1 text-base", on ? "font-semibold text-foreground" : "text-muted-foreground")}
+                />
+                <span className="flex w-16 flex-shrink-0 justify-end" aria-hidden>
+                  <span
+                    className="flex h-1.5 overflow-hidden rounded-full bg-muted"
+                    style={{ width: `${Math.max(12, (s.total / max) * 100)}%` }}
+                  >
+                    {SEV_ORDER.map((k) =>
+                      s[k] > 0 ? (
+                        <span key={k} className={SEV_STYLES[k].dot} style={{ width: `${(s[k] / s.total) * 100}%` }} />
+                      ) : null,
+                    )}
+                  </span>
+                </span>
+                <span className="w-7 flex-shrink-0 text-right font-mono text-sm font-bold text-foreground">{s.total}</span>
+              </ItemButton>
+              </TooltipTrigger>
+              <TooltipContent side="left" align="center" className="w-48 p-0">
+                <SiteAlertsSummary site={s} />
+              </TooltipContent>
+              </Tooltip>
+            </li>
+          );
+        })}
+      </ul>
+      <div data-slot="site-rank-list-legend" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-2xs text-muted-foreground">
+        {SEV_ORDER.map((k) => (
+          <span key={k} className="inline-flex items-center gap-1">
+            <span className={cn("size-1.5 rounded-full", SEV_STYLES[k].dot)} />
+            {SEV_STYLES[k].label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ── Cameras by Site: ranked list ────────────────────────────────────── */
+
+type SiteCameras = { name: string; online: number; offline: number };
+
+/* PROTOTYPE-ONLY: cameras for the two demo sites (see DEMO_EXTRA_SITES) — [site, online, offline]. */
+const DEMO_EXTRA_SITE_CAMERAS: [string, number, number][] = [
+  ["Tuas Depot", 3, 1],
+  ["Jurong Port", 4, 0],
+];
+
+/** Every site's cameras as an online/offline bar, sites with offline cameras
+    first. At most five sites (MAX_SITES); hover a row for the counts. */
+function SiteCameraList({ sites }: { sites: SiteCameras[] }) {
+  const ranked = [...sites].sort((a, b) => b.offline - a.offline || b.online + b.offline - (a.online + a.offline));
+  const max = Math.max(1, ...ranked.map((s) => s.online + s.offline));
+  const total = ranked.reduce((n, s) => n + s.online + s.offline, 0);
+  const offline = ranked.reduce((n, s) => n + s.offline, 0);
+  return (
+    <div data-slot="site-camera-list" className="flex h-full min-w-0 flex-col">
+      <div data-slot="site-camera-list-header" className="mb-1.5 flex items-baseline justify-between gap-2 px-1">
+        <span className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Sites · {ranked.length}
+          <span className="font-normal normal-case tracking-normal"> · {total} cameras</span>
+        </span>
+        <span className={cn("text-2xs font-semibold", offline > 0 ? "text-severity-critical" : "text-muted-foreground")}>
+          {offline} offline
+        </span>
+      </div>
+      {/* At most five sites — the rows share the card's height, so it has no empty space below. */}
+      <ul data-slot="site-camera-list-rows" className="flex flex-1 flex-col gap-1">
+        {ranked.map((s) => {
+          const count = s.online + s.offline;
+          return (
+            <li key={s.name} className="flex min-h-0 flex-1">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div
+                    tabIndex={0}
+                    className="flex flex-1 items-center gap-3 rounded-md px-3 py-2 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <TruncatedText text={s.name} className="w-36 flex-shrink-0 text-base text-foreground" />
+                    <span className="flex min-w-0 flex-1" aria-hidden>
+                      <span
+                        className="flex h-2.5 overflow-hidden rounded-full bg-muted"
+                        style={{ width: `${Math.max(6, (count / max) * 100)}%` }}
+                      >
+                        <span className="bg-success" style={{ width: `${(s.online / Math.max(1, count)) * 100}%` }} />
+                        <span className="bg-severity-critical" style={{ width: `${(s.offline / Math.max(1, count)) * 100}%` }} />
+                      </span>
+                    </span>
+                    <span className="w-12 flex-shrink-0 text-right font-mono text-sm">
+                      <strong className="text-foreground">{s.online}</strong>
+                      <span className="text-muted-foreground">/{count}</span>
+                    </span>
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="w-44 p-0">
+                  <div data-slot="site-camera-summary" className="text-left">
+                    <div className="border-b border-border px-3 py-2">
+                      <p className="truncate text-xs font-bold">{s.name}</p>
+                      <p className="text-2xs opacity-80">
+                        <strong className="font-mono">{count}</strong> camera{count === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                    <ul className="space-y-1 px-3 py-2">
+                      <li className="flex items-center gap-2 text-xs">
+                        <span className="size-1.5 rounded-full bg-success" />
+                        <span className="flex-1">Online</span>
+                        <span className="font-mono font-bold">{s.online}</span>
+                      </li>
+                      <li className="flex items-center gap-2 text-xs">
+                        <span className="size-1.5 rounded-full bg-severity-critical" />
+                        <span className="flex-1">Offline</span>
+                        <span className="font-mono font-bold">{s.offline}</span>
+                      </li>
+                    </ul>
+                  </div>
+                </TooltipContent>
+              </Tooltip>
+            </li>
+          );
+        })}
+      </ul>
+      <div data-slot="site-camera-list-legend" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-2xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1">
+          <span className="size-1.5 rounded-full bg-success" />
+          Online
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="size-1.5 rounded-full bg-severity-critical" />
+          Offline
+        </span>
+        <span className="ml-auto">online / total</span>
+      </div>
+    </div>
   );
 }
 
@@ -390,7 +531,7 @@ function PanelFrame({
     >
       {/* The live content, frozen — charts and popovers must not steal the drag. */}
       {/* Top padding makes room for the name tag, so it never covers the panel's own label. */}
-      <div data-slot="panel-frame-content" className="@container pointer-events-none select-none pt-5" aria-hidden>
+      <div data-slot="panel-frame-content" className="@container h-full pointer-events-none select-none pt-5" aria-hidden>
         {children}
       </div>
 
@@ -461,7 +602,7 @@ function PanelDrawer({
 
   return (
     <aside data-slot="panel-drawer"
-      aria-label="Hidden panels"
+      aria-label="Customize dashboard"
       onDragOver={(e) => {
         if (!accepting) return;
         e.preventDefault();
@@ -482,7 +623,7 @@ function PanelDrawer({
     >
       <div data-slot="panel-drawer-header" className="border-b border-border px-4 py-3.5">
         <p className="flex items-center justify-between gap-2 text-base font-bold text-foreground">
-          Hidden panels
+          Customize
           <span className="rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-2xs text-muted-foreground">
             {hidden.length}
           </span>
@@ -587,7 +728,7 @@ function DashboardCanvas({
     setLayout(layout.filter((p) => p !== id));
     setSelected(null);
     toast(`${panelDef(id).title} hidden`, {
-      description: "It's waiting in the Hidden panels drawer.",
+      description: "It's waiting in the Customize drawer.",
       action: { label: "Undo", onClick: () => setLayout(layout) },
     });
   }
@@ -820,14 +961,25 @@ export function CustomDashboard({
       row[e.severity] += 1;
       row.total += 1;
     }
-    return Array.from(map.values()).sort((a, b) => b.total - a.total);
+    // PROTOTYPE-ONLY: the mock events cover three sites; two demo sites make
+    // five, scaled to the range so they stay in proportion.
+    const mult = Math.max(1, Math.round(filteredEvents.length / 5));
+    if (filteredEvents.length > 0) {
+      DEMO_EXTRA_SITES.forEach(([site, critical, medium, low]) => {
+        if (map.has(site)) return;
+        const row = { site, critical: critical * mult, medium: medium * mult, low: low * mult, total: 0 };
+        row.total = row.critical + row.medium + row.low;
+        map.set(site, row);
+      });
+    }
+    return Array.from(map.values()).sort((a, b) => b.total - a.total).slice(0, MAX_SITES);
   }, [filteredEvents, scaleMany]);
 
   // Per-site trend — bucket labels adapt to the selected date range.
   const siteTrend = React.useMemo(() => {
     const buckets =
       dateRange === "today" || dateRange === "yesterday"
-        ? ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00"]
+        ? ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00", "24:00"]
         : dateRange === "month"
           ? ["Week 1", "Week 2", "Week 3", "Week 4"]
           : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -843,18 +995,37 @@ export function CustomDashboard({
     });
   }, [detectionsBySite, dateRange]);
 
-  const chartSiteOptions = React.useMemo(
-    () => detectionsBySite.map((s, i) => ({ name: s.site, count: s.total, color: siteColor(s.site, i) })),
-    [detectionsBySite]
-  );
-
-  /* The chart's site picks belong to one date range: switching range starts
-     from that range's top three again. Keyed by range rather than reset in an
-     effect, so there is no render where the old picks show. */
-  const [sitePicks, setSitePicks] = React.useState<{ range: DateRange; sites: string[] } | null>(null);
-  const selectedSites =
-    sitePicks?.range === dateRange ? sitePicks.sites : detectionsBySite.slice(0, 3).map((s) => s.site);
-  const setSelectedSites = (next: string[]) => setSitePicks({ range: dateRange, sites: next });
+  /* The chart's site picks (and their colours) belong to one date range:
+     switching range starts from that range's top three again. Keyed by range
+     rather than reset in an effect, so there is no render where the old picks show. */
+  const [sitePicks, setSitePicks] = React.useState<{ range: DateRange; colors: Record<string, string> } | null>(null);
+  const chartSites: Record<string, string> =
+    sitePicks?.range === dateRange ? sitePicks.colors : chartColors(detectionsBySite.slice(0, 3).map((s) => s.site));
+  /* "Show all" plots every site; picks are kept, so unticking returns to them. */
+  const [showAllSites, setShowAllSites] = React.useState(false);
+  // Picked sites keep their colours; the rest take the free ones.
+  const allSiteColors = chartColors(detectionsBySite.map((s) => s.site), chartSites);
+  const plottedSites = showAllSites ? allSiteColors : chartSites;
+  const toggleChartSite = (site: string) => {
+    if (showAllSites) {
+      // Leaving "Show all" by clicking a site: keep every other site on.
+      setShowAllSites(false);
+      setSitePicks({ range: dateRange, colors: Object.fromEntries(Object.entries(allSiteColors).filter(([k]) => k !== site)) });
+      return;
+    }
+    const current = Object.keys(chartSites);
+    let next: string[];
+    if (current.includes(site)) {
+      if (current.length === 1) return;
+      next = current.filter((s) => s !== site);
+    } else if (current.length >= MAX_CHART_SITES) {
+      toast(`${current[0]} removed — up to ${MAX_CHART_SITES} sites on the chart at once`);
+      next = [...current.slice(1), site];
+    } else {
+      next = [...current, site];
+    }
+    setSitePicks({ range: dateRange, colors: chartColors(next, chartSites) });
+  };
 
   // Zone areas + per-camera event breakdown
   type ZoneCameraStat = { camera: string; total: number; critical: number; medium: number; low: number };
@@ -914,18 +1085,25 @@ export function CustomDashboard({
     return zoneAreas.filter((z) => zoneSiteFilter.includes(z.siteKey));
   }, [zoneAreas, zoneSiteFilter]);
 
-  const camerasBySite = scaleMany
+  const camerasBySite = (scaleMany
     ? // PROTOTYPE-ONLY: synthetic 20-site dataset to preview the chart at scale.
       Array.from({ length: 20 }, (_, i) => {
         const total = 3 + ((i * 7) % 8);
         const offline = i % 4 === 0 ? 1 + (i % 3) : 0;
         return { name: `Site ${i + 1}`, online: total - offline, offline };
       })
-    : sites.map((s) => ({
-        name: s.name,
-        online: cameras.filter((c) => c.siteId === s.id && c.status === "online").length,
-        offline: cameras.filter((c) => c.siteId === s.id && c.status !== "online").length,
-      }));
+    : [
+        ...sites.map((s) => ({
+          name: s.name,
+          online: cameras.filter((c) => c.siteId === s.id && c.status === "online").length,
+          offline: cameras.filter((c) => c.siteId === s.id && c.status !== "online").length,
+        })),
+        // PROTOTYPE-ONLY: two demo sites so the panel shows five, like Detections by Site.
+        ...(cameras.length > 0
+          ? DEMO_EXTRA_SITE_CAMERAS.filter(([n]) => !sites.some((s) => s.name === n)).map(([name, online, offline]) => ({ name, online, offline }))
+          : []),
+      ]
+  ).slice(0, MAX_SITES);
 
   const recentEvents = [...filteredEvents]
     .sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`))
@@ -939,6 +1117,10 @@ export function CustomDashboard({
   const sitesActive = scaleMany ? 20 : sites.filter((s) => s.status === "active").length;
   const nvrTotal = emptyMode ? 0 : MOCK_NVRS.length;
   const nvrOnline = emptyMode ? 0 : MOCK_NVRS.filter((n) => n.status === "online").length;
+  /* Deployed models: online while any camera runs them (the same counts Model Deployment publishes). */
+  const modelCounts = useModelStatusStore((s) => s.counts);
+  const modelsOnline = emptyMode ? 0 : modelCounts.active;
+  const modelsTotal = emptyMode ? 0 : modelCounts.active + modelCounts.offline;
 
   /* ── System health ───────────────────────────────────────────────────
      Read from the same hook as the top-bar status menu, so the pill and the
@@ -970,12 +1152,12 @@ export function CustomDashboard({
     status: (
       /* Sized by container, not viewport: the edit drawer narrows the page
          without the window changing, and viewport breakpoints would crush it.
-         Side by side, the groups grow 3 : 2 from a basis equal to their inner
-         gaps (two and one gap-3), so all five cards come out the same width. */
+         Side by side, the groups grow 4 : 2 from a basis equal to their inner
+         gaps (three and one gap-3), so all six cards come out the same width. */
       <div data-slot="custom-dashboard-page-kpis" className="flex flex-col gap-4 @2xl:flex-row">
-        <div className="min-w-0 @2xl:flex-[3_3_24px]">
+        <div className="min-w-0 @2xl:flex-[4_4_36px]">
           <StripLabel live>Live status</StripLabel>
-          <div className="grid grid-cols-1 gap-3 @sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:grid-cols-4">
             <KpiCard label="Sites" value={sitesTotal} sub={`${sitesActive} active`} tone="primary"
               onClick={() => navigate("/site/overview")} />
             <KpiCard label="Cameras"
@@ -984,6 +1166,10 @@ export function CustomDashboard({
             <KpiCard label="NVR Devices"
               value={<>{nvrOnline}<span className="text-md text-muted-foreground"> / {nvrTotal}</span></>}
               sub={`${nvrTotal - nvrOnline} offline`} tone="violet" onClick={() => navigate("/site/nvr")} />
+            {/* Opens Model Deployment on its Models tab. */}
+            <KpiCard label="Models"
+              value={<>{modelsOnline}<span className="text-md text-muted-foreground"> / {modelsTotal}</span></>}
+              sub={`${modelsTotal - modelsOnline} offline`} tone="info" onClick={() => navigate("/deployment?tab=models")} />
           </div>
         </div>
         <div className="hidden w-px self-stretch bg-border @2xl:block" />
@@ -1009,8 +1195,9 @@ export function CustomDashboard({
       <Section
         title="Detections by Site — Severity Breakdown"
         action={
-          <Button variant="ghost" className="gap-1 text-sm" onClick={() => navigate("/detection-feed")}>
-            View feed <ArrowUpRight className="size-3" />
+          <Button variant="secondary" className="gap-1.5" onClick={() => navigate("/detection-feed")}>
+            <TriangleAlert className="size-3.5" />
+            View feed
           </Button>
         }
       >
@@ -1018,102 +1205,26 @@ export function CustomDashboard({
           <p className="px-3 py-8 text-center text-sm italic text-muted-foreground">No detections recorded in this range.</p>
         ) : (
           <>
-            <SiteChipRow
-              sites={chartSiteOptions}
-              selected={selectedSites}
-              onChange={setSelectedSites}
-            />
-            <div className="h-[240px]">
-              <LineChart
-                data={siteTrend}
-                xKey="day"
-                series={chartSiteOptions
-                  .filter((s) => selectedSites.includes(s.name))
-                  .map((s) => ({ key: s.name, label: s.name, color: s.color }))}
-                dots
-                showLegend
-                yAxis={{ show: true }}
-                className="h-full"
+            {/* Option A: the trend chart beside every site, ranked. A row puts its
+                site on the chart; the list shows at most five sites. */}
+            <div data-slot="site-detections" className="grid grid-cols-1 gap-4 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]">
+              <div data-slot="site-detections-chart" className="h-[290px] min-w-0">
+                <LineChart
+                  data={siteTrend}
+                  xKey="day"
+                  series={Object.entries(plottedSites).map(([site, color]) => ({ key: site, label: site, color }))}
+                  dots
+                  yAxis={{ show: true }}
+                  className="h-full"
+                />
+              </div>
+              <SiteRankList
+                sites={detectionsBySite}
+                colors={plottedSites}
+                onToggle={toggleChartSite}
+                showAll={showAllSites}
+                onShowAllChange={setShowAllSites}
               />
-            </div>
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {detectionsBySite
-                .filter((s) => selectedSites.includes(s.site))
-                .map((s) => {
-                const i = detectionsBySite.findIndex((d) => d.site === s.site);
-                const color = siteColor(s.site, i);
-                return (
-                  <Popover key={s.site}>
-                    <PopoverTrigger asChild>
-                      <ItemButton
-                        variant="plain"
-                        className="group flex flex-col items-stretch gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-left transition-colors hover:border-primary/40"
-                      >
-                        {/* Row 1: site name + colored dot */}
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="size-2.5 flex-shrink-0 rounded-full"
-                            style={{ background: color }}
-                          />
-                          <TruncatedText
-                            text={s.site}
-                            className="min-w-0 flex-1 text-xs font-semibold text-foreground"
-                          />
-                        </div>
-                        {/* Row 2: big number */}
-                        <p className="inline-flex items-baseline gap-1 font-mono">
-                          <span className="text-2xl font-bold leading-none text-foreground">
-                            {s.total}
-                          </span>
-                          <span className="text-2xs text-muted-foreground">
-                            detections
-                          </span>
-                        </p>
-                        {/* Row 3: severity breakdown chips */}
-                        <div className="flex items-center gap-1.5 text-2xs">
-                          <SevPill kind="critical" value={s.critical} />
-                          <SevPill kind="medium"   value={s.medium} />
-                          <SevPill kind="low"      value={s.low} />
-                        </div>
-                      </ItemButton>
-                    </PopoverTrigger>
-                    <PopoverContent align="start" className="w-64 p-0">
-                      <div className="border-b border-border px-3 py-2.5">
-                        <p className="inline-flex items-center gap-1.5 text-sm font-bold text-foreground">
-                          <span
-                            className="size-2.5 flex-shrink-0 rounded-full"
-                            style={{ background: color }}
-                          />
-                          {s.site}
-                        </p>
-                        <p className="mt-0.5 text-2xs text-muted-foreground">
-                          <strong className="font-mono text-foreground">{s.total}</strong> detections in this range
-                        </p>
-                      </div>
-                      <div className="px-3 py-3">
-                        <p className="mb-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-                          Severity breakdown
-                        </p>
-                        <div className="space-y-1.5">
-                          <SevRow kind="critical" value={s.critical} total={s.total} />
-                          <SevRow kind="medium"   value={s.medium}   total={s.total} />
-                          <SevRow kind="low"      value={s.low}      total={s.total} />
-                        </div>
-                      </div>
-                      <div className="border-t border-border bg-muted/20 px-3 py-2.5">
-                        <Button
-                          variant="link"
-                          onClick={() => navigate("/detection-feed")}
-                          className="inline-flex h-auto items-center gap-1 p-0 text-xs font-semibold text-primary-ink hover:underline"
-                        >
-                          View feed for this site
-                          <ArrowUpRight className="size-3" />
-                        </Button>
-                      </div>
-                    </PopoverContent>
-                  </Popover>
-                );
-              })}
             </div>
           </>
         )}
@@ -1194,12 +1305,9 @@ export function CustomDashboard({
                       ))}
                     </div>
                     <div className="border-t border-border px-3 py-2">
-                      <Button
-                        variant="ghost"
-                        onClick={() => navigate("/detection-feed")}
-                        className="inline-flex h-auto w-full items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs font-semibold text-primary-ink hover:bg-primary/10"
-                      >
-                        View events for this zone <ArrowUpRight className="size-3" />
+                      <Button variant="secondary" className="gap-1.5 w-full" onClick={() => navigate("/detection-feed")}>
+                        <TriangleAlert className="size-3.5" />
+                        View events for this zone
                       </Button>
                     </div>
                   </PopoverContent>
@@ -1212,8 +1320,9 @@ export function CustomDashboard({
     ),
     "recent-detections": (
       <Section title="Recent Detections"
-        action={<Button variant="ghost" className="gap-1 text-sm" onClick={() => navigate("/detection-feed")}>
-          View all <ArrowUpRight className="size-3" />
+        action={<Button variant="secondary" className="gap-1.5" onClick={() => navigate("/detection-feed")}>
+          <TriangleAlert className="size-3.5" />
+          View all
         </Button>}>
         <div className="space-y-2">
           {recentEvents.length === 0 ? (
@@ -1221,8 +1330,16 @@ export function CustomDashboard({
           ) : recentEvents.map((e) => {
             const sv = SEV_STYLES[e.severity];
             return (
-              <div key={e.id} className="flex items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2"
+              // The whole card opens the detection; the linked-case chip stays its own
+              // button above that full-card target (buttons can't nest).
+              <div key={e.id} data-slot="recent-detection-card"
+                className="relative flex items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2 transition-colors hover:border-muted-foreground/30 hover:bg-muted/40"
                 style={{ borderLeftWidth: 3, borderLeftColor: `var(--severity-${e.severity})` }}>
+                <ItemButton variant="plain"
+                  onClick={() => navigate(`/detection-feed/${e.id}`)}
+                  aria-label={`Open detection: ${e.typeLabel}, ${e.time}`}
+                  className="absolute inset-0 h-full w-full rounded-lg"
+                />
                 <span className={cn("inline-flex items-center gap-1 rounded-full border border-current px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wider", sv.bg, sv.text)}>
                   {sv.label}
                 </span>
@@ -1236,7 +1353,7 @@ export function CustomDashboard({
                     size="xs"
                     onClick={(ev) => { ev.stopPropagation(); navigate(`/incidents/${e.caseId}`); }}
                     title={`Linked to ${e.caseId}`}
-                    className="inline-flex h-auto flex-shrink-0 items-center rounded-full border border-info/30 bg-info/15 px-1.5 py-0.5 font-mono text-2xs font-semibold text-info transition-colors hover:bg-info/25"
+                    className="relative inline-flex h-auto flex-shrink-0 items-center rounded-full border border-info/30 bg-info/15 px-1.5 py-0.5 font-mono text-2xs font-semibold text-info transition-colors hover:bg-info/25"
                   >
                     {e.caseId}
                   </Button>
@@ -1250,8 +1367,9 @@ export function CustomDashboard({
     ),
     cases: (
       <Section title="Incident Cases"
-        action={<Button variant="ghost" className="gap-1 text-sm" onClick={() => navigate("/incidents")}>
-          View all <ArrowUpRight className="size-3" />
+        action={<Button variant="secondary" className="gap-1.5" onClick={() => navigate("/incidents")}>
+          <FolderOpen className="size-3.5" />
+          View all
         </Button>}>
         <div className="space-y-2">
           {recentCases.length === 0 ? (
@@ -1259,7 +1377,10 @@ export function CustomDashboard({
           ) : recentCases.map((c) => {
             const sv = SEV_STYLES[c.severity];
             return (
-              <div key={c.id} className="flex items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2">
+              <ItemButton key={c.id} variant="plain" data-slot="recent-case-card"
+                onClick={() => navigate(`/incidents/${c.id}`)}
+                aria-label={`Open case ${c.id}: ${c.title}`}
+                className="flex w-full items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2 text-left transition-colors hover:border-muted-foreground/30 hover:bg-muted/40">
                 <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-lg bg-muted">
                   <FolderOpen className="size-3.5 text-muted-foreground" />
                 </div>
@@ -1273,7 +1394,7 @@ export function CustomDashboard({
                 <span className={cn("inline-flex items-center gap-1 rounded-full border border-current px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wider", sv.bg, sv.text)}>
                   {sv.label}
                 </span>
-              </div>
+              </ItemButton>
             );
           })}
         </div>
@@ -1281,45 +1402,21 @@ export function CustomDashboard({
     ),
     "cameras-by-site": (
       <Section title="Cameras by Site"
-        action={<Button variant="ghost" className="gap-1 text-sm" onClick={() => navigate("/site/overview")}>
-          Sites <ArrowUpRight className="size-3" />
+        action={<Button variant="secondary" className="gap-1.5" onClick={() => navigate("/site/overview")}>
+          <Building2 className="size-3.5" />
+          Sites
         </Button>}>
-          {/* 20-site preview: the chart keeps ~52px per site and scrolls sideways. */}
-          <div className={cn("h-[260px]", scaleMany && "overflow-x-auto")}>
-          <div className={cn("h-full", scaleMany && "min-w-[1040px]")}>
-            <BarChart
-              data={camerasBySite}
-              xKey="name"
-              stacked
-              series={[
-                { key: "online", label: "Online", color: "var(--success)" },
-                { key: "offline", label: "Offline", color: "var(--severity-critical)" },
-              ]}
-              xAxis={{ angle: scaleMany ? -45 : -12, interval: 0, height: scaleMany ? 64 : 50 }}
-              yAxis={{ show: true }}
-              className="h-full"
-            />
-          </div>
-        </div>
-        <div className="mt-2 flex items-center justify-center gap-4 text-xs">
-          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-            <span className="size-2 rounded-sm bg-success" />
-            Online
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-            <span className="size-2 rounded-sm bg-severity-critical" />
-            Offline
-          </span>
-        </div>
+          {/* A ranked list of the sites (at most five), most offline cameras first. */}
+          <SiteCameraList sites={camerasBySite} />
       </Section>
     ),
     activity: (
       <Section
         title="Recent Activity Log"
         action={
-          <Button variant="ghost" className="gap-1 text-sm" onClick={() => navigate("/activity-logs")}>
-            <ScrollText className="size-3" />
-            View full log <ArrowUpRight className="size-3" />
+          <Button variant="secondary" className="gap-1.5" onClick={() => navigate("/activity-logs")}>
+            <ScrollText className="size-3.5" />
+            View full log
           </Button>
         }
       >
@@ -1461,7 +1558,8 @@ export function CustomDashboard({
               Reset
             </Button>
             <Button variant="outline" size="sm" onClick={cancelEditing}>Cancel</Button>
-            <Button size="sm" className="gap-1.5" onClick={finishEditing}>
+            {/* Nothing to save until the layout differs from where editing began. */}
+            <Button size="sm" className="gap-1.5" onClick={finishEditing} disabled={layout.join() === snapshot.join()}>
               <Check className="size-3.5" />
               Done
             </Button>

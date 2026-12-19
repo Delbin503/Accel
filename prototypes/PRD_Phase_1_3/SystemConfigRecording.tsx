@@ -16,7 +16,6 @@ import {
   TriangleAlert,
   Activity,
   Mail,
-  Smartphone,
   KeyRound,
   RefreshCw,
   Video,
@@ -37,6 +36,9 @@ import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { EmptyState } from "@accel/ui/components/shared";
 import { cn } from "@accel/ui/lib/utils";
 import { useNvrDefaultsStore } from "@/stores/useNvrDefaultsStore";
+import { POPUP_SEVERITIES, useAlertPopupsStore } from "@/stores/useAlertPopupsStore";
+import { StatusBadge } from "@accel/ui/components/shared/StatusBadge";
+import type { Severity } from "@/types/detection";
 import { TIMEZONES, DEFAULT_TIMEZONE } from "@/lib/timezones";
 import type { UserRole } from "@/types/users";
 import { RecordingSchedule } from "./RecordingSchedule";
@@ -644,38 +646,86 @@ function DetectionSection() {
 
 /* ── Notifications ───────────────────────────────────────────────────── */
 
+const POPUP_ROWS: Record<Severity, { title: string; description: string }> = {
+  critical: { title: "Critical alerts", description: "Highest priority — needs action now." },
+  medium: { title: "Medium alerts", description: "Needs attention soon." },
+  low: { title: "Low alerts", description: "Routine detections — usually fine to read later in the Detection Feed." },
+};
+
+/* Which severities pop up as a card on Live Monitoring. Applies straight
+   away, like the NVR defaults: the setting lives in a store other pages read. */
+function AlertPopupsCard() {
+  const severities = useAlertPopupsStore((s) => s.severities);
+  const setSeverity = useAlertPopupsStore((s) => s.setSeverity);
+  const summary =
+    severities.length === POPUP_SEVERITIES.length ? "All severities"
+    : severities.length === 0 ? "No pop-ups"
+    : `${severities.map((s) => POPUP_ROWS[s].title.split(" ")[0]).join(" & ")} only`;
+
+  return (
+    <SectionCard
+      title="Alert Pop-ups"
+      description="Which detection severities pop up on screen. Switched-off severities still reach the Detection Feed."
+      action={<StatusBadge data-slot="alert-popups-summary" tone={severities.length ? "info" : "neutral"}>{summary}</StatusBadge>}
+    >
+      <div data-slot="alert-popups-rows" className="space-y-2">
+        {POPUP_SEVERITIES.map((sev) => (
+          <PrefRow
+            key={sev}
+            title={POPUP_ROWS[sev].title}
+            description={POPUP_ROWS[sev].description}
+            control={<Toggle checked={severities.includes(sev)} onChange={(on) => setSeverity(sev, on)} />}
+          />
+        ))}
+      </div>
+      {severities.length === 0 && (
+        <p data-slot="alert-popups-none" className="mt-3 text-xs text-muted-foreground">
+          Nothing will pop up. New detections still appear in the Detection Feed and the Live Monitoring Detections tab.
+        </p>
+      )}
+    </SectionCard>
+  );
+}
+
+/* Who hears about an incident case, by its severity. */
+const CASE_RULES: { key: Severity; title: string }[] = [
+  { key: "critical", title: "Critical cases" },
+  { key: "medium", title: "Medium cases" },
+  { key: "low", title: "Low cases" },
+];
+
 function NotificationsSection() {
   const [emailEnabled, setEmailEnabled] = React.useState(true);
-  const [smsEnabled, setSmsEnabled] = React.useState(false);
-  const emailFrom = "alerts@accel.ai";
-  const smsProvider = "twilio";
-  const [criticalAll, setCriticalAll] = React.useState(true);
-  const [mediumAdminOnly, setMediumAdminOnly] = React.useState(true);
+  const [inAppEnabled, setInAppEnabled] = React.useState(true);
+  const [caseRules, setCaseRules] = React.useState<Record<Severity, boolean>>({ critical: true, medium: true, low: true });
 
   return (
     <div data-slot="notifications-section" className="flex flex-col gap-4">
       <SectionCard title="Delivery Channels" description="Which channels can the system use to reach users.">
-        <div className="space-y-2">
+        <div data-slot="notifications-channels" className="space-y-2">
           <PrefRow icon={Mail} title="Email"
-            description={`From: ${emailFrom}`}
+            description="Alert and transactional emails for operational notifications."
             control={<Toggle checked={emailEnabled} onChange={setEmailEnabled} />} />
-          <PrefRow icon={Smartphone} title="SMS"
-            description={`Provider: ${smsProvider} · billed per message`}
-            control={<Toggle checked={smsEnabled} onChange={setSmsEnabled} />} />
+          <PrefRow icon={Bell} title="In-App"
+            description="Bell notifications for operational notifications."
+            control={<Toggle checked={inAppEnabled} onChange={setInAppEnabled} />} />
         </div>
       </SectionCard>
 
-      <SectionCard title="Notification Rules" description="Default targeting when an incident is created.">
-        <div className="space-y-2">
-          <PrefRow title="Critical → notify everyone"
-            description="Critical detections fan out to all roles via every enabled channel."
-            control={<Toggle checked={criticalAll} onChange={setCriticalAll} />} />
-          <PrefRow title="Medium → admins only"
-            description="Medium severity stays within Admins and Owners."
-            control={<Toggle checked={mediumAdminOnly} onChange={setMediumAdminOnly} />} />
+      <SectionCard title="Notification Rules" description="Who gets notified when an incident case is created or updated.">
+        <div data-slot="notifications-rules" className="space-y-2">
+          {CASE_RULES.map((rule) => (
+            <PrefRow
+              key={rule.key}
+              title={rule.title}
+              description="Notifies the assignee, owners and admins."
+              control={<Toggle checked={caseRules[rule.key]} onChange={(on) => setCaseRules((r) => ({ ...r, [rule.key]: on }))} />}
+            />
+          ))}
         </div>
       </SectionCard>
 
+      <AlertPopupsCard />
     </div>
   );
 }

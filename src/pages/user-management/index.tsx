@@ -58,7 +58,7 @@ import { Textarea } from "@accel/ui/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@accel/ui/components/ui/popover";
 import { PageHeader } from "@accel/ui/components/layout/PageHeader";
 import { cn } from "@accel/ui/lib/utils";
-import { DEFAULT_DIAL_CODE, splitPhone } from "@accel/ui/lib/dialCodes";
+import { DEFAULT_DIAL_CODE, phoneNumberError, splitPhone } from "@accel/ui/lib/dialCodes";
 import { PhoneField } from "@accel/ui/components/shared/PhoneField";
 import {
   MOCK_USERS,
@@ -440,7 +440,7 @@ function UpdateUserMenu({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button size="sm" className="gap-1.5 text-sm">
-          Update
+          Update User
           <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
         </Button>
       </PopoverTrigger>
@@ -1246,12 +1246,6 @@ export function SeatStrip({ usage, billingCycle }: { usage: Record<UserRole, Sea
 
   return (
     <div data-slot="seat-strip" className="rounded-xl border border-border bg-card p-3">
-      <div data-slot="seat-strip-header" className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Seat Usage
-        </div>
-        <span className="text-2xs text-muted-foreground">Hover or click each tier to see breakdown</span>
-      </div>
       <div data-slot="seat-strip-grid" className="grid grid-cols-2 gap-2 lg:grid-cols-3">
         <SeatPill
           kind="all"
@@ -2030,7 +2024,7 @@ export function EditUserModal({
         <ModalFooter>
           <Button
             size="sm"
-            disabled={unchanged || !firstName.trim()}
+            disabled={unchanged || !firstName.trim() || !!phoneNumberError(dialCode, phoneNumber)}
             onClick={() =>
               onConfirm({
                 firstName: firstName.trim(),

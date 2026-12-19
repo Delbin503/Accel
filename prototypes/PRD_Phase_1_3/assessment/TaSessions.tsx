@@ -19,6 +19,7 @@ import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalSubheade
 import { Stepper } from "@accel/ui/components/shared/Stepper";
 import { TimeSelect } from "@accel/ui/components/shared/TimeSelect";
 import { FloatingBar } from "@accel/ui/components/shared/FloatingBar";
+import { DateRangeBar } from "@accel/ui/components/shared/DateRangeBar";
 import { LineChart } from "@accel/ui/components/charts";
 import { cn } from "@accel/ui/lib/utils";
 import {
@@ -828,6 +829,38 @@ function GroupResults({ session }: { session: TaSession }) {
    results, so a row opens them: a group session its result details page,
    an individual session that person's analysis. ─────────────────────── */
 
+/* ── Results date filter ───────────────────────────────────────────────── */
+
+/* The module's "today": sessions are dated up to 13 Nov 2026, and New Session
+   suggests 14 Nov, so the presets count back from here. */
+const TA_TODAY = "2026-11-14";
+type DatePreset = "all" | "today" | "week" | "month" | "custom";
+const RESULT_DATE_PRESETS: { key: DatePreset; label: string }[] = [
+  { key: "all", label: "All time" },
+  { key: "today", label: "Today" },
+  { key: "week", label: "This Week" },
+  { key: "month", label: "This Month" },
+];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "Sat 8 Nov 2026" → "2026-11-08"; a session started today reads "Today". */
+function sessionIso(date: string): string {
+  if (date === "Today") return TA_TODAY;
+  const m = date.match(/(\d{1,2}) (\w{3}) (\d{4})/);
+  if (!m) return "";
+  return `${m[3]}-${String(MONTHS.indexOf(m[2]) + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+}
+function daysBefore(iso: string, days: number): string {
+  const [y, mo, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, mo - 1, d - days)).toISOString().slice(0, 10);
+}
+function inDateRange(iso: string, preset: DatePreset, from: string, to: string): boolean {
+  if (preset === "all") return true;
+  if (preset === "today") return iso === TA_TODAY;
+  if (preset === "week") return iso >= daysBefore(TA_TODAY, 6) && iso <= TA_TODAY;
+  if (preset === "month") return iso >= daysBefore(TA_TODAY, 29) && iso <= TA_TODAY;
+  return (!from || iso >= from) && (!to || iso <= to);
+}
+
 function ResultsTab({ sessionId, onSession, focus }: {
   sessionId: string;
   onSession: (id: string) => void;
@@ -840,6 +873,9 @@ function ResultsTab({ sessionId, onSession, focus }: {
   const [types, setTypes] = React.useState<string[]>([]);
   const [search, setSearch] = React.useState(focus ?? "");
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
+  const [datePreset, setDatePreset] = React.useState<DatePreset>("all");
+  const [dateFrom, setDateFrom] = React.useState("");
+  const [dateTo, setDateTo] = React.useState("");
 
   const sessionFilter = sessionId && sessions.some((s) => s.id === sessionId) ? sessionId : "all";
   const reportCount = (id: string) => reports.filter((r) => r.sessionId === id).length;
@@ -848,10 +884,12 @@ function ResultsTab({ sessionId, onSession, focus }: {
     if (sessionFilter !== "all" && s.id !== sessionFilter) return false;
     if (ucs.length && !ucs.includes(s.useCase)) return false;
     if (types.length && !types.includes(sessionKind(s))) return false;
+    if (!inDateRange(sessionIso(s.date), datePreset, dateFrom, dateTo)) return false;
     // People are searchable too, so a name finds the session they were in.
     return !q || sessionMatches(s, q) || s.participants.some((p) => p.name.toLowerCase().includes(q));
   });
-  const hasFilters = !!search || ucs.length > 0 || types.length > 0 || sessionFilter !== "all";
+  const hasFilters = !!search || ucs.length > 0 || types.length > 0 || sessionFilter !== "all" || datePreset !== "all";
+  const clearDate = () => { setDatePreset("all"); setDateFrom(""); setDateTo(""); };
 
   function viewResults(s: TaSession) {
     navigate(sessionKind(s) === "Group" ? `${TA_RESULT_PATH}?session=${s.id}` : analysisHref(s.useCase, s.participants[0].name, s.id));
@@ -907,6 +945,17 @@ function ResultsTab({ sessionId, onSession, focus }: {
 
   return (
     <div data-slot="results-tab" className={cn("flex flex-col gap-4", selected.size > 0 && "pb-24")}>
+      <DateRangeBar
+        presets={RESULT_DATE_PRESETS}
+        active={datePreset}
+        onSelect={(k) => { setDatePreset(k as DatePreset); if (k !== "custom") { setDateFrom(""); setDateTo(""); } }}
+        customFrom={dateFrom}
+        customTo={dateTo}
+        onCustomApply={(f, t) => { setDateFrom(f); setDateTo(t || TA_TODAY); }}
+        onCustomReset={clearDate}
+        maxDate={TA_TODAY}
+        showingLabel={<>Showing <strong className="text-foreground">{datePreset === "custom" ? "Custom range" : RESULT_DATE_PRESETS.find((p) => p.key === datePreset)?.label}</strong></>}
+      />
       <FiltersBar
         chips={["All sessions", "All use cases", "All types"]}
         activeCount={ucs.length + types.length + (search ? 1 : 0) + (sessionFilter !== "all" ? 1 : 0)}
@@ -929,7 +978,7 @@ function ResultsTab({ sessionId, onSession, focus }: {
 
       <p className="px-1 text-base text-muted-foreground">
         <strong className="text-foreground">{filtered.length}</strong> session{filtered.length === 1 ? "" : "s"} match current filters
-        {hasFilters && <Button variant="link" onClick={() => { setSearch(""); setUcs([]); setTypes([]); onSession("all"); }} className="h-auto p-0 border-0 ml-2 underline hover:text-primary-ink">Clear all</Button>}
+        {hasFilters && <Button variant="link" onClick={() => { setSearch(""); setUcs([]); setTypes([]); onSession("all"); clearDate(); }} className="h-auto p-0 border-0 ml-2 underline hover:text-primary-ink">Clear all</Button>}
       </p>
 
       {filtered.length === 0 ? (

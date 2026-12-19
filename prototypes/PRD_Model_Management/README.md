@@ -3,6 +3,10 @@
 Throwaway prototype for the **Model Management** module. Served at its own URL by
 the prototype Vite config; does not touch the app baseline.
 
+**Phase 1 and Phase 1.3 are merged.** This prototype renders the Phase 1.3 page
+(`PRD_Phase_1_3/reid/ReidModelManagement.tsx`), the same one the Re-ID module uses — model categories (RE-ID included) and, on RE-ID models, a detector file plus one or more perception files per step.
+The older `src/pages/` version is no longer shown here.
+
 ## Run
 
 ```bash

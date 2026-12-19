@@ -96,6 +96,28 @@ export const SingleSeriesLine: Story = {
   ),
 };
 
+/** `size="sm"` — a 96px donut for inside a stat card, beside its own legend. */
+export const DonutSmall: Story = {
+  render: () => (
+    <div className="flex items-center gap-4">
+      <DonutChart
+        size="sm"
+        data={[
+          { name: "Adult", value: 204, color: "var(--warning)" },
+          { name: "Child", value: 95, color: "var(--info)" },
+          { name: "Elderly", value: 32, color: "var(--violet)" },
+        ]}
+        centerLabel={<span className="text-base font-semibold tabular-nums text-foreground">331</span>}
+      />
+      <ul className="text-sm text-muted-foreground">
+        <li>Adult 204</li>
+        <li>Child 95</li>
+        <li>Elderly 32</li>
+      </ul>
+    </div>
+  ),
+};
+
 /** Donut without explicit colours or a centre label — falls back to the chart palette. */
 export const DonutPalette: Story = {
   render: () => (

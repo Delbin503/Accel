@@ -1,3 +1,6 @@
+// Seeds the System Status menu's model counts for every prototype that routes through here.
+import "./modelStatusSeed";
+
 /* PROTOTYPE-ONLY. The Phase 1 modules are separate prototypes, each with its own
    MemoryRouter, but they are reviewed as one app ("Phase 1 dashboard"). This map
    says which prototype owns each app route, so a link from one module (the

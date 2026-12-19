@@ -40,6 +40,7 @@ import { TruncatedText } from "@accel/ui/components/shared/TruncatedText";
 import { ConfirmDialog } from "@accel/ui/components/shared/ConfirmDialog";
 import { cn } from "@accel/ui/lib/utils";
 import { MOCK_MODELS } from "@/mocks/modelManagement";
+import { isModelUsable } from "@/lib/modelHealth";
 import { MOCK_CAMERAS } from "@/mocks/cameras";
 import {
   MOCK_DEPLOYMENTS,
@@ -51,6 +52,7 @@ import type { ModelData } from "@/types/modelManagement";
 import type { CameraData, BoundaryZone } from "@/types/cameras";
 import { DrawZoneModal } from "@/components/app/DrawZoneModal";
 import { KpiCard, KpiGrid } from "@accel/ui/components/shared/KpiCard";
+import { countModelStatus, usePublishModelStatus } from "@/stores/useModelStatusStore";
 import type {
   DeploymentData,
   DeploymentStatus,
@@ -569,7 +571,7 @@ export function DeployWizard({
 
   /* — Derived data — */
 
-  const availableModels = MOCK_MODELS.filter((m) => m.sequenceIds.length > 0 && m.attachedRuleIds.length > 0);
+  const availableModels = MOCK_MODELS.filter((m) => m.sequenceIds.length > 0 && m.attachedRuleIds.length > 0 && isModelUsable(m));
 
   const allSites = React.useMemo(() => getSiteSummaries(), []);
   const allAreas = React.useMemo(() => (siteId ? getAreaSummaries(siteId) : []), [siteId]);
@@ -1108,7 +1110,6 @@ function HistoryView({
       ) : (
         <div data-slot="history-view-grid" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filteredModels.map((m) => {
-            const s = MODEL_HEALTH_STYLES[m.health];
             return (
               <ItemButton variant="plain" data-slot="history-view-model-card"
                 key={m.modelId}
@@ -1126,14 +1127,18 @@ function HistoryView({
                   <ModelHealthPill health={m.health} />
                 </div>
 
-                <div className="flex items-baseline gap-1.5">
-                  <span className={cn("font-mono text-3xl font-bold leading-none", s.text)}>
-                    {m.totalCameras}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    camera{m.totalCameras === 1 ? "" : "s"} deployed
-                  </span>
-                </div>
+                <p className="text-sm text-muted-foreground">
+                  {m.totalCameras > 0 ? (
+                    <>
+                      Deployed on{" "}
+                      <span className="font-semibold text-foreground">
+                        {m.totalCameras} camera{m.totalCameras === 1 ? "" : "s"}
+                      </span>
+                    </>
+                  ) : (
+                    "Not deployed on any camera"
+                  )}
+                </p>
 
                 <div className="grid grid-cols-3 gap-1.5 text-2xs">
                   <Stat label="Active"  value={m.active}  tone="success" />
@@ -1538,9 +1543,13 @@ export default function ModelDeploymentPage({
       newRecords.length === 1
         ? `${newRecords[0].modelName} deployed`
         : `${newRecords.length} models deployed`,
-      { description: "View status in the History tab." }
+      { description: "See it in Models." }
     );
   }
+
+  // Model status for the System Status menu: a model is Active while any of its cameras runs it.
+  const modelCounts = React.useMemo(() => countModelStatus(deployments), [deployments]);
+  usePublishModelStatus(forcedState === "normal" ? modelCounts : null);
 
   return (
     <div data-slot="model-deployment-page" className="flex flex-col gap-section">

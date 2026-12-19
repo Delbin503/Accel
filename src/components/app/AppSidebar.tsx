@@ -1,6 +1,7 @@
 import * as React from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { cn } from "@accel/ui/lib/utils";
+import { ACCEL_MARK_PATHS as MARK_PATHS, ACCEL_WORDMARK_PATHS as WORDMARK_PATHS } from "@/lib/accelLogo";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   SidebarProvider,
@@ -52,10 +53,21 @@ const PROTOTYPE_ROUTES: Record<string, string> = {
   "/activity-logs": "/PRD_Activity_Logs/",
 };
 
+/* Routes a prototype serves itself, so its sidebar links stay inside it instead of
+   opening the Phase 1 module. The Phase 2 DIP prototype has its own Detection Feed
+   (with the DIP tab) and Incident Cases (with the Raised from DIP card); Phase 1 and
+   Phase 1.3 never link to it. */
+const PROTOTYPE_OWN_ROUTES: Record<string, string[]> = {
+  PRD_Detection_Intelligence: ["/detection-feed", "/incidents"],
+};
+
 function prototypeHref(href: string) {
   if (typeof window === "undefined" || !window.location.pathname.startsWith("/PRD_")) {
     return undefined;
   }
+
+  const current = window.location.pathname.split("/")[1];
+  if (PROTOTYPE_OWN_ROUTES[current]?.includes(href)) return undefined;
 
   return PROTOTYPE_ROUTES[href];
 }
@@ -91,21 +103,8 @@ SidebarLink.displayName = "SidebarLink";
    background version: its wordmark is white, which would vanish in the light
    theme, so here the wordmark takes the foreground token instead. And the
    source carries a drop shadow plus wide padding around the artwork; the
-   viewBox below is cropped to the artwork so the logo sizes predictably. */
-
-const MARK_PATHS = [
-  "M32.4233 7.64709L12.3529 41.2141H24.3408C28.2487 31.3687 32.1165 27.548 40.5882 22.3275L32.4233 7.64709Z",
-  "M53.3717 26.2863C38.6929 28.3662 32.7562 33.384 25.3305 47.6471C28.9353 33.8212 33.1949 28.603 44.0521 24.0595C47.9968 24.51 50.0182 25.0238 53.3717 26.2863Z",
-  "M37.5367 34.7811L40.4233 40.5543H50.815L45.1243 30.7399C42.2301 31.7791 40.5668 32.6701 37.5367 34.7811Z",
-];
-
-const WORDMARK_PATHS = [
-  "M67.7596 40.505H63.9796L63.8066 37.9109H57.7784L56.4937 40.505H52.8619L61.5584 23.7791H66.4748L67.7596 40.505ZM63.6831 35.1438L63.1643 27.1391L59.1125 35.1438H63.6831Z",
-  "M79.6948 40.505H70.8748C69.4913 40.505 68.923 40.0356 68.923 39.0226C68.923 38.7509 68.9725 38.4297 69.0466 38.0591L70.6525 30.4497C70.9983 28.7697 71.7395 28.0038 73.5183 28.0038H82.3383L81.696 31.0426H74.6548C74.1113 31.0426 73.963 31.1662 73.8395 31.7097L72.7772 36.7003C72.7525 36.8238 72.7278 36.9226 72.7278 37.0215C72.7278 37.2932 72.876 37.392 73.296 37.392H80.3372L79.6948 40.505Z",
-  "M92.5911 40.505H83.7711C82.3876 40.505 81.8193 40.0356 81.8193 39.0226C81.8193 38.7509 81.8687 38.4297 81.9429 38.0591L83.5487 30.4497C83.8946 28.7697 84.6358 28.0038 86.4146 28.0038H95.2346L94.5923 31.0426H87.5511C87.0076 31.0426 86.8593 31.1662 86.7358 31.7097L85.6734 36.7003C85.6487 36.8238 85.624 36.9226 85.624 37.0215C85.624 37.2932 85.7723 37.392 86.1923 37.392H93.2334L92.5911 40.505Z",
-  "M106.698 40.505H96.5685C95.1603 40.505 94.5921 40.0356 94.5921 39.0226C94.5921 38.7509 94.6415 38.4297 94.7156 38.0591L96.3215 30.4497C96.6674 28.7697 97.4085 28.0038 99.2121 28.0038H107.661C108.921 28.0038 109.416 28.4732 109.416 29.4368C109.416 29.7085 109.391 30.005 109.317 30.3509L108.279 35.2673H99.9532L100.373 33.192H105.413L105.784 31.512C105.809 31.3885 105.809 31.2897 105.809 31.1909C105.809 30.9438 105.685 30.845 105.29 30.845H100.324C99.7556 30.845 99.6321 30.9932 99.5085 31.5368L98.3474 36.9226C98.3227 37.0709 98.298 37.1944 98.298 37.2932C98.298 37.5897 98.4462 37.6638 98.8662 37.6638H107.291L106.698 40.505Z",
-  "M112.681 40.505H109.222L112.977 22.7662H116.436L112.681 40.505Z",
-];
+   viewBox below is cropped to the artwork so the logo sizes predictably.
+   The path data lives in lib/accelLogo (shared with the auth pages' AccelMark). */
 
 function AccelLogo() {
   const { state } = useSidebar();
@@ -344,7 +343,7 @@ function SigmawaveFooter() {
         <p data-slot="app-sidebar-credits-label" className="text-2xs text-muted-foreground">Powered by</p>
         <img data-slot="app-sidebar-credits-logo" src={sigmawaveLogo} alt="Sigmawave" className="h-3 w-auto" />
       </div>
-      <p data-slot="app-sidebar-version" className="mt-1 text-2xs leading-relaxed text-muted-foreground">Version 1.01</p>
+      <p data-slot="app-sidebar-version" className="mt-1 text-2xs leading-relaxed text-muted-foreground">Version 1.3.3</p>
     </div>
   );
 }
