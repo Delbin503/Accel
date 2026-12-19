@@ -1301,19 +1301,6 @@ function CustomizeStepsDrawer({
 /* ── Hover-only card actions — absolutely positioned so they never reserve
    layout space (text width stays constant whether hovered or not). ──────── */
 
-function HoverActions({ children, align = "center" }: { children: React.ReactNode; align?: "center" | "top" }) {
-  return (
-    <div
-      className={cn(
-        "absolute right-2 z-10 hidden items-center gap-0.5 rounded-md border border-border bg-card/95 p-0.5 shadow-raised group-hover:flex",
-        align === "top" ? "top-1.5" : "top-1/2 -translate-y-1/2"
-      )}
-    >
-      {children}
-    </div>
-  );
-}
-
 function IconAction({
   icon: Icon,
   title,
@@ -1542,6 +1529,46 @@ function ClassCountChip({ count }: { count: number }) {
   );
 }
 
+/* ── Rule card Edit / Remove — same as a sequence step's: plain icons after
+   the badges that take no room until the card is hovered or focused. ── */
+
+function RuleCardActions({
+  name,
+  onEdit,
+  onRemove,
+  removeLabel,
+}: {
+  name: string;
+  onEdit: () => void;
+  onRemove: () => void;
+  removeLabel: string;
+}) {
+  return (
+    <div
+      data-slot="rule-card-actions"
+      /* -ml-1.5 cancels the row gap while hidden, so the badges sit flush right. */
+      className="-my-0.5 -ml-1.5 flex w-0 items-center gap-0.5 overflow-hidden group-focus-within:ml-0 group-focus-within:w-auto group-focus-within:overflow-visible group-hover:ml-0 group-hover:w-auto"
+    >
+      <Button variant="ghost" size="icon-xs"
+        onClick={onEdit}
+        aria-label={`Edit rule ${name}`}
+        title="Edit rule"
+        className="size-6 flex-shrink-0 text-muted-foreground hover:bg-primary/10 hover:text-primary-ink"
+      >
+        <Pencil className="size-3" />
+      </Button>
+      <Button variant="ghost" size="icon-xs"
+        onClick={onRemove}
+        aria-label={`${removeLabel} ${name}`}
+        title={removeLabel}
+        className="size-6 flex-shrink-0 text-muted-foreground hover:bg-severity-critical/10 hover:text-severity-critical"
+      >
+        <X className="size-3" />
+      </Button>
+    </div>
+  );
+}
+
 /* ── Attached rule card (from Rule Library) ──────────────────────────────── */
 
 function AttachedRuleCard({
@@ -1557,23 +1584,14 @@ function AttachedRuleCard({
 }) {
   return (
     <div data-slot="attached-rule-card" className="group relative rounded-lg border border-border bg-background px-3 py-2.5">
-      {editable && (
-        <HoverActions align="top">
-          <IconAction icon={Edit2} title="Edit rule" onClick={onEdit} tone="primary" />
-          <IconAction icon={X} title="Detach rule" onClick={onDetach} tone="danger" />
-        </HoverActions>
-      )}
       {/* Name on the left, its badges in the right corner on the same line. */}
-      <div data-slot="attached-rule-card-head" className={cn(
-        "mb-1.5 flex items-start gap-2 transition-[padding] duration-[var(--duration-fast)] ease-standard",
-        // Make room for the hover Edit / Remove buttons so they never cover the badges.
-        editable && "group-hover:pr-16"
-      )}>
+      <div data-slot="attached-rule-card-head" className="mb-1.5 flex items-start gap-2">
         <span className="min-w-0 flex-1 break-words pt-px text-sm font-semibold text-foreground">{rule.name}</span>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           <SourceBadge source="library" />
           <ClassCountChip count={rule.config?.objectClasses.length ?? 0} />
           <SeverityBadge severity={rule.severity} />
+          {editable && <RuleCardActions name={rule.name} onEdit={onEdit} onRemove={onDetach} removeLabel="Detach rule" />}
         </div>
       </div>
       <TruncatedText text={rule.description} className="mb-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground" />
@@ -1608,18 +1626,8 @@ function ExtractedRuleCard({
 }) {
   return (
     <div data-slot="extracted-rule-card" className="group relative rounded-lg border border-violet/20 bg-violet/[0.04] px-3 py-2.5">
-      {editable && (
-        <HoverActions align="top">
-          <IconAction icon={Edit2} title="Edit rule" onClick={onEdit} tone="primary" />
-          <IconAction icon={X} title="Remove extracted rule" onClick={onRemove} tone="danger" />
-        </HoverActions>
-      )}
       {/* Name on the left, its badges in the right corner on the same line. */}
-      <div data-slot="extracted-rule-card-head" className={cn(
-        "mb-1.5 flex items-start gap-2 transition-[padding] duration-[var(--duration-fast)] ease-standard",
-        // Make room for the hover Edit / Remove buttons so they never cover the badges.
-        editable && "group-hover:pr-16"
-      )}>
+      <div data-slot="extracted-rule-card-head" className="mb-1.5 flex items-start gap-2">
         <span className="min-w-0 flex-1 break-words pt-px text-sm font-semibold text-foreground">{rule.name}</span>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           <SourceBadge
@@ -1629,6 +1637,7 @@ function ExtractedRuleCard({
           />
           <ClassCountChip count={rule.objectClasses.length} />
           {rule.severity && <SeverityBadge severity={rule.severity} />}
+          {editable && <RuleCardActions name={rule.name} onEdit={onEdit} onRemove={onRemove} removeLabel="Remove extracted rule" />}
         </div>
       </div>
       {rule.description && (
