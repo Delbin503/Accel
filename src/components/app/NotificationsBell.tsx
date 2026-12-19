@@ -362,7 +362,11 @@ function DetectionAlerts() {
                   </span>
                   <span data-slot="detection-alerts-item-summary" className="mt-1.5 block truncate text-xs text-muted-foreground">{plainSummary(d.event.summary)}</span>
                   <span data-slot="detection-alerts-item-meta" className="mt-1.5 flex items-center justify-between gap-2 text-2xs text-muted-foreground">
-                    <span data-slot="detection-alerts-item-where" className="truncate font-mono">{d.event.camera} · {d.event.areaDisplay} · {d.event.siteDisplay}</span>
+                    <span data-slot="detection-alerts-item-place" className="flex min-w-0 items-center gap-1 font-mono">
+                      {/* Same Event ID the Detection Feed lists. */}
+                      <span data-slot="detection-alerts-item-id" className="shrink-0">{d.event.id}</span>
+                      <span data-slot="detection-alerts-item-where" className="truncate">· {d.event.camera} · {d.event.areaDisplay} · {d.event.siteDisplay}</span>
+                    </span>
                     <span data-slot="detection-alerts-item-ago" className="shrink-0 font-mono">{agoLabel(d.at, now)}</span>
                   </span>
                 </ItemButton>

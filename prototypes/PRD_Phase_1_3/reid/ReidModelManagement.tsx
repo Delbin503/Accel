@@ -8,6 +8,7 @@
    Models come from the Re-ID store, which Model Deployment reads too. */
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import {
@@ -1563,7 +1564,11 @@ function AttachedRuleCard({
         </HoverActions>
       )}
       {/* Name on the left, its badges in the right corner on the same line. */}
-      <div data-slot="attached-rule-card-head" className="mb-1.5 flex items-start gap-2">
+      <div data-slot="attached-rule-card-head" className={cn(
+        "mb-1.5 flex items-start gap-2 transition-[padding] duration-[var(--duration-fast)] ease-standard",
+        // Make room for the hover Edit / Remove buttons so they never cover the badges.
+        editable && "group-hover:pr-16"
+      )}>
         <span className="min-w-0 flex-1 break-words pt-px text-sm font-semibold text-foreground">{rule.name}</span>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           <SourceBadge source="library" />
@@ -1610,7 +1615,11 @@ function ExtractedRuleCard({
         </HoverActions>
       )}
       {/* Name on the left, its badges in the right corner on the same line. */}
-      <div data-slot="extracted-rule-card-head" className="mb-1.5 flex items-start gap-2">
+      <div data-slot="extracted-rule-card-head" className={cn(
+        "mb-1.5 flex items-start gap-2 transition-[padding] duration-[var(--duration-fast)] ease-standard",
+        // Make room for the hover Edit / Remove buttons so they never cover the badges.
+        editable && "group-hover:pr-16"
+      )}>
         <span className="min-w-0 flex-1 break-words pt-px text-sm font-semibold text-foreground">{rule.name}</span>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           <SourceBadge
@@ -1635,6 +1644,103 @@ function ExtractedRuleCard({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/* ── Multi-select filter (model list: tags, categories) ───────────────────── */
+
+function MultiSelectFilter({
+  slot,
+  allLabel,
+  noun,
+  options,
+  selected,
+  onChange,
+}: {
+  slot: string;
+  allLabel: string;
+  noun: string;
+  options: readonly string[];
+  selected: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const allSelected = selected.length === options.length;
+  const toggle = (v: string) =>
+    onChange(selected.includes(v) ? selected.filter((x) => x !== v) : [...selected, v]);
+  const label =
+    selected.length === 0 ? allLabel : selected.length === 1 ? selected[0] : `${selected.length} ${noun}`;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <ItemButton
+          data-slot={slot}
+          variant="plain"
+          aria-label={`Filter by ${noun}`}
+          className={cn(
+            "flex h-9 w-full items-center justify-between gap-2 rounded-lg border bg-background px-3 text-base transition-colors hover:border-primary",
+            open ? "border-primary" : "border-border",
+            selected.length > 0 ? "text-foreground" : "text-muted-foreground"
+          )}
+        >
+          <TruncatedText text={label} className="truncate" />
+          {selected.length > 0 ? (
+            <span
+              data-slot={`${slot}-clear`}
+              role="button"
+              tabIndex={0}
+              aria-label={`Clear all ${noun}`}
+              title="Clear all"
+              onClick={(e) => { e.stopPropagation(); onChange([]); }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onChange([]); }
+              }}
+              className="flex size-4 flex-shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <X className="size-3.5" />
+            </span>
+          ) : (
+            <ChevronDown className={cn("size-3.5 flex-shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+          )}
+        </ItemButton>
+      </PopoverTrigger>
+      <PopoverContent data-slot={`${slot}-menu`} align="start" className="max-h-[260px] w-56 overflow-y-auto p-1.5">
+        <ItemButton variant="plain"
+          onClick={() => onChange(allSelected ? [] : [...options])}
+          className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base font-semibold text-foreground hover:bg-muted">
+          <FilterCheck checked={allSelected} />
+          Select all
+        </ItemButton>
+        <div data-slot={`${slot}-divider`} className="my-1 border-t border-border" />
+        {options.map((opt) => (
+          <ItemButton variant="plain" key={opt}
+            onClick={() => toggle(opt)}
+            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-muted hover:text-foreground">
+            <FilterCheck checked={selected.includes(opt)} />
+            {opt}
+          </ItemButton>
+        ))}
+        {selected.length > 0 && (
+          <div data-slot={`${slot}-footer`} className="mt-1 border-t border-border pt-1.5">
+            <ItemButton variant="plain"
+              onClick={() => onChange([])}
+              className="block items-stretch gap-0 w-full rounded px-2 py-1 text-center text-xs text-muted-foreground underline hover:text-primary-ink"
+            >
+              Remove all
+            </ItemButton>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function FilterCheck({ checked }: { checked: boolean }) {
+  return (
+    <div data-slot="filter-check" className={cn("flex size-3.5 flex-shrink-0 items-center justify-center rounded border transition-colors",
+      checked ? "border-primary bg-primary" : "border-muted-foreground/40")}>
+      {checked && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
     </div>
   );
 }
@@ -1985,6 +2091,7 @@ function ModelDetailPanel({
   onSave,
   onDelete,
   onEditingChange,
+  headerHost,
   startInEdit = false,
 }: {
   model: ModelData;
@@ -1993,6 +2100,8 @@ function ModelDetailPanel({
   onSave: (id: string, draft: EditDraft) => void;
   onDelete: (id: string) => void;
   onEditingChange?: (editing: boolean) => void;
+  /** Page-header slot: in edit mode the icon, name field and Cancel/Save render there. */
+  headerHost?: HTMLElement | null;
   startInEdit?: boolean;
 }) {
   const allTagsForModels = React.useMemo(() => {
@@ -2160,29 +2269,40 @@ function ModelDetailPanel({
 
       {/* ── Header ── */}
       {isEditing ? (
-        <div data-slot="model-detail-panel-header" className="flex flex-shrink-0 items-center gap-3 border-b border-border px-5 py-3.5">
-          <IconPicker current={draft.iconKey} onChange={(k) => patchDraft({ iconKey: k })} />
-          <div className="min-w-0 flex-1">
-            <Input
-              value={draft.name}
-              onChange={(e) => patchDraft({ name: e.target.value })}
-              className="h-9 text-md font-bold"
-              placeholder="Model name"
-            />
-          </div>
-          <div className="flex flex-shrink-0 items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => { setDraft(modelToDraft(model)); setIsEditing(false); }}
-            >
-              Cancel
-            </Button>
-            <Button size="sm" onClick={() => { onSave(model.id, draft); setIsEditing(false); }}>
-              Save Changes
-            </Button>
-          </div>
-        </div>
+        (() => {
+          // Edit mode replaces the page title: icon + name field on the left,
+          // Cancel / Save Changes on the right.
+          const editHeader = (
+            <div data-slot="model-detail-panel-edit-header" className={cn(
+              "flex items-center gap-3",
+              !headerHost && "flex-shrink-0 border-b border-border px-5 py-3.5"
+            )}>
+              <IconPicker current={draft.iconKey} onChange={(k) => patchDraft({ iconKey: k })} />
+              <div className="min-w-0 flex-1">
+                <Input
+                  value={draft.name}
+                  onChange={(e) => patchDraft({ name: e.target.value })}
+                  className="h-9 text-md font-bold"
+                  placeholder="Model name"
+                  aria-label="Model name"
+                />
+              </div>
+              <div className="flex flex-shrink-0 items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => { setDraft(modelToDraft(model)); setIsEditing(false); }}
+                >
+                  Cancel
+                </Button>
+                <Button size="sm" onClick={() => { onSave(model.id, draft); setIsEditing(false); }}>
+                  Save Changes
+                </Button>
+              </div>
+            </div>
+          );
+          return headerHost ? createPortal(editHeader, headerHost) : editHeader;
+        })()
       ) : (
         <div data-slot="model-detail-panel-header" className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
@@ -2692,17 +2812,18 @@ export function ReidModelManagement({
     }, MODEL_CHECK_MS);
     return () => window.clearTimeout(t);
   }, [checkingKey, setModels]);
-  const [categoryFilter, setCategoryFilter] = React.useState<ModelCategory | "all">("all");
+  const [categoryFilter, setCategoryFilter] = React.useState<ModelCategory[]>([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   // Re-open the model editor when returning from "+Add Rule" (/models?model=<id>).
   const [selectedId, setSelectedId] = React.useState<string | null>(() => searchParams.get("model"));
   const [search, setSearch] = React.useState("");
   const [tagFilter, setTagFilter] = React.useState<string[]>([]);
-  const [tagFilterOpen, setTagFilterOpen] = React.useState(false);
   const [showCreate, setShowCreate] = React.useState(false);
   // Hide the model list while a model is being edited (restored on Save/Cancel).
   const [editing, setEditing] = React.useState(false);
+  // Where the detail panel puts its edit header (in place of the page title).
+  const [headerHost, setHeaderHost] = React.useState<HTMLDivElement | null>(null);
   // Model id that should open directly in edit mode (set when returning from
   // the Rule Library's "+Add Rule" flow via /models?model=<id>&edit=1).
   const [openEditForId] = React.useState<string | null>(() =>
@@ -2749,7 +2870,7 @@ export function ReidModelManagement({
       )
         return false;
       if (tagFilter.length > 0 && !tagFilter.every((t) => m.tags.includes(t))) return false;
-      if (categoryFilter !== "all" && m.category !== categoryFilter) return false;
+      if (categoryFilter.length > 0 && !categoryFilter.includes(m.category)) return false;
       return true;
     });
   }, [models, search, tagFilter, categoryFilter]);
@@ -2815,17 +2936,21 @@ export function ReidModelManagement({
 
   return (
     <div data-slot="reid-model-management-page" className="flex flex-col gap-4">
-      <PageHeader>
-        <PageHeader.Content>
-          <PageHeader.Title>Model Management</PageHeader.Title>
-        </PageHeader.Content>
-        <PageHeader.Actions>
-          <Button onClick={() => setShowCreate(true)} className="gap-1.5">
-            <Plus className="size-4" />
-            Add New Model
-          </Button>
-        </PageHeader.Actions>
-      </PageHeader>
+      {!editing && (
+        <PageHeader>
+          <PageHeader.Content>
+            <PageHeader.Title>Model Management</PageHeader.Title>
+          </PageHeader.Content>
+          <PageHeader.Actions>
+            <Button onClick={() => setShowCreate(true)} className="gap-1.5">
+              <Plus className="size-4" />
+              Add New Model
+            </Button>
+          </PageHeader.Actions>
+        </PageHeader>
+      )}
+      {/* Filled by the detail panel while editing; collapses when empty. */}
+      <div data-slot="reid-model-management-page-edit-header" ref={setHeaderHost} className="empty:hidden" />
 
     <div data-slot="reid-model-management-page-content" className="flex h-[calc(100vh-12rem)] min-h-[600px] gap-4">
 
@@ -2833,15 +2958,14 @@ export function ReidModelManagement({
       {!editing && (
       <div data-slot="reid-model-management-page-sidebar" className="flex w-[380px] flex-shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
         <div data-slot="reid-model-management-page-sidebar-header" className="flex-shrink-0 border-b border-border px-4 py-4">
+          {/* Title on the left, the count on the right. */}
           <div className="mb-3 flex items-center justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                Models
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {models.length} model{models.length !== 1 ? "s" : ""} configured
-              </p>
-            </div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+              Models
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {models.length} model{models.length !== 1 ? "s" : ""} configured
+            </p>
           </div>
 
           <div className="relative mb-2">
@@ -2854,93 +2978,25 @@ export function ReidModelManagement({
             />
           </div>
 
-          <Popover open={tagFilterOpen} onOpenChange={setTagFilterOpen}>
-            <PopoverTrigger asChild>
-              <ItemButton variant="plain" className={cn(
-                "flex h-9 w-full items-center justify-between gap-2 rounded-lg border bg-background px-3 text-base transition-colors hover:border-primary",
-                tagFilterOpen ? "border-primary" : "border-border",
-                tagFilter.length > 0 ? "text-foreground" : "text-muted-foreground"
-              )}>
-                <TruncatedText
-                  text={tagFilter.length === 0 ? "All tags" : tagFilter.length === 1 ? tagFilter[0] : `${tagFilter.length} tags selected`}
-                  className="truncate"
-                />
-                {tagFilter.length > 0 ? (
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    aria-label="Clear all tags"
-                    title="Clear all"
-                    onClick={(e) => { e.stopPropagation(); setTagFilter([]); }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setTagFilter([]); }
-                    }}
-                    className="flex size-4 flex-shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  >
-                    <X className="size-3.5" />
-                  </span>
-                ) : (
-                  <ChevronDown className={cn("size-3.5 flex-shrink-0 text-muted-foreground transition-transform", tagFilterOpen && "rotate-180")} />
-                )}
-              </ItemButton>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="max-h-[260px] w-56 overflow-y-auto p-1.5">
-              {(() => {
-                const allSelected = tagFilter.length === MODEL_TAGS.length;
-                return (
-                  <ItemButton variant="plain"
-                    onClick={() => setTagFilter(allSelected ? [] : [...MODEL_TAGS])}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base font-semibold text-foreground hover:bg-muted">
-                    <div className={cn("flex size-3.5 flex-shrink-0 items-center justify-center rounded border transition-colors",
-                      allSelected ? "border-primary bg-primary" : "border-muted-foreground/40")}>
-                      {allSelected && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
-                    </div>
-                    Select all
-                  </ItemButton>
-                );
-              })()}
-              <div className="my-1 border-t border-border" />
-              {MODEL_TAGS.map((tag) => {
-                const checked = tagFilter.includes(tag);
-                return (
-                  <ItemButton variant="plain" key={tag}
-                    onClick={() => setTagFilter((curr) => curr.includes(tag) ? curr.filter((x) => x !== tag) : [...curr, tag])}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-muted hover:text-foreground">
-                    <div className={cn("flex size-3.5 flex-shrink-0 items-center justify-center rounded border transition-colors",
-                      checked ? "border-primary bg-primary" : "border-muted-foreground/40")}>
-                      {checked && <Check className="size-2.5 text-primary-foreground" strokeWidth={3} />}
-                    </div>
-                    {tag}
-                  </ItemButton>
-                );
-              })}
-              {tagFilter.length > 0 && (
-                <div className="mt-1 border-t border-border pt-1.5">
-                  <ItemButton variant="plain"
-                    onClick={() => setTagFilter([])}
-                    className="block items-stretch gap-0 w-full rounded px-2 py-1 text-center text-xs text-muted-foreground underline hover:text-primary-ink"
-                  >
-                    Remove all
-                  </ItemButton>
-                </div>
-              )}
-            </PopoverContent>
-          </Popover>
-
-          <Select value={categoryFilter} onValueChange={(v) => setCategoryFilter(v as ModelCategory | "all")}>
-            <SelectTrigger
-              aria-label="Filter by category"
-              className={cn("mt-2 h-9 w-full text-base", categoryFilter === "all" ? "text-muted-foreground" : "text-foreground")}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All categories</SelectItem>
-              {MODEL_CATEGORIES.map((c) => (
-                <SelectItem key={c} value={c}>{c}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {/* Tags and categories side by side, both multi-select. */}
+          <div data-slot="reid-model-management-page-filters" className="grid grid-cols-2 gap-2">
+            <MultiSelectFilter
+              slot="model-tag-filter"
+              allLabel="All tags"
+              noun="tags"
+              options={MODEL_TAGS}
+              selected={tagFilter}
+              onChange={setTagFilter}
+            />
+            <MultiSelectFilter
+              slot="model-category-filter"
+              allLabel="All categories"
+              noun="categories"
+              options={MODEL_CATEGORIES}
+              selected={categoryFilter}
+              onChange={(next) => setCategoryFilter(next as ModelCategory[])}
+            />
+          </div>
         </div>
 
         <div data-slot="reid-model-management-page-list" className="flex-1 space-y-2.5 overflow-y-auto p-3">
@@ -2986,6 +3042,7 @@ export function ReidModelManagement({
             onSave={handleSave}
             onDelete={handleDelete}
             onEditingChange={setEditing}
+            headerHost={headerHost}
             startInEdit={openEditForId === selectedModel.id}
           />
         ) : (

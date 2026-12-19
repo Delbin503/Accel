@@ -539,12 +539,12 @@ export default function DetectionFeedPage() {
         </PageHeader.Content>
         <PageHeader.Actions>
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
-            className="gap-1.5 text-base"
+            className="gap-1.5"
             onClick={() => navigate("/detection-feed/dismissed")}
           >
-            <Trash2 className="size-3.5" />
+            <Trash2 className="size-4" />
             Dismissed ({dismissedIds.size + MOCK_DISMISSED.length})
           </Button>
         </PageHeader.Actions>

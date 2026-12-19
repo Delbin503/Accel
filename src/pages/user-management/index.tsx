@@ -1246,12 +1246,6 @@ export function SeatStrip({ usage, billingCycle }: { usage: Record<UserRole, Sea
 
   return (
     <div data-slot="seat-strip" className="rounded-xl border border-border bg-card p-3">
-      <div data-slot="seat-strip-header" className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Seat Usage
-        </div>
-        <span className="text-2xs text-muted-foreground">Hover or click each tier to see breakdown</span>
-      </div>
       <div data-slot="seat-strip-grid" className="grid grid-cols-2 gap-2 lg:grid-cols-3">
         <SeatPill
           kind="all"

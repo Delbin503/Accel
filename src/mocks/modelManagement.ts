@@ -104,7 +104,7 @@ export const MOCK_MODELS: ModelData[] = [
         ...ms("h2", 2, "Model_14", "Read the serial plate on the weapon", "serial_plate_ocr.onnx", "serial_plate_ocr.manifest.json"),
         fileStatus: "failed",
         fileError:
-          "The model's output layer “detections” doesn't match its manifest, which expects “boxes” and “scores”. Re-export the model with the manifest's output names and upload it again.",
+          "Output layer “detections” doesn't match the manifest, which expects “boxes” and “scores”. Re-export with those names and upload again.",
       },
       ms("h3", 3, "Model_14", "Confirm the receiver signs the issue log", "signature_verify.pt", "signature_verify.manifest.json"),
     ],

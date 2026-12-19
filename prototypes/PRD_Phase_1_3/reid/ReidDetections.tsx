@@ -316,7 +316,7 @@ export function DetectionsPanel({ detections: allDetections, now, onOpen, onLoca
     ? allDetections.filter(
         (d) =>
           (severities.length === 0 || severities.includes(d.event.severity)) &&
-          matches(q, d.event.typeLabel, plainSummary(d.event.summary), d.event.camera, d.event.areaDisplay, d.event.siteDisplay)
+          matches(q, d.event.id, d.event.typeLabel, plainSummary(d.event.summary), d.event.camera, d.event.areaDisplay, d.event.siteDisplay)
       )
     : allDetections;
   const critical = detections.filter((d) => d.event.severity === "critical").length;
@@ -329,7 +329,7 @@ export function DetectionsPanel({ detections: allDetections, now, onOpen, onLoca
         slot="detections-panel-filter"
         query={query}
         onQuery={setQuery}
-        placeholder="Search detections"
+        placeholder="Search detections or event ID"
         filter={<FilterDropdown label="All severity" options={SEVERITY_OPTIONS} selected={severities} onChange={setSeverities} className="py-1.5 text-sm" />}
       />
     )}
@@ -365,6 +365,8 @@ export function DetectionsPanel({ detections: allDetections, now, onOpen, onLoca
               >
                 <span className="flex items-center gap-2">
                   <StatusBadge tone={d.event.severity} dot={false}>{SEVERITY_LABEL[d.event.severity]}</StatusBadge>
+                  {/* Same Event ID the Detection Feed lists. */}
+                  <span className="min-w-0 truncate font-mono text-2xs text-muted-foreground">{d.event.id}</span>
                   <span className="ml-auto shrink-0 font-mono text-2xs text-muted-foreground">{agoLabel(d.at, now)}</span>
                 </span>
                 <span className="mt-1.5 block truncate text-sm font-semibold text-foreground">{d.event.typeLabel}</span>
